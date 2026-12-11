@@ -1,7 +1,7 @@
 # 策定中（指示として適用しない）
-今後: Lua、OBS・わんコメ関連HTML/CSS追加規程（実機検証分担は確定済み）、横断技術、Codex設定等。
+今後: OBS・わんコメ関連HTML/CSS追加規程（実機検証分担は確定済み）、横断技術、Codex設定等。
 GPT-6 Luna Highの実設定識別子・Sub Agent設定、規程読み込み仕様、各ツール互換性、全体整合性・独立レビューは未検証。
 
 OBS・わんコメ追加案の保留対象: HT5-12、CSX3-8〜10のOBS固有部分、LY1-15、LY2-18、AN1-16、AC1-24、BC1-13の追加部分、SEO1-14、OBH1-1〜25（検証分担確定部分を除く）。既存規程は維持。
 
-ComputerCraft・CC: Tweaked関連CC1〜8は確定済み。Lua本体・その他関連規程は未策定。
+全14言語分野（Lua・ComputerCraft・CC: Tweakedを含む）は確定済み。
