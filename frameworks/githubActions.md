@@ -1,0 +1,2 @@
+# githubActions
+CI1: GitHub Actions第一候補、.github/workflows、用途名、対象OS runner、hosted優先検討/self-hosted必要時、trigger最小、第三者action信頼確認・完全commit SHA固定、GITHUB_TOKEN最小、Secrets/ログ漏洩禁止、OIDC検討、未信頼PR秘密アクセス禁止、pull_request_target必要時のみ未信頼code実行禁止、入力検証、版固定、lockfile cache、matrix、job timeout、並行制限、共通build/test/coverage/lint、artifact保存期間、CI失敗merge/publish禁止、reusable必要時、branch protection変更承認、独立review省略禁止、自動deploy/有償/移行無指示禁止、Git権限維持。
