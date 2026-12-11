@@ -41,3 +41,5 @@ JUnit Jupiter/Mockito、SpringBootTest、WebMvcTest/MockMvc、DataJpaTest、必�
 
 ## SB16 OAuth/OIDC
 policies/oauth.mdを適用。Spring Security OAuth2 Client/Login、Resource Server、対象版のSpring公式Authorization Serverを優先。自社Access Tokenはハイブリッド型。JWT検証後に専用識別子を解決し、現在の権限・状態とscopeを検証する。標準のJwtDecoder等を利用し、独自署名検証を行わない。必要な認証変換・ユーザー照会を分離し、認可サーバーの永続化実装は対象版公式仕様とJPA規程に従い、例外が必要なら承認を得る。Spring Security Testを優先し、共通OAuthテストに加えて実際の署名検証・照会・失効の結合テストを行う。WAFはpolicies/security.mdに従い要件定義時に有無・責務を確認する。
+
+Flywayはframeworks/flyway.mdおよびpolicies/database.mdを併読。明示指示なしのデータ移行処理・スクリプト作成・実行は禁止。
