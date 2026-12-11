@@ -4,3 +4,4 @@
 - Java追加規程の未確定部分と今後の策定対象はDRAFT.mdで管理。
 - Spring BootのJakarta Bean Validation（Hibernate Validator）の積極利用を確定。
 - Java J12〜15を確定。Nginx等のTLS終端と保護された内部HTTPを許容し、TLS通信時の証明書・ホスト名検証は維持。
+- Spring Boot SB1〜15を確定。OAuth/OIDC詳細は別途策定。
