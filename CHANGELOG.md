@@ -3,3 +3,4 @@
 - 確定した共通規程、C/C++/Java規程、VTuber・わんコメ・ゲーム規程、Spring BootのJPA方針を初期登録。
 - Java追加規程の未確定部分と今後の策定対象はDRAFT.mdで管理。
 - Spring BootのJakarta Bean Validation（Hibernate Validator）の積極利用を確定。
+- Java J12〜15を確定。Nginx等のTLS終端と保護された内部HTTPを許容し、TLS通信時の証明書・ホスト名検証は維持。
