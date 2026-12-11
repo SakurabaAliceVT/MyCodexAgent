@@ -5,3 +5,5 @@ tag/属性小文字、属性値double quote、id/class lowerCamelCase、data属�
 form/input type、label原則必須・関連付け、placeholder代用禁止、required/maxlength/min/max/autocomplete/inputmode適切、button type明示、fieldset/legend、error関連付け・色のみ禁止、二重送信防止、標準/client validation UX、server検証必須、秘密URL不要格納禁止、破壊操作確認。
 img alt必須・装飾空alt、width/height等領域、picture/srcset、画面外lazy・主要画像不適切lazy回避、SVG積極/inline必要時/外部信頼検証、audio/video標準、音声付きautoplay原則禁止、iframe必要時sandbox最小、HTTPS、cdnjs優先・版固定・SRI、必要時fallback、ローカル完結は不要外部依存禁止。
 外部入力escape、非信頼innerHTML直接禁止、DOMPurify等sanitize必要時、外部入力任意CSS生成禁止、不要CSS外部送信禁止、CSP積極・無断緩和禁止、inline event原則禁止、URL scheme検証、target blank noopener等必要時、外部font license/privacy、埋込権限通信先確認、秘密HTML格納禁止、非表示保護・client認可代用禁止、WAF共通。既存OBS/わんコメ固有規程を維持。
+
+HT5-12: OBS・わんコメ表示用途に適したHTML構造を許容し、操作UIと視聴専用表示を区別する。共通セキュリティ規程維持。frameworks/obsBrowserSource.md併読。
