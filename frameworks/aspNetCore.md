@@ -1,0 +1,4 @@
+# ASP.NET Core（AS1〜3）
+採用LTS対応安定版、MVC/Kestrel、ControllerBase優先/Minimal API小規模等、Controller HTTP/Service業務/Repository DB、DTO分離、EF Core優先、Controller直接DB禁止。標準DI lifetime、Singleton→Scoped直接禁止。DataAnnotations/FluentValidation、System.Text.Json、OpenAPI、Swagger UI/Scalar開発・本番非公開/認証、RFC9457、共通Exception Handler/Middleware/Filter、API版共通、Program.cs起動設定DI主体、不要分割回避。
+標準Authentication/Authorization/Policy、既定拒否、OAuth共通・ハイブリッドtoken、Identity必要時・hash共通、CORS最小/CSRF/Cookie、WAF確認重複防止、rate/size制限、Nginx優先/IIS可、TLS終端可、Forwarded Headers信頼proxy、Data Protection key永続共有保護、秘密埋込禁止、upload検証、内部error非公開。
+appsettings環境別/env/Options起動時検証、User Secrets開発・本番外部秘密管理、BackgroundService/IHostedService、永続job外部queue、PeriodicTimer/Quartz.NET、多重防止、標準Logging/構造化/Serilog必要時、Trace ID、Health Checks/OTel、管理endpoint制限、graceful shutdown、WebApplicationFactory/TestServer。
