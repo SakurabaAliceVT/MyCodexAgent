@@ -1,0 +1,2 @@
+# docker
+DK1: 要件別採用、導入更新承認、Dockerfile Git管理、公式信頼image/版固定/latest原則禁止/digest再現性必要時、multi-stage、Debian slim候補/Alpine互換/Distroless運用考慮、非root、privileged/socket mount原則禁止、capability最小、read-only FS可能時、dockerignore、secret image/ARG禁止、BuildKit secret、exec ENTRYPOINT/CMD、PID1 signal/子process、graceful shutdown、healthcheck、stdout/stderr、volume永続化、CPU/memory制限要件、port最小、Trivy等scan、SBOM/Cosign必要時、multiarch指定時、registry公開承認、自動更新・一括削除・起動時データ移行無断禁止。
