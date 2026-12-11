@@ -1,0 +1,2 @@
+# OBS Browser Source・Custom Dock（OBH1-1〜25）
+HTML/CSS/JS/TS限定、開始時対象OBS版/CEF仕様/解像度確認、固定解像度可、必要時背景透過、CSS animation積極・JS animationはCSSで困難時等、描画負荷考慮、非表示不要処理抑制、scene切替/reload状態復元必要時、WS共通・再接続、必要時演出queue/ACK、重複演出防止、Custom Dockは必要時表示と操作分離、操作権限認証認可、制御公式obs-websocket、秘密埋込禁止、外部障害波及防止。Codex通常browser検証まで・対象CEF資料確認、実OBS確認ユーザー担当、未検証明記、指摘時修正回帰test。通常browser合格を実機合格扱い禁止。frameworks/obs.md・policies/streamingTools.md併読。
