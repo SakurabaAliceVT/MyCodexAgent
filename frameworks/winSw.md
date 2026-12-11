@@ -1,0 +1,2 @@
+# winSw
+WS1: WindowsサービスはC/C++・C#に限りWinSW禁止、WindowsサービスAPI（C/C++ SCM native、C# Windowsサービス対応API/Hosting.WindowsServices等）使用。その他言語はWinSWを基本とする。互換安定版・公式配布、設定Git/秘密分離、service ID一意/display名/description/working dir/path明示。実行ユーザーアカウントは必ずユーザー指定（仮想/LocalSystem等をCodexが選定しない）、未指定確認、最小権限/ACL/network権限、起動方式/依存、graceful stop/timeout/強制終了限定、有限再起動/backoff、log rotation/env、XML平文秘密禁止、登録削除変更/本番起動停止承認、子process終了権限、更新復旧、実サービス起動停止異常再起動検証、削除時data無断削除禁止。
