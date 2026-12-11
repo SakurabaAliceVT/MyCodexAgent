@@ -1,0 +1,2 @@
+# Go DB共通規程
+サービス適合性優先、MariaDB→PostgreSQL→その他、GORM/Ent順位なし、ORM可能時ORM、sqlc/database/sql合理性ある場合、driver対象DB対応確認（MariaDB go-sql-driver/mysql、PostgreSQL pgx、SQLite modernc.org/sqlite/mattn/go-sqlite3等）。Repository集約、parameter化、context、rows Close/Err、pool寿命管理、Service取引境界・rollback、N+1防止、必要項目取得、DTO、接続外部化、本番同製品test。golang-migrate/Goose等履歴管理、生成/手書きmigration確認、適用済み原則変更禁止、無断本番自動schema変更禁止、データ移行/移行コード作成明示指示なし禁止、本番承認・backup・復旧計画。
