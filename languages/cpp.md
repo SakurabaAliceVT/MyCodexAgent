@@ -15,7 +15,7 @@ Type* variable、Type& variable、const Type& variable。include順は対応ヘ�
 ## 並行処理
 jthread優先、stop_token協調停止、標準同期、lock_guard/scoped_lock等、手動ロック原則禁止、atomicと原則デフォルトメモリオーダー（変更理由記録）。ロック順序・スレッドセーフ範囲を明確化。detachは理由、代替不能理由、生存期間、終了・リソース管理、リスクを添えた事前承認制。Coroutineは要件・実行基盤に応じる。ビジーループ原則禁止。
 ## Windows
-Unicode W系API、UNICODE/_UNICODE、WRL ComPtr、ハンドルRAII、サービスAPI（必要時WinSW）、レジストリ/管理者権限は必要時のみ。SDK安定版と最低対応OSを決定。/MD・/MDd、NOMINMAX、HRESULT/GetLastError等を適切に処理、マニフェスト、GUIのPer-Monitor V2、スレッドごとのCOM初期化。
+Unicode W系API、UNICODE/_UNICODE、WRL ComPtr、ハンドルRAII、WindowsサービスAPI必須（WinSW禁止、実行アカウントはユーザー指定）、レジストリ/管理者権限は必要時のみ。SDK安定版と最低対応OSを決定。/MD・/MDd、NOMINMAX、HRESULT/GetLastError等を適切に処理、マニフェスト、GUIのPer-Monitor V2、スレッドごとのCOM初期化。
 ## ライブラリ開発
 静的/動的は要件で選択、公開ヘッダー分離、必要なシンボルのみ公開、エクスポートマクロ、ABI互換性、必要時C ABI、異ABI間の例外伝播禁止、確保/解放責任明確化、必要時Pimpl、ヘッダーオンリー可、find_package対応、適切なインストール構成、安全なDLL検索・ロード。
 ## 品質・性能
