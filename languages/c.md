@@ -20,3 +20,6 @@ libcurl、CivetWeb/GNU libmicrohttpd、libwebsockets、libuv、OpenSSL/libsodium
 ## 品質・相互運用
 cmocka/Unity Test Framework、cmockaモック/CMock、C APIのiutest/GoogleTest検証も可。CTest、clang-tidy/Cppcheck、ASan/UBSan/TSan/LeakSanitizer/Valgrind等。境界、確保失敗、NULL、整数演算、必要時外部データのファジング。
 公開ヘッダーはextern "C"ガードによりC/C++双方でコンパイル確認。ABI、構造体レイアウト、エクスポートマクロ、呼出規約・コールバック生存期間、確保/解放元責任、必要時専用解放関数。C++例外をC境界へ伝播させない。
+
+## 関連技術の詳細規程
+CMakeの最低対応版は4.0.0。frameworks/cmake.md、vcpkg.md、cTesting.md、clangFormat.md、clangTidy.md、cppcheck.md、sanitizers.mdを適用し、使用する関連技術の個別規程も併読する。C++固有機能は適用しない。
