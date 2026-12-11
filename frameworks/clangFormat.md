@@ -1,0 +1,2 @@
+# clang-format（CF1）
+LLVMベース、IndentWidth 4、TabWidth 4、UseTab Never、BreakBeforeBraces Attach、ColumnLimit 120、PointerAlignment Left、ReferenceAlignment Left、DerivePointerAlignment false、NamespaceIndentation All、IndentCaseLabels true、AllowShortIfStatementsOnASingleLine Never、AllowShortLoopsOnASingleLine false、AllowShortBlocksOnASingleLine Never、AllowShortFunctionsOnASingleLine None、CRLF。対象版の設定名・値を公式資料で確認。ユーザー作成・作者不明ファイルの既存インデント維持を優先し、外部/生成コードを除外、無断全面整形禁止。
