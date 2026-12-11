@@ -1,0 +1,9 @@
+# Rust（RS1〜7・RC1・RL1）
+導入済み最新Stable、Nightly理由付き承認、Beta原則禁止、対応最新正式Edition、rustup/rust-toolchain.toml、MSRV要件で明示、x64、Windows MSVC標準/GNU制約時、Linux要件、cross必要時、toolchain導入更新・既存Edition変更承認。AI開発Pythonのみ。
+Cargo個別規程。struct/enum/trait UpperCamelCase、variant/関数/method/変数/定数/static/field/module lowerCamelCase、file/crate共通命名・Cargo規則優先、generic T/K/V等、lifetime 'a等、標準trait/外部API/FFI命名維持、main.rs/lib.rs/build.rs等必須名例外、K&R/4spaces/120/CRLF、日本語コメント/rustdoc、use標準外部内部順、wildcard原則回避。命名Lintのみ限定調整。
+所有権遵守、移動不要なら参照、mutable必要時、mut最小、不要Clone・借用エラー回避の安易なClone禁止、Copy自然な値型、lifetime elision/必要時明示、static必要時、Box/Rc/Arc/Weak/RefCell/Mutex/RwLock/Cow適切、Drop、leak原則禁止/Box::leak合理性必要。
+型推論明確時、公開関数型明示、Option/Result、enum状態結果、pattern/match網羅、if let/let else、trait/generic/bounds/trait object/impl Trait、Newtype、associated type、From/TryFrom、as桁あふれ等注意、Iterator/Closure、macro可読性、既存proc macro優先、外部入力実行時検証。
+Result/?、独自error必要時、library thiserror/application anyhow可、panic回復不能・test等のみ、製品unwrap原則禁止、expect成功保証時等、test unwrap/expect可、unreachable保証、todo/unimplemented完成版禁止、Result無視禁止、原因保持、診断情報・機密非公開、catch_unwind障害境界等、process::exitアプリ境界、panic strategy要件。
+main.rs起動設定DI、lib.rs公開API/module管理、責務分離、可視性最小、pub/pub(crate)/pub(super)適切、trait依存分離、constructor/factory DI、global可変原則禁止、OnceLock/LazyLock必要時、static mut原則禁止、workspace独立責務のみ、循環依存禁止、pub use整理、公開API等rustdoc、不要抽象化禁止。
+同期並行std::thread/scoped thread、Rayon、標準channel/crossbeam、標準Mutex/RwLock優先/parking_lot必要時、Atomic適切・memory ordering根拠、既存安全lock-free優先/独自必要時、deadlock防止、poison方針、join停止、並行test、Loom検討。
+候補Tokio/Axum/Actix Web/Hyper/Tower/tower-http/reqwest/tokio-tungstenite/Tonic/Prost/Serde/serde_json/YAML保守安全性確認/toml/csv/quick-xml/SeaORM/Diesel/SQLx/rusqlite/redis/lapin/garde/validator/tracing/tracing-subscriber/clap/chrono/time/rust_decimal/uuid/thiserror/anyhow/rustls/jsonwebtoken/argon2/rand/OS安全乱数/sha2/zip/image/Tauri/egui/iced/Bevy/wgpu/ash/windows/OpenTelemetry。標準優先、依存保守/license/脆弱性確認。AIはPython製service通信のみ。該当frameworks併読。
