@@ -4,4 +4,4 @@ GPT-6 Luna Highの実設定識別子・Sub Agent設定、規程読み込み仕�
 
 OBS・わんコメ追加案の保留対象: HT5-12、CSX3-8〜10のOBS固有部分、LY1-15、LY2-18、AN1-16、AC1-24、BC1-13の追加部分、SEO1-14、OBH1-1〜25（検証分担確定部分を除く）。既存規程は維持。
 
-全14言語分野（Lua・ComputerCraft・CC: Tweakedを含む）は確定済み。
+全15言語分野（Kotlin、Lua・ComputerCraft・CC: Tweakedを含む）は確定済み。
