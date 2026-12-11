@@ -1,0 +1,2 @@
+# Kotlin Coroutines
+kotlinx.coroutines必要時、structured concurrency、scope所有者/lifecycle、launch/async/await、coroutineScope/supervisorScope用途別、GlobalScope原則禁止、Dispatcher CPU/IO/UI適切、blocking処理隔離、runBlocking入口/限定test等のみ、suspend自体を非blocking保証としない。CancellationException再送出、runCatching等握り潰し禁止、timeout/有限retry、finally資源解放、無制限生成禁止、Mutex/atomic等共有保護、Flow/StateFlow/SharedFlow/Channel必要時・buffer/backpressure/lifecycle、例外伝播、Java executor/仮想thread既存規程との整合、Spring transaction/thread context注意、runTest/virtual time/実並行test。
