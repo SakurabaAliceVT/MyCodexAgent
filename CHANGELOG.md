@@ -12,3 +12,4 @@
 - TypeScript・JavaScriptおよび関連技術の全25分野を確定。Node.jsはインストール済み最新LTS、ValidationはAjv第一選択・利用不能時Zod。
 - SQL/DB規程確定。サービス適合性優先、MariaDB第一・PostgreSQL第二、明示指示なしのデータ移行禁止を全体規程に追加。
 - Python・関連技術の全18分野（AI1/AI2基本含む）を確定。AI詳細は追加策定対象。
+- AI3〜AI20詳細規程を確定。通常アルゴリズムで十分ならAI不使用、ただしユーザー明示指示時はAI採用。学習・推論・LLM・RAG・エージェント・評価・セキュリティ等を追加。
