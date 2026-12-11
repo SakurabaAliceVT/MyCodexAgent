@@ -10,3 +10,5 @@
 - MODローダーML1〜5、JUnit・Mockito JT1〜12を確定。全言語共通の最終カバレッジ100%目標と未達理由の報告義務を追加。
 - C/C++関連技術18規程を確定。CMake最低対応版4.0.0。その他は推奨案を採用。
 - TypeScript・JavaScriptおよび関連技術の全25分野を確定。Node.jsはインストール済み最新LTS、ValidationはAjv第一選択・利用不能時Zod。
+- SQL/DB規程確定。サービス適合性優先、MariaDB第一・PostgreSQL第二、明示指示なしのデータ移行禁止を全体規程に追加。
+- Python・関連技術の全18分野（AI1/AI2基本含む）を確定。AI詳細は追加策定対象。
