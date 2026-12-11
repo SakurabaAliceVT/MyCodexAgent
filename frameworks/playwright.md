@@ -1,0 +1,2 @@
+# Playwright（PW1）
+E2E標準、TS/Playwright Test、Chromium基本、Firefox/WebKit/mobile要件別。getByRole/getByLabel優先、Test ID困難時、CSS/XPath必要時。固定待機原則禁止、auto-wait/web-first assertion、状態分離/Browser Context、安全な認証状態再利用、storage state秘密管理、本番アカウント禁止。必要時Page Object/APIRequestContext、失敗時等screenshot/trace/video、visual regression要件別、retryで不安定隠蔽禁止、独立性保証で並列、local/test環境、本番E2E事前承認、HTML report等、最終全対象browser、実機との差異明示。OBSは別途実機検証。
