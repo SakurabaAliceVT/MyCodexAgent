@@ -1,0 +1,5 @@
+# Unity（UN1〜3・UN5）
+採用指定/承認、導入済みLTS優先、Editor導入更新/既存版更新承認、対象C#/API compatibility、Mono/IL2CPP要件、対象arch、UPM、NuGet必要時互換確認、manifest/lock/ProjectSettings/.meta追跡、Force Text、Library/Temp/Logs除外、LFS必要時、asset/license確認・有償承認。
+component指向、MonoBehaviour連携主体・純C#game logic分離、composition、SerializeField/public field回避、ScriptableObject設定・意図しないasset変更禁止、asmdef、手動DI/Factory/VContainer必要時、singleton限定、scene状態専用管理、event/UnityEvent、標準lifecycle、Editor分離、DOTS/ECS必要時、Jobs/Burst検討、対象版公式資料必須。
+Awake自初期化/Start連携/OnEnable OnDisable購読解除/OnDestroy解放、Update必要時/FixedUpdate物理/LateUpdate順序、毎frame全検索禁止、GetComponent cache、不要allocation回避、pool、Coroutine、async/await/Awaitable/UniTask互換、Unity API原則main thread、block禁止、非同期I/O、object/scene寿命、deltaTime、Profiler/Memory Profiler、Deep Profile必要時、配布build性能。
+Scene責務、Prefab/Variant、async/additive必要時、Addressables必要時、Resources大量回避、asset解放、GUID/.meta無断再生成変更禁止、save専用component/persistentDataPath、PlayerPrefs非機密小設定、秘密禁止、save版管理・移行明示指示なし禁止、破損検出復旧/保存失敗処理、設定ScriptableObject外部設定、Localization、license。関連unityRendering/Networking/Testing併読。
