@@ -22,3 +22,5 @@
 - ComputerCraft・CC: Tweaked関連全8分野を確定。Codexはmock/emulator検証まで、Minecraft内最終確認はユーザー担当を基本とする。
 - Lua本体・LuaJIT・LuaRocks・組み込み/FFI・sandbox・LÖVE・OBS Lua・OpenResty・テスト/解析/整形/配布を推奨案で確定。全14言語分野の策定完了。
 - Kotlinを追加確定。Java/JVM・Spring Boot共通規程を継承し、Kotlin固有のnull safety・coroutine・compiler plugin・JPA・テスト/解析/整形等を追加。全15言語分野確定。
+- OBS・わんコメ関連ツールの言語をHTML/CSS/JS/TSに限定、OBS標準スクリプトのみLua/Python許容。AGENTS上位規程追加、Minecraft MOD/CC/Unityの専用連携記述削除。
+- Unity UN8〜32確定。Editor版は毎回ユーザー指定・無断代替更新禁止。詳細24規程追加、既存4規程拡充。
