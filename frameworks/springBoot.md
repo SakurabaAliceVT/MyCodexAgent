@@ -19,7 +19,7 @@ model/repository/service/controllerを基本とし、RestController（REST）、
 ## SB5 トランザクション
 Service境界・Transactional優先、読取専用readOnly、REQUIRED、DB既定分離レベルを基本。例外別rollback、必要なtimeout、長時間トランザクション内外部API原則回避、自己呼出によるAOP適用漏れ防止。必要時Outbox/Saga、TransactionTemplate。
 ## SB6 Spring Security
-認証・認可が必要なら原則Spring Security必須。SecurityFilterChain、Deny by Default、認証方式は要件で決定。Role/Authority、PreAuthorize等積極利用。Argon2/BCrypt等、JWTはOAuth2 Resource Server等優先。CSRFは認証方式・トークン送信方法で設定、CORSは必要範囲のみ、セッションは方式に応じる。セッション固定対策有効、Security Headers原則有効、認証失敗で内部情報非公開、認証認可テスト必須。Nginx TLS終端許容。独自認証は標準で困難な場合のみ。OAuth詳細は別途策定。
+認証・認可が必要なら原則Spring Security必須。SecurityFilterChain、Deny by Default、認証方式は要件で決定。Role/Authority、PreAuthorize等積極利用。Argon2/BCrypt等、JWTはOAuth2 Resource Server等優先。CSRFは認証方式・トークン送信方法で設定、CORSは必要範囲のみ、セッションは方式に応じる。セッション固定対策有効、Security Headers原則有効、認証失敗で内部情報非公開、認証認可テスト必須。Nginx TLS終端許容。独自認証は標準で困難な場合のみ。OAuth詳細はSB16およびpolicies/oauth.mdを参照。
 ## SB7 設定
 application.yml、Profiles（dev/test/prod）、ConfigurationProperties優先、Valueは単純設定等のみ、Bean Validationで設定検証。秘密は環境変数・外部Secret管理。本番に開発設定を混入させない、可能な限り再ビルド不要、Profileは起動引数・環境変数等から指定。
 ## SB8 REST・Validation
@@ -38,3 +38,6 @@ src/main/resources/db/migration、SQL優先、標準命名、適用済み原則�
 JUnit Jupiter/Mockito、SpringBootTest、WebMvcTest/MockMvc、DataJpaTest、必要時JsonTest、Testcontainers優先・原則本番同DB製品、H2代替は製品固有動作非依存時のみ、Spring Security Test、WireMock等、対象版推奨のBeanモック、不必要な全Context起動回避、テストProfile分離、Flyway含む検証、テスト間データ独立、API正常異常境界権限検証。
 ## SB15 配布・運用
 実行可能JAR、WAR必要時のみ、コンテナ要件次第、Linux systemd/Windows WinSW優先、Nginx推奨、TLS終端既確定規程、Graceful Shutdown基本、ポート外部化、プロキシ配下内部待受、専用最小権限アカウント、DevTools開発限定、必要時AOT/Native Image、本番デプロイ事前承認、運用基盤で適切な障害再起動。
+
+## SB16 OAuth/OIDC
+policies/oauth.mdを適用。Spring Security OAuth2 Client/Login、Resource Server、対象版のSpring公式Authorization Serverを優先。自社Access Tokenはハイブリッド型。JWT検証後に専用識別子を解決し、現在の権限・状態とscopeを検証する。標準のJwtDecoder等を利用し、独自署名検証を行わない。必要な認証変換・ユーザー照会を分離し、認可サーバーの永続化実装は対象版公式仕様とJPA規程に従い、例外が必要なら承認を得る。Spring Security Testを優先し、共通OAuthテストに加えて実際の署名検証・照会・失効の結合テストを行う。WAFはpolicies/security.mdに従い要件定義時に有無・責務を確認する。
