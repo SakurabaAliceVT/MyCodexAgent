@@ -1,0 +1,2 @@
+# LLM・Transformers（AI12）
+用途適合モデル、日本語用途は日本語実測、要求精度を満たす最小規模優先。Hugging Face Transformers、ローカルはllama.cpp/ONNX Runtime等、llama-cpp-python、Ollama必要時、vLLM高負荷時検討。公式/指定Tokenizer・Chat Template、System Prompt外部設定と版管理。Temperature/Top-p/Top-kはタスク別、生成token上限、context/memory管理、超過時方針、必要時streaming、可能なcancel、JSON Schema等構造化出力積極利用・検証必須、解析失敗時制限付き再試行/拒否。trust_remote_code原則false、revisionハッシュ等固定、safetensors優先、無断自動download禁止、ローカル完結要件時offline必須、履歴保存範囲/期間明確化、確定業務ルールをLLMで代替しない。domains/ai.md併読。
