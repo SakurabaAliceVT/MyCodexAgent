@@ -4,3 +4,5 @@
 OneSDKの詳細実装はframeworks/oneSdk.mdを併読する。OBS連携時はframeworks/obs.mdも適用する。
 
 policies/streamingTools.mdの言語制限を適用。OneSDKはJavaScript/TypeScriptで使用する。
+
+他言語からの利用はJavaScript/TypeScript製わんコメプラグインを必ずサーバーとし、他言語側はクライアントとして接続する。直接接続・わんコメ固有通信の独自実装禁止。policies/streamingTools.md適用。
