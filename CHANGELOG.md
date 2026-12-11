@@ -18,3 +18,4 @@
 - Go・関連技術の規程を推奨案で確定。Go標準の公開名・package名・gofmtタブ/LFを例外とし、Toolchain無断取得禁止、AI開発Python限定、データ移行禁止を継承。
 - HTML/CSS一般規程を確定。OBS・わんコメ固有追加案は検証分担以外保留。OBS実機検証はユーザー担当、Codexは通常ブラウザー検証まで。Luaを策定対象に追加。
 - PowerShell関連全22分野確定。Verb-Noun関数・操作ファイル名、その他識別子原則UpperCamelCase、PS5.1文字コード例外、管理スクリプト作成権限と実行権限の分離を明記。
+- Shell Script関連全24分野確定。BashのShebangは#!/bin/bashを基本、移植性が必要な場合は#!/usr/bin/env bashを許容。LF例外、systemd/OpenSSH横断規程、管理script作成と実行権限の分離。
