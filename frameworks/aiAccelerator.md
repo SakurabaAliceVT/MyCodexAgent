@@ -1,0 +1,2 @@
+# AIアクセラレーター（AI11）
+Intel NPU: OpenVINO等、AMD NPU: Ryzen AI等、Qualcomm NPU: QNN等、NVIDIA GPU: CUDA/TensorRT等、AMD GPU: ROCm/DirectML等、Intel GPU: OpenVINO/DirectML等、Windows汎用GPU: DirectML等、CPU: ONNX Runtime/OpenVINO等を対応状況で検討。メーカー固有処理はadapter分離。Auto/NPU/GPU/CPU選択、AutoはNPU→GPU→CPU。明示device指定時の無断切替禁止、非対応明確エラー、実device名/演算配置/fallback理由記録。必要時memory上限。driver/CUDA等導入更新事前承認、device障害検出・復旧・許可済fallback、venv/containerのdevice access確認。学習時は演算対応・学習性能で選定し推論順位を強制しない。
