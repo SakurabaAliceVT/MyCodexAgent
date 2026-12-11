@@ -32,3 +32,6 @@ iutestまたはGoogleTest、互換性確認のうえGoogleMock、CTest、clang-t
 - 圧縮: libzip/libarchive/zlib/LZ4/Zstandard。
 - Unicode: ICU、正規表現: PCRE2、数値: Eigen/Boost.Multiprecision、並列: oneTBB、推論: ONNX Runtime、ハードウェア: hwloc。
 ゲーム・Direct3D 12はdomains/game.mdも参照。
+
+## 関連技術の詳細規程
+CMakeの最低対応版は4.0.0。frameworks/cmake.md、vcpkg.md、cppTesting.md、clangFormat.md、clangTidy.md、cppcheck.md、sanitizers.mdを適用し、使用するグラフィックス・音声・OS・GUI・ゲームエンジンの個別規程も併読する。
