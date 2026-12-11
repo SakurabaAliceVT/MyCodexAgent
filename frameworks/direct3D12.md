@@ -1,0 +1,2 @@
+# Direct3D 12（D3D1）
+graphics.md併読。DXGI GPU Preference等でハードウェア選択。WARP、EnumWarpAdapter、自動ソフトウェアフォールバックは禁止（明示指示時のみ例外）。Feature Level/Shader Modelは必要機能とGPU対応で決定。COMはWRL ComPtr、HLSL/DXC、D3D12MA推奨。Descriptor Heap専用管理、Root Signature用途別、PSO必要時キャッシュ、Command Allocatorフレーム等に応じ管理、Command List再利用検討、Direct/Compute/Copy Queue必要に応じ使用、Fence、Resource Barrier、Flip Model優先。Debug Layer、必要時GPU-Based Validation、DRED、PIX優先候補、DirectXMath、DirectXTex可、Agility SDK必要時。CではCOM資源を明示解放。
