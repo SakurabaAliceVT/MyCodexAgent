@@ -1,0 +1,2 @@
+# rabbitMq
+MQ1: broker第一候補、AMQP0-9-1基本/1.0要件別、信頼性Quorum Queue、HA3node基本、単一node開発低可用性可、vhost環境サービス分離、service account最小権限、exchange要件別、再実行可能宣言、queue名称用途、JSON基本/Protobuf可、message ID重複排除時、correlation ID追跡、schema版、信頼性publisher confirm、処理完了ACK、auto ACK消失許容時、再配信前提/冪等、prefetch/並行上限、有限retry/backoff、無限requeue禁止、DLQ、保存期間案件別、権限管理者手動再処理、容量通知流入抑制/無断早期削除禁止、TTL、厳密順序別設計、connection再利用/channel制約、再接続復元、障害分離、transactional outbox検討、管理画面公開最小、queue長/unacked/遅延/DLQ監視、purge/削除/移行無断禁止。
