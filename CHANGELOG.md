@@ -24,3 +24,4 @@
 - Kotlinを追加確定。Java/JVM・Spring Boot共通規程を継承し、Kotlin固有のnull safety・coroutine・compiler plugin・JPA・テスト/解析/整形等を追加。全15言語分野確定。
 - OBS・わんコメ関連ツールの言語をHTML/CSS/JS/TSに限定、OBS標準スクリプトのみLua/Python許容。AGENTS上位規程追加、Minecraft MOD/CC/Unityの専用連携記述削除。
 - Unity UN8〜32確定。Editor版は毎回ユーザー指定・無断代替更新禁止。詳細24規程追加、既存4規程拡充。
+- STC1確定。他言語からわんコメを利用する場合はJS/TS製わんコメプラグインを必ずサーバーとし、他言語側はクライアントとして接続。直接接続・固有通信独自実装禁止。
