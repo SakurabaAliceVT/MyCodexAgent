@@ -1,0 +1,2 @@
+# Jest（JS1）
+Jest標準、VitestはVite/Nuxt等との親和性、Node標準runner必要時。製品と同言語優先、対象名.test.ts等、tests/または対象近傍、AAA、日本語describe/test推奨、test.each、beforeEach/afterEach、独立性・順序依存禁止。外部依存mock、対象mock原則禁止、jest.fn/spyOn/module mock適切、fake timers、snapshot補助・機械更新禁止、async完了待機・固定待機原則禁止。Testcontainers、MSW/Nock、Supertest、React Testing Library、Vue Test Utils等。無効化事前承認、.only残存禁止、Line/Branch/Function/Statement最終100%と未達報告、Jest/V8/Istanbul、資源解放、forceExitによる漏れ隠蔽禁止。
