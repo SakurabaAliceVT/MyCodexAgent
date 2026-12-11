@@ -23,3 +23,5 @@ cmocka/Unity Test Framework、cmockaモック/CMock、C APIのiutest/GoogleTest�
 
 ## 関連技術の詳細規程
 CMakeの最低対応版は4.0.0。frameworks/cmake.md、vcpkg.md、cTesting.md、clangFormat.md、clangTidy.md、cppcheck.md、sanitizers.mdを適用し、使用する関連技術の個別規程も併読する。C++固有機能は適用しない。
+
+WindowsサービスはWindowsサービスAPIを使用しWinSW禁止、実行アカウントはユーザー指定。frameworks/winSw.mdの共通サービス規程適用。
