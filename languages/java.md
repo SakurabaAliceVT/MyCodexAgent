@@ -19,3 +19,13 @@ Spring Boot、標準HttpClient/OkHttp、Netty、Jakarta WebSocket、gRPC Java、
 JUnit Jupiter、Mockito、JUnit/AssertJ、Testcontainers、WireMock、JaCoCo、SpotBugs/PMD、Checkstyle、共通スタイル対応フォーマッター、必要時ArchUnit、JMH、Surefire/Failsafe、JFR/JDK Mission Control。
 JAR、実行可能JAR優先、必要時WAR、jpackage/jlink、GraalVM Native Image検討、外部設定、必要時コンテナ。難読化は理由付き承認、ライブラリはMaven標準成果物。
 GCデフォルト、計測に基づく調整、適切なヒープ、System.gc原則禁止、不要生成回避、必要性確認後プール、JNI必要時、FFMは版・対応確認、Unsafe原則禁止、JVM固有機能の移植性考慮、必要時プロファイリング。
+
+## 追加実装規程（J12）
+可能な限り不変オブジェクトを採用し、可変オブジェクトは必要に応じdefensive copyを行う。Date/Calendarよりjava.timeを優先。null比較にはObjects.isNull等、オブジェクト比較にはObjects.equals等を適宜使用。文字列の内容比較に==を使用しない。製品コードの標準出力は原則ロガーに置き換え、printStackTraceは原則禁止（CLIの意図した出力は除く）。コレクションは原則nullではなく空を返す。Lombok利用規程を維持する。
+## クラス命名（J13）
+責務に応じUserService、UserRepository、UserController、User、CreateUserRequest、UserResponse、SecurityConfig、UserNotFoundException、UserMapper、UserValidator、UserServiceTest、UserServiceIT、UserFactory、UserBuilder等の命名を推奨。インターフェースのI接頭辞は原則不要。実装は安易なImplより具体的な実装名を優先する（フレームワークが要求する命名は例外）。
+## 起動・終了（J14）
+mainは初期化・起動に限定し業務処理を分離。Graceful Shutdownを考慮し、必要に応じShutdown Hookを利用。CLI等の終了コードは成功0、異常非0。初期化失敗は原因記録・起動中止。起動時に必須設定を検証。バックグラウンド処理の生存期間・終了処理を明確化、外部接続を解放。強制終了を通常手段にしない。
+## セキュリティ（J15）
+信頼できない外部データのJavaネイティブデシリアライズは原則禁止。TLS通信時の証明書検証・ホスト名検証の無効化禁止。ただしNginx等の信頼できるリバースプロキシでTLS終端する場合は、保護された内部区間に限りHTTPを許容し、アプリ自身のTLS終端と当該区間のTLS固有検証を不要とする。外部への直接アクセスを防ぎ、プロキシとバックエンド間の信頼境界を明確化する。信頼できないネットワークを経由する場合はTLSと適切な検証を維持する。外向きHTTPS通信の検証は緩和しない。HTTP HostヘッダーとTLSホスト名検証は区別し、公開ホスト名と転送ヘッダーの信頼性をプロキシ境界で確保する。
+XML解析はXXE対策必須。外部プロセスはProcessBuilder優先、外部入力を無検証でコマンド引数に使用しない。動的クラス読み込みは必要時のみ、Reflectionによるアクセス制限回避は原則禁止。機密情報のログ出力禁止、パスワードのメモリ保持期間を必要最小限にする。
