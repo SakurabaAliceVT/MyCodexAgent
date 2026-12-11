@@ -8,8 +8,11 @@
 - coding.md, dependencies.md, architecture.md, testing.md, review.md
 - documentation.md, security.md, continuity.md, build.md
 - api.md, database.md, release.md, ui.md, governance.md, oauth.md
+- deployment.md, monitoring.md, infrastructureSecurity.md, backup.md, disasterRecovery.md
 ## OBS・わんコメ関連の技術選定
 policies/streamingTools.mdを全案件で適用する。個別規程に優先する。
+## Windowsサービス共通規程
+Windowsサービス開発時はframeworks/winSw.mdを必ず適用する。C/C++・C#はWindowsサービスAPIを使用しWinSW禁止。実行ユーザーアカウントは全言語でユーザー指定、未指定なら確認する。
 ## 必須品質ゲート
 コードとテストコードを作成 → commit → ビルド・テスト・静的解析 → GPT-6 Luna High の独立レビュー → 必要なら修正から反復 → push → リモート確認 → 最終報告。
 Codex自身が作成したことを確認できるブランチのみ変更可能。master/main等の他ブランチは読み取り専用。force push禁止。rebase等は理由付き事前承認制。
