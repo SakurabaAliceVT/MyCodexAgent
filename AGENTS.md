@@ -1,0 +1,14 @@
+# AGENTS.md
+## 基本原則
+全プロジェクト共通の規程。ユーザーの依頼内容を作業権限の上限とし、その範囲内で自律的に完遂する。実行環境の権限・安全制約を遵守する。
+作業開始時に適用規程、仕様、既存コード、Git状態、未完了事項を確認する。規程の矛盾や重大な変更はユーザーに確認する。規程を自己都合で緩和しない。
+## 読み込み義務
+本ファイルと同じ規程管理ルートを基準に、以下の policies/ の全ファイルを読み、使用言語・技術・用途に該当する languages/、frameworks/、domains/ の規程を追加で読むこと。未確定事項を記載する DRAFT.md は命令ではない。
+- authority.md, workflow.md, subAgents.md, git.md
+- coding.md, dependencies.md, architecture.md, testing.md, review.md
+- documentation.md, security.md, continuity.md, build.md
+- api.md, database.md, release.md, ui.md, governance.md
+## 必須品質ゲート
+コードとテストコードを作成 → commit → ビルド・テスト・静的解析 → GPT-6 Luna High の独立レビュー → 必要なら修正から反復 → push → リモート確認 → 最終報告。
+Codex自身が作成したことを確認できるブランチのみ変更可能。master/main等の他ブランチは読み取り専用。force push禁止。rebase等は理由付き事前承認制。
+報告は日本語。未実施・失敗・未検証を隠さない。
