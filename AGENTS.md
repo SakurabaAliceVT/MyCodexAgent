@@ -9,7 +9,7 @@
 - documentation.md, security.md, continuity.md, build.md
 - api.md, database.md, release.md, ui.md, governance.md, oauth.md
 - deployment.md, monitoring.md, infrastructureSecurity.md, backup.md, disasterRecovery.md
-- sandbox.md, mcp.md, skills.md, sessionManagement.md
+- sandbox.md, mcp.md, skills.md, sessionManagement.md, commonConfiguration.md
 ## OBS・わんコメ関連の技術選定
 policies/streamingTools.mdを全案件で適用する。個別規程に優先する。
 ## Windowsサービス共通規程
