@@ -1,0 +1,3 @@
+# PowerShell権限・セキュリティ（PA1・PSEC1）
+依頼内情報/registry参照可。registry書込、永続env/PATH、Windows機能/Update、software導入削除、service登録削除/既存起動停止再起動、scheduled task登録変更削除、firewall/Defender/security設定、user/group、ACL、OS再起動shutdownは事前承認。OS security無効化原則禁止、UAC回避禁止、データ移行code作成実行明示指示なし禁止。管理script作成は明示開発範囲内、実行は操作ごと権限確認、検証目的も例外なし。
+Execution Policy尊重、永続変更/Bypass/Unblock-File無断禁止、署名/AuthentiCode必要時、鍵証明書保護。download script出典内容確認・直後自動実行原則禁止、Invoke-WebRequest→Invoke-Expression禁止。秘密hardcode/log禁止、PSCredential、SecureString環境別保護特性、SecretManagement等、TLS検証無効/SkipCertificateCheck原則禁止、外部入力ScriptBlock生成実行原則禁止、Constrained Language Mode等回避禁止、最小権限。Execution Policy単独をsecurity境界としない。
