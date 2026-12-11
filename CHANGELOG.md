@@ -6,3 +6,4 @@
 - Java J12〜15を確定。Nginx等のTLS終端と保護された内部HTTPを許容し、TLS通信時の証明書・ホスト名検証は維持。
 - Spring Boot SB1〜15を確定。OAuth/OIDC詳細は別途策定。
 - SB16 OAuth/OIDC確定。独自Grant禁止、ハイブリッドAccess Token、WAFの有無確認と責務分担を追加。
+- Minecraft MOD MC1〜14確定。標準ローダーは定めず対象Minecraft版と要件で選定。
