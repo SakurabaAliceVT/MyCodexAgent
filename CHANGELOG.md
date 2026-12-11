@@ -9,3 +9,4 @@
 - Minecraft MOD MC1〜14確定。標準ローダーは定めず対象Minecraft版と要件で選定。
 - MODローダーML1〜5、JUnit・Mockito JT1〜12を確定。全言語共通の最終カバレッジ100%目標と未達理由の報告義務を追加。
 - C/C++関連技術18規程を確定。CMake最低対応版4.0.0。その他は推奨案を採用。
+- TypeScript・JavaScriptおよび関連技術の全25分野を確定。Node.jsはインストール済み最新LTS、ValidationはAjv第一選択・利用不能時Zod。
