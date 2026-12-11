@@ -21,3 +21,4 @@
 - Shell Script関連全24分野確定。BashのShebangは#!/bin/bashを基本、移植性が必要な場合は#!/usr/bin/env bashを許容。LF例外、systemd/OpenSSH横断規程、管理script作成と実行権限の分離。
 - ComputerCraft・CC: Tweaked関連全8分野を確定。Codexはmock/emulator検証まで、Minecraft内最終確認はユーザー担当を基本とする。
 - Lua本体・LuaJIT・LuaRocks・組み込み/FFI・sandbox・LÖVE・OBS Lua・OpenResty・テスト/解析/整形/配布を推奨案で確定。全14言語分野の策定完了。
+- Kotlinを追加確定。Java/JVM・Spring Boot共通規程を継承し、Kotlin固有のnull safety・coroutine・compiler plugin・JPA・テスト/解析/整形等を追加。全15言語分野確定。
