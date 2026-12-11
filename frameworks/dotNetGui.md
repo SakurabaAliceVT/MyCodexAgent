@@ -1,0 +1,2 @@
+# .NET GUI（GUI1・2）
+WPF Windows本格、WinForms小規模、WinUI3 modern Windows、Avalonia cross-platform desktop、MAUI mobile、WebView2埋込を要件選定・理由設計書、既存基盤変更/有償承認。MVVM積極/MVP可、View表示入力/ViewModel状態操作/Model Service業務、code-behind UI限定、binding、INotifyPropertyChanged/ICommand/ObservableCollection、CommunityToolkit.Mvvm優先、UI block禁止/Dispatcher、dialog service、DPI/multi-monitor/keyboard/柔軟サイズ/theme/i18n、設定適切領域、終了解放、FlaUI等必要時、実機確認。
