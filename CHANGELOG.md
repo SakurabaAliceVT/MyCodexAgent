@@ -7,3 +7,4 @@
 - Spring Boot SB1〜15を確定。OAuth/OIDC詳細は別途策定。
 - SB16 OAuth/OIDC確定。独自Grant禁止、ハイブリッドAccess Token、WAFの有無確認と責務分担を追加。
 - Minecraft MOD MC1〜14確定。標準ローダーは定めず対象Minecraft版と要件で選定。
+- MODローダーML1〜5、JUnit・Mockito JT1〜12を確定。全言語共通の最終カバレッジ100%目標と未達理由の報告義務を追加。
