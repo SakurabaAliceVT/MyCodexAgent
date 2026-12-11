@@ -1,0 +1,2 @@
+# React（RE1）
+最新安定版、Vite優先、TSX、Function Component、Class既存等のみ、useState/useReducer、useEffect適切、Hooks規則、custom Hook積極利用、Props型明示・変更禁止、Context必要時、Zustand/Redux Toolkit必要時、TanStack Query必要時、React Router優先、React Hook Form＋Ajv（利用不能時Zod、対応resolver等）。安定key、index原則回避、useMemo/useCallback/React.memo必要時、StrictMode開発有効、Error Boundary、Suspense対応用途、lazy必要時、dangerouslySetInnerHTML原則禁止、React Testing Library/Jest、Storybook必要時、React Compiler互換性確認。
