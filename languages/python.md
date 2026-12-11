@@ -8,3 +8,5 @@ Type Hint積極利用、公開引数/戻り値原則必須、Any原則禁止、�
 標準pathlib/shutil/json/csv/tomllib/datetime/zoneinfo/decimal/uuid/secrets/hashlib/logging/argparse/re/subprocess/tempfile/dataclasses/enum/collections/itertools/zipfile/sqlite3、信頼できないpickle禁止。
 候補FastAPI/Django/Flask/HTTPX/websockets/Pydantic/SQLAlchemy/Alembic/MariaDB Connector/Psycopg/aiosqlite/redis-py/pika/aio-pika/PyYAML/defusedxml/lxml/Click/Typer/structlog/PyJWT/Authlib/argon2-cffi/bcrypt/cryptography/Pillow/OpenCV/NumPy/SciPy/pandas/Polars/openpyxl/pypdf/PyMuPDF/PySide6/tkinter/OpenTelemetry/pytest。標準優先。
 配布pyproject.toml、wheel/sdist、setuptools/Hatchling等、実行ファイルPyInstaller優先検討/Nuitka可、native extension必要時、pybind11/ctypes等、systemd/WinSW、外部設定、秘密埋込禁止、graceful shutdown、PyPI公開承認、SemVer、実配布物検証。関連frameworks・AI時domains/ai.md併読。
+
+AI開発はPythonのみで実施する。domains/ai.mdのAI開発言語制限とAI1〜20を適用する。
