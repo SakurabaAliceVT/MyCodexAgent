@@ -29,3 +29,5 @@ JUnit Jupiter/Mockito、ゲームロジックの本体依存分離、対応版Ga
 MOD用JAR、開始時MOD ID確定、変更事前承認、SemVer、JAR名にMOD名・Minecraft版・MOD版等。ローダー標準メタデータに対象Minecraft/ローダー/依存MOD明示。CHANGELOG必須、README導入方法、公開先はユーザー指示、CurseForge/Modrinth公開事前承認。Minecraft本体再配布禁止、素材ライセンス確認、EULA/Usage Guidelines遵守。
 ## ローダー固有規程
 選択したローダーの個別規程が存在する場合は併読する。対象版でのAPI名・登録・通信・永続化・テスト方式は公式文書を確認し、別ローダーのAPIを混用しない。
+
+MC8のスキーマ版管理はデータ移行許可を意味しない。既存ワールド・セーブデータの移行・一括変換・移行コードはユーザー明示指示なし禁止（policies/database.md）。
