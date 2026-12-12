@@ -35,3 +35,4 @@
 
 - CX4修正案を明示承認。メインAgentのモデル・推論レベルはユーザー選択、共通設定で固定しない。Sub Agentの既確定設定は維持。Codex行動・設定方針の全8大問確定。
 - 共通設定CF1〜10を明示承認に基づき確定。設定適用・EditorConfig・Git属性/除外・整形解析・言語別/build/test/IDE・template管理規程追加。テンプレート本体は未実装。
+- Windows 11標準、Git版管理、インストーラー非作成を確定。config.toml、13 Sub Agent定義（gpt-6-luna、承認済み推論）、13 Skills、主要共通・言語・技術・状態テンプレートと手動導入READMEを作成。個別read-only Sandbox強制不能・Hook未実装・対象PC未検証を明記。
