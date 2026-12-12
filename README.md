@@ -89,3 +89,7 @@ MyCodexAgent自体の全規程整合性検証はSol High、最終独立レビュ
 ## 最終実装仕様
 
 Windows 11 x64ネイティブのCodex CLI・デスクトップアプリを正式対応予定とし、IDE拡張は共通対応機能に限定します。保証対象版はリリース時の実検証結果で確定します。WSLは個別指定時のみ、クラウドは保証外です。初回正式リリースはv1.0.0を予定し、GitタグとGitHub Releasesで管理します。詳細な承認済み仕様は[最終実装仕様](docs/finalImplementationSpec.md)を参照してください。現在は正式対応・リリース済みではありません。
+
+## 実装引き継ぎ（開発者向け）
+
+残作業の実装は[タスク一覧](docs/tasks.md)、検証は[テスト設計](docs/testDesign.md)を参照してください。全規程整合性検証は[Sol High指示書](docs/consistencyReview.md)、最終独立レビューは[Astra High指示書](docs/finalReview.md)に従います。DRAFT.mdは未完了作業のみを管理し、承認済み仕様・変更履歴とは分離します。
