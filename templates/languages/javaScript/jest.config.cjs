@@ -1,5 +1,6 @@
 module.exports = {
     collectCoverage: true,
+    collectCoverageFrom: ["src/**/*.{js,jsx,ts,tsx,mjs,cjs}", "!src/**/*.d.ts"],
     coverageThreshold: {
         global: {
             branches: 100,
