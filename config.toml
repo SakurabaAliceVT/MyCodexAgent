@@ -1,0 +1,13 @@
+# 既存設定へ手動マージする。メインモデル・推論は指定しない。
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+
+[sandbox_workspace_write]
+network_access = true
+
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 6
+
+[mcp_servers.openaiDeveloperDocs]
+url = "https://developers.openai.com/mcp"
