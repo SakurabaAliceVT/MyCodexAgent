@@ -1,0 +1,7 @@
+{
+    "sdk": {
+        "version": "@dotNetSdkVersion@",
+        "rollForward": "disable",
+        "allowPrerelease": false
+    }
+}
