@@ -41,3 +41,4 @@
 
 ## 2026-12-13
 - RQ1〜RQ8全126項目を明示承認。最終実装仕様、Windows 11対応範囲、Hook/状態管理、検証自動化、全template適用試験、v1.0.0正式リリース方式を記録。DRAFT.mdは実装・検証・レビュー残件があるため維持。
+- Codex引き継ぎ文書4件（tasks.md、testDesign.md、consistencyReview.md、finalReview.md）を追加。DRAFT.mdを未完了タスクT01〜T14と既存予備検証・制約のみに整理。承認済み方針は変更せず、実装・正式検証・レビュー・リリースは未完。
