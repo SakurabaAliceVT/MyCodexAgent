@@ -1,0 +1,7 @@
+.git
+.codex/state
+.env
+.env.*
+*.key
+*.pfx
+*.p12
