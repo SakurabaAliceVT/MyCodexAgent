@@ -1,0 +1,29 @@
+* text=auto eol=crlf
+*.sh text eol=lf
+*.bash text eol=lf
+*.go text eol=lf
+Makefile text eol=lf
+makefile text eol=lf
+GNUmakefile text eol=lf
+*.mk text eol=lf
+Dockerfile text eol=lf
+Dockerfile.* text eol=lf
+*.dockerfile text eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.wav binary
+*.mp3 binary
+*.ogg binary
+*.flac binary
+*.mp4 binary
+*.webm binary
+*.exe binary
+*.dll binary
+*.zip binary
+*.7z binary
+*.jar binary
+*.pdf binary
