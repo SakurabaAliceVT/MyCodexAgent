@@ -1,0 +1,16 @@
+# OS / personal
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.user
+*.suo
+.idea/workspace.xml
+.codex/state/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pfx
+*.p12
