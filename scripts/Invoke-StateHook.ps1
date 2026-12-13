@@ -26,6 +26,7 @@ try {
     if ([string]::IsNullOrWhiteSpace($repository)) { throw 'Cannot resolve repository root using read-only Git inspection.' }
     $repository = [IO.Path]::GetFullPath($repository.Trim())
     $stateRoot = Join-Path $repository '.codex/state'
+    $isFreshStartup = $event.hook_event_name -ceq 'SessionStart' -and [string]$event.source -ceq 'startup'
     $relativeStateRoot = [IO.Path]::GetRelativePath($repository, [IO.Path]::GetFullPath($stateRoot))
     if (($relativeStateRoot -replace '\\', '/') -cne '.codex/state') { throw 'State path escaped the repository.' }
 
@@ -36,10 +37,30 @@ try {
     & git -C $repository check-ignore --quiet --no-index -- (".codex/state/$workId.json")
     if ($LASTEXITCODE -ne 0) { throw 'State files must be ignored by Git before the hook can inspect them.' }
     if (-not (Test-Path -LiteralPath $stateRoot -PathType Container)) {
-        throw 'State directory is missing. Initialize it using the approved main-agent state workflow.'
+        if (-not $isFreshStartup) { throw 'State directory is missing. Resume and compaction events require explicit state recovery.' }
+        $stateRoot = Initialize-StateStore -RepositoryRoot $repository -Confirm:$false
     }
 
     $status = Test-WorkState -StateRoot $stateRoot -WorkId $workId
+    if (-not $status.IsValid -and $isFreshStartup -and $status.Error -ceq 'Current state is missing.' -and -not (Test-Path -LiteralPath (Join-Path $stateRoot "$workId.previous.json"))) {
+        $branch = @(& git -C $repository branch --show-current 2>$null) | Select-Object -First 1
+        $commit = @(& git -C $repository rev-parse HEAD 2>$null) | Select-Object -First 1
+        if ([string]::IsNullOrWhiteSpace($branch) -or [string]::IsNullOrWhiteSpace($commit)) {
+            throw 'A new session needs an attached Git branch and commit before its initial state can be recorded.'
+        }
+        $initialState = [ordered]@{
+            workId = $workId
+            branch = $branch.Trim()
+            commit = $commit.Trim()
+            policyRevision = $commit.Trim()
+            phase = 'initialized'
+            tasks = @()
+            nextAction = 'Record the task, constraints, and verified approvals before work.'
+            approvals = @()
+        }
+        Save-WorkState -StateRoot $stateRoot -WorkId $workId -State $initialState -Confirm:$false
+        $status = Test-WorkState -StateRoot $stateRoot -WorkId $workId
+    }
     if (-not $status.IsValid) { throw $status.Error }
     if ($status.Source -eq 'previous') {
         throw 'Current state is damaged; previous generation is readable. Verify working files and Git, then request explicit restoration.'

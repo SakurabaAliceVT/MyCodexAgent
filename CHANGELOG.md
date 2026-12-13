@@ -45,3 +45,4 @@
 - リリース候補作業：PowerShell 7状態管理、状態検査Hook、追跡ファイル形式検証器、Pesterテスト、Windows GitHub Actions品質workflowを追加。Java/Gradle、Kotlin/Gradle、C/C++ CMake Presets、JavaScript/TypeScript/CSS/HTML、Goカバレッジ、Pester設定などのテンプレートと変数カタログを追加。静的検査・実機確認・正式レビューは未完了であり、リリースを示す変更ではない。
 - T01記録として追跡ファイル全件への検査割当台帳と、Windows 11/Codex/実装ツール版・検証制約を記した環境記録を追加。実動作・全対象ツール検証は未完了。
 - C#のCoverlet line/branch/method閾値テンプレートとRustのcargo-llvm-cov line/region/function閾値スクリプトを追加。Rust branch計測を未確認と明記。
+- SessionStartの`startup`ではGit branch/commit確認後に承認なしの最小状態を排他保存し、resume/compaction等の状態欠落や破損は従来どおり停止するよう変更。Codex実イベント発火は未検証。

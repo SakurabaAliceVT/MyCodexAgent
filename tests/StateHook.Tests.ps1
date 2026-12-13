@@ -4,7 +4,7 @@ BeforeAll {
     Import-Module $script:ModulePath -Force
 
     function Invoke-TestHook {
-        param([Parameter(Mandatory)][string]$RepositoryRoot, [Parameter(Mandatory)][string]$SessionId)
+        param([Parameter(Mandatory)][string]$RepositoryRoot, [Parameter(Mandatory)][string]$SessionId, [string]$Source = 'resume')
         $start = [Diagnostics.ProcessStartInfo]::new((Get-Command pwsh).Source)
         foreach ($argument in @('-NoProfile', '-NonInteractive', '-File', $script:HookPath)) { $start.ArgumentList.Add($argument) }
         $start.WorkingDirectory = $RepositoryRoot
@@ -14,7 +14,7 @@ BeforeAll {
         $start.UseShellExecute = $false
         $process = [Diagnostics.Process]::Start($start)
         try {
-            $payload = [ordered]@{ session_id = $SessionId; cwd = $RepositoryRoot; hook_event_name = 'SessionStart' }
+            $payload = [ordered]@{ session_id = $SessionId; cwd = $RepositoryRoot; hook_event_name = 'SessionStart'; source = $Source }
             $process.StandardInput.Write((ConvertTo-Json -InputObject $payload -Compress))
             $process.StandardInput.Close()
             $stdout = $process.StandardOutput.ReadToEnd()
@@ -41,6 +41,19 @@ Describe 'MyCodexAgent lifecycle hook' {
         $result = Invoke-TestHook -RepositoryRoot $ProjectRoot -SessionId 'session_01'
         $result.ExitCode | Should -Be 0
         ($result.Stdout | ConvertFrom-Json).continue | Should -BeTrue
+    }
+
+    It 'creates a minimal unapproved state only for a new startup session' {
+        Remove-Item -LiteralPath $StateRoot -Recurse -Force
+        $result = Invoke-TestHook -RepositoryRoot $ProjectRoot -SessionId 'session_new' -Source 'startup'
+
+        $result.ExitCode | Should -Be 0
+        $response = $result.Stdout | ConvertFrom-Json
+        $response.continue | Should -BeTrue
+        $status = Test-WorkState -StateRoot (Join-Path $ProjectRoot '.codex/state') -WorkId 'session_new'
+        $status.IsValid | Should -BeTrue
+        $status.State.phase | Should -Be 'initialized'
+        $status.State.approvals.Count | Should -Be 0
     }
 
     It 'requests restoration when current state is damaged and a previous state exists' {
