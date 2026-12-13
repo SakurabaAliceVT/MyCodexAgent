@@ -19,5 +19,6 @@ policies/streamingTools.mdを全案件で適用する。個別規程に優先す
 Windowsサービス開発時はframeworks/winSw.mdを必ず適用する。C/C++・C#はWindowsサービスAPIを使用しWinSW禁止。実行ユーザーアカウントは全言語でユーザー指定、未指定なら確認する。
 ## 必須品質ゲート
 コードとテストコードを作成 → commit → ビルド・テスト・静的解析 → GPT-6 Luna High の独立レビュー → 必要なら修正から反復 → push → リモート確認 → 最終報告。
+ユーザーが対象・目的を明示承認した検証用中間pushのみ、最終承認前に許可する（policies/git.md）。正式pushの品質ゲートは省略しない。
 Codex自身が作成したことを確認できるブランチのみ変更可能。master/main等の他ブランチは読み取り専用。force push禁止。rebase等は理由付き事前承認制。
-報告は日本語。未実施・失敗・未検証を隠さない。
+報告は日本語。最終応答にコピー可能な引き継ぎレポート全文を出力する（policies/continuity.md）。未実施・失敗・未検証を隠さない。
