@@ -345,7 +345,7 @@ policies/ui.md,Markdown / policy / documentation,UTF-8; local Markdown links; ap
 policies/workflow.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
 scripts/Invoke-StateHook.ps1,PowerShell,PowerShell AST; Pester/PSScriptAnalyzer execution status in DRAFT.md,assigned; assignment is not a semantic/runtime pass
 scripts/Invoke-Tests.ps1,PowerShell,PowerShell AST; Pester/PSScriptAnalyzer execution status in DRAFT.md,assigned; assignment is not a semantic/runtime pass
-scripts/ParseFormats.py,Python,Python runtime/parser check; other source coverage pending,assigned; assignment is not a semantic/runtime pass
+scripts/ParseFormats.py,Python,Python parser execution; functional coverage pending,assigned; assignment is not a semantic/runtime pass
 scripts/StateStore.psm1,PowerShell,PowerShell AST; Pester/PSScriptAnalyzer execution status in DRAFT.md,assigned; assignment is not a semantic/runtime pass
 scripts/Test-Repository.ps1,PowerShell,PowerShell AST; Pester/PSScriptAnalyzer execution status in DRAFT.md,assigned; assignment is not a semantic/runtime pass
 skills/architecture-design/SKILL.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
@@ -374,7 +374,8 @@ templates/languages/c/CMakeLists.txt,Other tracked,UTF-8/binary/content and appl
 templates/languages/c/CMakePresets.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
 templates/languages/c/CTestPresets.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
 templates/languages/c/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/cSharp/Directory.Build.props,XML,ElementTree parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
+templates/languages/cSharp/Directory.Build.props,XML/MSBuild,ElementTree XML parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
+templates/languages/cSharp/Directory.Build.targets,XML/MSBuild,ElementTree XML parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
 templates/languages/cSharp/editorconfig.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
 templates/languages/cSharp/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
 templates/languages/cSharp/global.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
@@ -394,10 +395,10 @@ templates/languages/go/go.env.example,Other tracked,UTF-8/binary/content and app
 templates/languages/html/.htmlvalidate.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
 templates/languages/html/package.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
 templates/languages/java/build.gradle.kts,Gradle,Gradle consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/java/config/checkstyle/checkstyle.xml,XML,ElementTree parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
+templates/languages/java/config/checkstyle/checkstyle.xml,XML/MSBuild,ElementTree XML parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
 templates/languages/java/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
 templates/languages/java/gradle.properties,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/java/pom.xml,XML,ElementTree parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
+templates/languages/java/pom.xml,XML/MSBuild,ElementTree XML parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
 templates/languages/javaScript/.prettierrc.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
 templates/languages/javaScript/eslint.config.mjs,JS/TS,consumer parser/tool validation pending,assigned; assignment is not a semantic/runtime pass
 templates/languages/javaScript/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
@@ -416,6 +417,7 @@ templates/languages/powerShell/editorconfig.fragment,Other tracked,UTF-8/binary/
 templates/languages/powerShell/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
 templates/languages/python/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
 templates/languages/python/pyproject.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
+templates/languages/rust/coverage.ps1,PowerShell,PowerShell AST; Pester/PSScriptAnalyzer execution status in DRAFT.md,assigned; assignment is not a semantic/runtime pass
 templates/languages/rust/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
 templates/languages/rust/rustfmt.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
 templates/languages/shellScript/.shellcheckrc,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass

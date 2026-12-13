@@ -23,6 +23,10 @@
       "purpose": "Project-specific coroutines test version value; resolve for the selected project and compatible toolchain."
     },
     {
+      "name": "coverletVersion",
+      "purpose": "Coverlet.MSBuild package version verified for the selected .NET SDK and test runner."
+    },
+    {
       "name": "detektVersion",
       "purpose": "Project-specific detekt version value; resolve for the selected project and compatible toolchain."
     },

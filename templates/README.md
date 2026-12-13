@@ -8,6 +8,7 @@
 2. commonの3ファイル（.editorconfig、.gitattributes、.gitignore）と該当言語/技術の必要ファイルだけを選ぶ。
 3. 既存設定と比較し、既存ユーザーの書式・設定・ファイルを保全する。無断上書き、一括整形、git add --renormalize、追跡解除を行わない。
 4. *.fragmentは対応する設定への追記・統合用であり、実行用ファイル名ではない。@...@は案件確定値で置換する。未解決の変数や不要な依存設定を配置しない。
+   変数名と用途は[variables.json](variables.json)を参照する。カタログは値の決定を代行しない。
 5. 複数言語のESLint、Prettier、EditorConfig、Git属性/除外等は競合を確認して統合する。外部ライブラリや生成物の実体は除外するが、自作コードを名前だけで誤除外しない。
 6. 対象版の公式仕様を照合し、構文、実際の設定適用、build/test/lint/formatを検証する。既存設定変更・依存導入・OS変更等には共通権限規程を適用する。
 
@@ -19,7 +20,8 @@
 - JavaScript/TypeScript: ESLint Flat Configは対象Node.js・ESLint・typescript-eslintの対応版で利用する。Node/browser/test環境のglobalsは対象別に設定。混在案件では設定を統合する。JestのcollectCoverageFromは全自作製品ソースを網羅するよう調整し、未importのファイルを見落とさない。Prettier設定は該当Web技術で共用可。ただしHTML void要素等の確定書式に反する自動整形は適用しない。
 - Python: pyproject.tomlはツール設定のベース。既存のproject/build-system/依存設定と統合する。Ruff/mypy/pytest/coverageの対象版を確認。coverageのsourceは全自作製品コードの実際の配置に合わせる。pytest-cov等を用いbranch計測と100%閾値を明示。
 - C#: Directory.Build.propsとEditorConfig断片は通常.NET新規案件用。Unityや既存案件へ無条件適用しない。SDKの版・TargetFramework・arch・外部API名の例外は個別規程に従う。テストとカバレッジは選定したテスト基盤で設定。
-- Rust: rustfmtの設定を対象toolchainで確認し、Cargoのedition/toolchain/依存は案件別。Clippy・cargo-llvm-cov等は対象版を確認して使用。
+- C#: Directory.Build.targetsはIsTestProject=trueのプロジェクトにCoverlet.MSBuildを追加し、line/branch/method各100%を要求する断片。@coverletVersion@を対象SDK・テスト基盤で検証して解決する。MSTest等Microsoft Testing Platform v2採用時はCoverlet.MSBuild方式との互換性を確認し、未対応構成へ無条件適用しない。
+- Rust: rustfmtの設定を対象toolchainで確認し、Cargoのedition/toolchain/依存は案件別。coverage.ps1はcargo-llvm-covのline/region/functionを100%に要求する。branch指標は対象toolchainで計測できるかを別途確認し、計測不能を達成扱いしない。Clippy・cargo-llvm-cov等は対象版を確認して使用。
 - Go: gofmt標準。golangci-lintは必要時のみ、同テンプレートはv2系。go.env.exampleは環境値の例であり自動読込されない。GOTOOLCHAIN=localを実行環境へ適用し、無断Toolchain取得を禁止。go.modは案件ごとに確定。
 - SQL: Flyway設定は採用案件のみ。接続先・認証は外部から与える。設定作成は本番適用やデータ移行を承認するものではない。
 - HTML/CSS: html-validate、Stylelintは採用する設定・プラグインの対応版を確認。外部class等の例外、配信専用表示の規程は維持する。Prettierは共用設定を参照。
