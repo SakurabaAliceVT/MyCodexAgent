@@ -32,7 +32,7 @@ jobs:
         shell: pwsh
         run: |
           Install-Module Pester -RequiredVersion 6.3.0 -Scope CurrentUser -Force -Repository PSGallery
-          Install-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser -Force -Repository PSGallery
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force -Repository PSGallery
 
       - name: Validate tracked repository files
         shell: pwsh
