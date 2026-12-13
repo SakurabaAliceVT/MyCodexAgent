@@ -1,439 +1,445 @@
-path,category,assigned_check,verification_status
-.github/workflows/quality.yml,YAML,PyYAML safe load syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-AGENTS.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-CHANGELOG.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-DRAFT.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-README.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-agents/architect.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
-agents/debugger.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
-agents/documenter.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
-agents/gitOperator.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
-agents/implementer.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
-agents/requirements.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
-agents/researcher.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
-agents/reviewer.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
-agents/securityReviewer.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
-agents/specification.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
-agents/testDesigner.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
-agents/testImplementer.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
-agents/testRunner.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
-config.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
-docs/consistencyReview.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-docs/finalImplementationSpec.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-docs/finalReview.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-docs/releaseChecklist.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-docs/tasks.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-docs/testDesign.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-docs/trackedFileInventory.csv,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-docs/verification/environment.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-domains/ai.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-domains/game.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-domains/oneComme.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-domains/vtuber.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/actixWeb.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/aiAccelerator.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/aiAgent.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/aiEvaluation.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/aiInference.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/aiSecurity.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/aiTraining.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/ajv.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/alembic.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/aspNetCore.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/audio.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/avaloniaUi.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/axum.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/bash.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/batsCore.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/bevy.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/blazor.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/bootstrap.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/browserCompatibility.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/busted.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/cTesting.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/cargo.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/ccNetworking.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/ccPeripheral.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/ccTesting.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/ccTurtle.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/ccTweaked.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/ccUi.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/chi.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/clangFormat.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/clangTidy.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/clippy.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/cmake.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/cobra.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/communityToolkitMvvm.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/computerCraft.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/cppTesting.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/cppcheck.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/craftOs.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/craftOsPc.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/cssAnimation.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/cssModules.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/detekt.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/diesel.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/direct3D12.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/django.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/docker.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/dockerCompose.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/dotNet.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/dotNetAi.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/dotNetFormat.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/dotNetGui.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/dotNetInterop.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/dotNetMaui.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/dotNetPackaging.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/dotNetTesting.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/dotNetWorkerService.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/echo.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/efCoreMigration.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/ent.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/entityFrameworkCore.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/eslint.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/express.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/fabric.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/fastApi.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/fiber.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/flask.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/flyway.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/forge.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/frontend.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/gin.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/githubActions.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/goConcurrency.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/goDatabase.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/goHttp.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/goMigration.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/goModules.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/goPackaging.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/goQuality.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/goTesting.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/goValidation.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/goWebSocket.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/gorm.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/grafana.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/graphics.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/grpc.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/grpcGo.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/htmlValidation.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/jest.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/junit.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/kcov.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/kotlinBuild.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/kotlinCoroutines.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/kotlinMultiplatform.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/kotlinSerialization.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/kotlinSpring.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/kotlinTesting.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/ktlint.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/ktor.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/linuxManagement.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/linuxPackageManagement.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/llamaCpp.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/love2d.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/luaCov.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/luaEmbedding.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/luaFfi.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/luaJit.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/luaPackaging.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/luaRocks.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/luaSandbox.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/luaTesting.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/luaUnit.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/luacheck.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/mariaDb.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/minecraftMod.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/mithril.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/mlflow.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/mockall.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/mockito.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/moq.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/msBuild.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/msTest.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/multiLoader.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/multimodalAi.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/mySql.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/mypy.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/nSubstitute.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/nUnit.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/neoForge.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/nginx.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/nodeJs.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/nuget.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/nuxt.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/obs.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/obsBrowserSource.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/obsLua.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/obsPython.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/oneSdk.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/onnxRuntime.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/openAL.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/openApi.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/openResty.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/openSsh.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/openTelemetry.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/openVino.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/pester.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/playwright.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/posixShell.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/postCss.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/postgreSql.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/powerShellAutomation.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/powerShellConcurrency.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/powerShellFileSystem.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/powerShellInstaller.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/powerShellModule.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/powerShellPackaging.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/powerShellProcess.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/powerShellRemoting.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/powerShellSecurity.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/powerShellWindowsManagement.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/prettier.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/prisma.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/prometheus.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/protobuf.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/psResourceGet.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/psScriptAnalyzer.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/pyInstaller.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/pySide6.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/pyTorch.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/pydantic.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/pytest.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/qt.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/rabbitMq.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/rag.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/rayon.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/react.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/redis.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/responsiveDesign.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/roslynAnalyzers.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/ruff.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/rustCoverage.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/rustFfi.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/rustGui.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/rustPackaging.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/rustService.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/rustTesting.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/rustUnsafe.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/rustValidation.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/rustfmt.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/sanitizers.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/sass.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/scikitLearn.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/seaOrm.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/seo.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/serde.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/shellAutomation.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/shellCheck.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/shellContainer.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/shellFileSystem.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/shellInstaller.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/shellPackaging.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/shellProcess.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/shellSecurity.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/shellSpec.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/shfmt.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/signalR.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/springBoot.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/sqlAlchemy.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/sqlServer.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/sqlc.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/sqlite.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/sqlx.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/styLua.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/stylelint.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/systemd.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/tailwindCss.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/tauri.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/tokio.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/tonic.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/transformers.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unity.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityAddressables.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityAnimation.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityArchitecture.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityAsync.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityAudio.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityBuild.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityCinemachine.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityDots.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityEditor.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityExternalApi.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityHdrp.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityInputSystem.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityLifecycle.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityNetcode.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityNetworking.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityPackaging.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityPerformance.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityPhysics.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityPrefab.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityRendering.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unitySaveData.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityScenes.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unitySerialization.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityShader.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityTesting.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityUi.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unityUrp.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/unrealEngine.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/vcpkg.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/visualRegressionTesting.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/vue.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/vulkan.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/waf.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/webAccessibility.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/webSocket.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/webView2.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/wgpu.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/win32.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/winSw.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/winUi3.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/windowsForms.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/wpf.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/xAudio2.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/xUnit.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-frameworks/zod.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-hooks/hooks.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-languages/c.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-languages/cSharp.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-languages/cpp.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-languages/css.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-languages/go.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-languages/html.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-languages/java.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-languages/javaScript.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-languages/kotlin.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-languages/lua.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-languages/powerShell.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-languages/python.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-languages/rust.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-languages/shellScript.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-languages/sql.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-languages/typeScript.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/api.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/architecture.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/authority.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/backup.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/build.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/coding.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/commonConfiguration.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/continuity.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/database.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/dependencies.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/deployment.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/disasterRecovery.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/documentation.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/git.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/governance.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/infrastructureSecurity.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/mcp.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/monitoring.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/oauth.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/release.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/review.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/sandbox.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/security.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/sessionManagement.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/skills.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/streamingTools.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/subAgents.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/testing.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/ui.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-policies/workflow.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-scripts/Invoke-StateHook.ps1,PowerShell,PowerShell AST; Pester/PSScriptAnalyzer execution status in DRAFT.md,assigned; assignment is not a semantic/runtime pass
-scripts/Invoke-Tests.ps1,PowerShell,PowerShell AST; Pester/PSScriptAnalyzer execution status in DRAFT.md,assigned; assignment is not a semantic/runtime pass
-scripts/ParseFormats.py,Python,Python parser execution; functional coverage pending,assigned; assignment is not a semantic/runtime pass
-scripts/StateStore.psm1,PowerShell,PowerShell AST; Pester/PSScriptAnalyzer execution status in DRAFT.md,assigned; assignment is not a semantic/runtime pass
-scripts/Test-Repository.ps1,PowerShell,PowerShell AST; Pester/PSScriptAnalyzer execution status in DRAFT.md,assigned; assignment is not a semantic/runtime pass
-skills/architecture-design/SKILL.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-skills/documentation/SKILL.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-skills/git-workflow/SKILL.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-skills/implementation-workflow/SKILL.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-skills/independent-review/SKILL.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-skills/policy-loading/SKILL.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-skills/project-initialization/SKILL.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-skills/quality-gate/SKILL.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-skills/requirements-analysis/SKILL.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-skills/security-review/SKILL.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-skills/session-recovery/SKILL.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-skills/specification-design/SKILL.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-skills/test-design/SKILL.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-templates/README.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-templates/common/.editorconfig,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/common/.gitattributes,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/common/.gitignore,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/frameworks/docker/.dockerignore,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/frameworks/minecraftMod/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/frameworks/pester/Pester.config.psd1,PowerShell,PowerShell AST; Pester/PSScriptAnalyzer execution status in DRAFT.md,assigned; assignment is not a semantic/runtime pass
-templates/frameworks/playwright/playwright.config.ts,JS/TS,consumer parser/tool validation pending,assigned; assignment is not a semantic/runtime pass
-templates/frameworks/unity/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/c/CMakeLists.txt,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/c/CMakePresets.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/c/CTestPresets.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-templates/languages/c/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/cSharp/Directory.Build.props,XML/MSBuild,ElementTree XML parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/cSharp/Directory.Build.targets,XML/MSBuild,ElementTree XML parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/cSharp/editorconfig.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/cSharp/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/cSharp/global.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/cpp/.clang-format,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/cpp/.clang-tidy,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/cpp/CMakeLists.txt,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/cpp/CMakePresets.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/cpp/CTestPresets.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-templates/languages/cpp/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/cpp/vcpkg.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/css/.stylelintrc.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/css/package.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/go/.golangci.yml,YAML,PyYAML safe load syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/go/coverage.ps1,PowerShell,PowerShell AST; Pester/PSScriptAnalyzer execution status in DRAFT.md,assigned; assignment is not a semantic/runtime pass
-templates/languages/go/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/go/go.env.example,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/html/.htmlvalidate.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/html/package.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/java/build.gradle.kts,Gradle,Gradle consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/java/config/checkstyle/checkstyle.xml,XML/MSBuild,ElementTree XML parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/java/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/java/gradle.properties,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/java/pom.xml,XML/MSBuild,ElementTree XML parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/javaScript/.prettierrc.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/javaScript/eslint.config.mjs,JS/TS,consumer parser/tool validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/javaScript/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/javaScript/jest.config.cjs,JS/TS,consumer parser/tool validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/javaScript/package.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/kotlin/build.gradle.kts,Gradle,Gradle consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/kotlin/detekt.yml,YAML,PyYAML safe load syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/kotlin/editorconfig.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/kotlin/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/kotlin/gradle.properties,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/lua/.luacheckrc,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/lua/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/lua/stylua.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/powerShell/PSScriptAnalyzerSettings.psd1,PowerShell,PowerShell AST; Pester/PSScriptAnalyzer execution status in DRAFT.md,assigned; assignment is not a semantic/runtime pass
-templates/languages/powerShell/editorconfig.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/powerShell/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/python/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/python/pyproject.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/rust/coverage.ps1,PowerShell,PowerShell AST; Pester/PSScriptAnalyzer execution status in DRAFT.md,assigned; assignment is not a semantic/runtime pass
-templates/languages/rust/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/rust/rustfmt.toml,TOML,tomllib syntax parse; schema/runtime validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/shellScript/.shellcheckrc,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/shellScript/editorconfig.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/sql/flyway.conf,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/typeScript/eslint.config.mjs,JS/TS,consumer parser/tool validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/typeScript/gitignore.fragment,Other tracked,UTF-8/binary/content and applicable consumer check assigned by path,assigned; assignment is not a semantic/runtime pass
-templates/languages/typeScript/jest.config.cjs,JS/TS,consumer parser/tool validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/typeScript/package.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/languages/typeScript/tsconfig.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/state/approvals.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-templates/state/currentTask.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/state/decisions.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-templates/state/handover.md,Markdown / policy / documentation,UTF-8; local Markdown links; applicable policy content review,assigned; assignment is not a semantic/runtime pass
-templates/state/review.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/state/validation.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-templates/variables.json,JSON,duplicate-key rejecting syntax parse; consumer validation pending,assigned; assignment is not a semantic/runtime pass
-tests/StateHook.Tests.ps1,PowerShell,PowerShell AST; Pester/PSScriptAnalyzer execution status in DRAFT.md,assigned; assignment is not a semantic/runtime pass
-tests/StateStore.Tests.ps1,PowerShell,PowerShell AST; Pester/PSScriptAnalyzer execution status in DRAFT.md,assigned; assignment is not a semantic/runtime pass
+"path","category","assigned_check","verification_status"
+".github/workflows/quality.yml","YAML","PyYAML safe parser; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"AGENTS.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"agents/architect.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"agents/debugger.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"agents/documenter.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"agents/gitOperator.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"agents/implementer.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"agents/requirements.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"agents/researcher.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"agents/reviewer.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"agents/securityReviewer.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"agents/specification.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"agents/testDesigner.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"agents/testImplementer.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"agents/testRunner.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"CHANGELOG.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"config.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"docs/consistencyReview.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"docs/finalImplementationSpec.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"docs/finalReview.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"docs/releaseChecklist.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"docs/tasks.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"docs/testDesign.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"docs/trackedFileInventory.csv","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"docs/verification/codeInventory.csv","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"docs/verification/environment.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"docs/verification/requiredPesterTests.txt","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"domains/ai.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"domains/game.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"domains/oneComme.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"domains/vtuber.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"DRAFT.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/actixWeb.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/aiAccelerator.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/aiAgent.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/aiEvaluation.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/aiInference.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/aiSecurity.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/aiTraining.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/ajv.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/alembic.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/aspNetCore.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/audio.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/avaloniaUi.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/axum.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/bash.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/batsCore.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/bevy.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/blazor.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/bootstrap.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/browserCompatibility.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/busted.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/cargo.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/ccNetworking.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/ccPeripheral.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/ccTesting.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/ccTurtle.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/ccTweaked.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/ccUi.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/chi.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/clangFormat.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/clangTidy.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/clippy.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/cmake.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/cobra.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/communityToolkitMvvm.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/computerCraft.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/cppcheck.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/cppTesting.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/craftOs.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/craftOsPc.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/cssAnimation.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/cssModules.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/cTesting.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/detekt.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/diesel.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/direct3D12.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/django.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/docker.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/dockerCompose.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/dotNet.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/dotNetAi.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/dotNetFormat.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/dotNetGui.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/dotNetInterop.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/dotNetMaui.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/dotNetPackaging.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/dotNetTesting.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/dotNetWorkerService.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/echo.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/efCoreMigration.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/ent.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/entityFrameworkCore.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/eslint.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/express.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/fabric.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/fastApi.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/fiber.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/flask.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/flyway.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/forge.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/frontend.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/gin.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/githubActions.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/goConcurrency.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/goDatabase.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/goHttp.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/goMigration.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/goModules.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/goPackaging.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/goQuality.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/gorm.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/goTesting.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/goValidation.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/goWebSocket.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/grafana.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/graphics.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/grpc.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/grpcGo.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/htmlValidation.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/jest.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/junit.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/kcov.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/kotlinBuild.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/kotlinCoroutines.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/kotlinMultiplatform.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/kotlinSerialization.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/kotlinSpring.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/kotlinTesting.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/ktlint.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/ktor.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/linuxManagement.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/linuxPackageManagement.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/llamaCpp.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/love2d.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/luacheck.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/luaCov.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/luaEmbedding.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/luaFfi.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/luaJit.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/luaPackaging.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/luaRocks.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/luaSandbox.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/luaTesting.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/luaUnit.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/mariaDb.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/minecraftMod.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/mithril.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/mlflow.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/mockall.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/mockito.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/moq.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/msBuild.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/msTest.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/multiLoader.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/multimodalAi.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/mypy.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/mySql.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/neoForge.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/nginx.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/nodeJs.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/nSubstitute.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/nuget.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/nUnit.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/nuxt.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/obs.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/obsBrowserSource.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/obsLua.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/obsPython.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/oneSdk.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/onnxRuntime.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/openAL.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/openApi.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/openResty.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/openSsh.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/openTelemetry.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/openVino.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/pester.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/playwright.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/posixShell.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/postCss.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/postgreSql.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/powerShellAutomation.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/powerShellConcurrency.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/powerShellFileSystem.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/powerShellInstaller.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/powerShellModule.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/powerShellPackaging.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/powerShellProcess.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/powerShellRemoting.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/powerShellSecurity.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/powerShellWindowsManagement.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/prettier.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/prisma.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/prometheus.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/protobuf.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/psResourceGet.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/psScriptAnalyzer.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/pydantic.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/pyInstaller.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/pySide6.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/pytest.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/pyTorch.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/qt.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/rabbitMq.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/rag.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/rayon.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/react.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/redis.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/responsiveDesign.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/roslynAnalyzers.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/ruff.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/rustCoverage.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/rustFfi.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/rustfmt.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/rustGui.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/rustPackaging.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/rustService.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/rustTesting.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/rustUnsafe.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/rustValidation.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/sanitizers.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/sass.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/scikitLearn.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/seaOrm.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/seo.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/serde.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/shellAutomation.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/shellCheck.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/shellContainer.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/shellFileSystem.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/shellInstaller.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/shellPackaging.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/shellProcess.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/shellSecurity.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/shellSpec.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/shfmt.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/signalR.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/springBoot.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/sqlAlchemy.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/sqlc.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/sqlite.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/sqlServer.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/sqlx.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/stylelint.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/styLua.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/systemd.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/tailwindCss.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/tauri.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/tokio.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/tonic.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/transformers.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unity.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityAddressables.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityAnimation.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityArchitecture.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityAsync.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityAudio.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityBuild.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityCinemachine.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityDots.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityEditor.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityExternalApi.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityHdrp.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityInputSystem.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityLifecycle.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityNetcode.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityNetworking.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityPackaging.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityPerformance.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityPhysics.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityPrefab.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityRendering.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unitySaveData.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityScenes.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unitySerialization.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityShader.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityTesting.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityUi.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unityUrp.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/unrealEngine.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/vcpkg.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/visualRegressionTesting.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/vue.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/vulkan.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/waf.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/webAccessibility.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/webSocket.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/webView2.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/wgpu.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/win32.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/windowsForms.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/winSw.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/winUi3.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/wpf.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/xAudio2.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/xUnit.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"frameworks/zod.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"hooks/hooks.json","JSON","Python JSON parser with duplicate-key rejection; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"languages/c.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"languages/cpp.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"languages/cSharp.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"languages/css.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"languages/go.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"languages/html.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"languages/java.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"languages/javaScript.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"languages/kotlin.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"languages/lua.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"languages/powerShell.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"languages/python.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"languages/rust.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"languages/shellScript.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"languages/sql.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"languages/typeScript.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/api.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/architecture.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/authority.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/backup.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/build.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/coding.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/commonConfiguration.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/continuity.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/database.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/dependencies.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/deployment.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/disasterRecovery.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/documentation.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/git.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/governance.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/infrastructureSecurity.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/mcp.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/monitoring.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/oauth.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/release.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/review.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/sandbox.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/security.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/sessionManagement.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/skills.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/streamingTools.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/subAgents.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/testing.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/ui.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"policies/workflow.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"README.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"scripts/Invoke-StateHook.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"scripts/Invoke-Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"scripts/ParseFormats.py","Python","Python syntax, unit tests, static analysis, and coverage as applicable","assigned; assignment is not a semantic/runtime pass"
+"scripts/ParserRuntime.psm1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"scripts/QualityGate.psm1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"scripts/StateStore.psm1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"scripts/Test-Repository.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"skills/architecture-design/SKILL.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"skills/documentation/SKILL.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"skills/git-workflow/SKILL.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"skills/implementation-workflow/SKILL.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"skills/independent-review/SKILL.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"skills/policy-loading/SKILL.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"skills/project-initialization/SKILL.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"skills/quality-gate/SKILL.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"skills/requirements-analysis/SKILL.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"skills/security-review/SKILL.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"skills/session-recovery/SKILL.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"skills/specification-design/SKILL.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"skills/test-design/SKILL.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"templates/common/.editorconfig","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/common/.gitattributes","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/common/.gitignore","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/frameworks/docker/.dockerignore","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/frameworks/minecraftMod/gitignore.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/frameworks/pester/Pester.config.psd1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/frameworks/playwright/playwright.config.ts","JS/TS","Template application and consumer validation pending","assigned; assignment is not a semantic/runtime pass"
+"templates/frameworks/unity/gitignore.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/c/CMakeLists.txt","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/c/CMakePresets.json","JSON","Python JSON parser with duplicate-key rejection; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/c/CTestPresets.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/c/gitignore.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/cpp/.clang-format","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/cpp/.clang-tidy","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/cpp/CMakeLists.txt","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/cpp/CMakePresets.json","JSON","Python JSON parser with duplicate-key rejection; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/cpp/CTestPresets.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/cpp/gitignore.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/cpp/vcpkg.json","JSON","Python JSON parser with duplicate-key rejection; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/cSharp/Directory.Build.props","XML/MSBuild","ElementTree syntax parse; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/cSharp/Directory.Build.targets","XML/MSBuild","ElementTree syntax parse; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/cSharp/editorconfig.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/cSharp/gitignore.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/cSharp/global.json","JSON","Python JSON parser with duplicate-key rejection; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/css/.stylelintrc.json","JSON","Python JSON parser with duplicate-key rejection; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/css/package.json","JSON","Python JSON parser with duplicate-key rejection; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/go/.golangci.yml","YAML","PyYAML safe parser; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/go/coverage.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/go/gitignore.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/go/go.env.example","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/html/.htmlvalidate.json","JSON","Python JSON parser with duplicate-key rejection; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/html/package.json","JSON","Python JSON parser with duplicate-key rejection; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/java/build.gradle.kts","Gradle","Gradle consumer validation pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/java/config/checkstyle/checkstyle.xml","XML/MSBuild","ElementTree syntax parse; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/java/gitignore.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/java/gradle.properties","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/java/pom.xml","XML/MSBuild","ElementTree syntax parse; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/javaScript/.prettierrc.json","JSON","Python JSON parser with duplicate-key rejection; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/javaScript/eslint.config.mjs","JS/TS","Template application and consumer validation pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/javaScript/gitignore.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/javaScript/jest.config.cjs","JS/TS","Template application and consumer validation pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/javaScript/package.json","JSON","Python JSON parser with duplicate-key rejection; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/kotlin/build.gradle.kts","Gradle","Gradle consumer validation pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/kotlin/detekt.yml","YAML","PyYAML safe parser; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/kotlin/editorconfig.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/kotlin/gitignore.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/kotlin/gradle.properties","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/lua/.luacheckrc","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/lua/gitignore.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/lua/stylua.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/powerShell/editorconfig.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/powerShell/gitignore.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/powerShell/PSScriptAnalyzerSettings.psd1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/python/gitignore.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/python/pyproject.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/rust/coverage.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/rust/gitignore.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/rust/rustfmt.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/shellScript/.shellcheckrc","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/shellScript/editorconfig.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/sql/flyway.conf","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/typeScript/eslint.config.mjs","JS/TS","Template application and consumer validation pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/typeScript/gitignore.fragment","Other tracked","UTF-8/file-type and secret scan; specialized review as applicable","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/typeScript/jest.config.cjs","JS/TS","Template application and consumer validation pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/typeScript/package.json","JSON","Python JSON parser with duplicate-key rejection; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/languages/typeScript/tsconfig.json","JSON","Python JSON parser with duplicate-key rejection; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/README.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"templates/state/approvals.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"templates/state/currentTask.json","JSON","Python JSON parser with duplicate-key rejection; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/state/decisions.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"templates/state/handover.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
+"templates/state/review.json","JSON","Python JSON parser with duplicate-key rejection; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/state/validation.json","JSON","Python JSON parser with duplicate-key rejection; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"templates/variables.json","JSON","Python JSON parser with duplicate-key rejection; consumer semantics pending","assigned; assignment is not a semantic/runtime pass"
+"tests/ParserRuntime.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"tests/QualityGate.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"tests/StateHook.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"tests/StateStore.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"

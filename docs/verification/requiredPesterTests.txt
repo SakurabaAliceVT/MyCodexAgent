@@ -1,0 +1,58 @@
+MyCodexAgent lifecycle hook.creates a minimal unapproved state only for a new startup session
+MyCodexAgent lifecycle hook.fails closed when state is missing, unignored, or tracked by Git
+MyCodexAgent lifecycle hook.passes only when a session state has a valid schema
+MyCodexAgent lifecycle hook.requests restoration when current state is damaged and a previous state exists
+MyCodexAgent state store.backs up and replaces a generation when atomic replace is unavailable
+MyCodexAgent state store.creates optional task and approval arrays and honors WhatIf
+MyCodexAgent state store.creates the ignored state directory and writes UTF-8 without a BOM
+MyCodexAgent state store.initializes only safe Git repositories and preserves tracked state files
+MyCodexAgent state store.keeps records for different work IDs separate
+MyCodexAgent state store.preserves one healthy generation and reports recovery without restoring implicitly
+MyCodexAgent state store.rechecks Git identity after acquiring the restore lock
+MyCodexAgent state store.refuses state roots outside .codex/state
+MyCodexAgent state store.rejects a mismatched work ID and unsafe work ID syntax
+MyCodexAgent state store.rejects a missing state root and symbolic-link state roots
+MyCodexAgent state store.rejects a state file that is itself a symbolic link
+MyCodexAgent state store.rejects a state file whose embedded work ID does not match the requested ID
+MyCodexAgent state store.rejects malformed timestamps, missing text, and non-array state collections
+MyCodexAgent state store.rejects missing required state values before replacing a valid state
+MyCodexAgent state store.rejects non-object JSON and missing required fields
+MyCodexAgent state store.rejects restoration from a detached Git checkout
+MyCodexAgent state store.rejects state files reached through a symbolic-link .codex parent
+MyCodexAgent state store.rejects state restoration when the previous generation is unavailable
+MyCodexAgent state store.rejects unknown schema and never infers missing approval records
+MyCodexAgent state store.removes a temporary restore file when replacing the current path fails
+MyCodexAgent state store.reports an invalid previous state when the current state is missing
+MyCodexAgent state store.reports both generations invalid without deleting either file
+MyCodexAgent state store.reports the previous generation when the current file is missing
+MyCodexAgent state store.requires a nonempty Git verification before restoring a previous generation
+MyCodexAgent state store.requires Git ignore rules before creating a state directory
+MyCodexAgent state store.restores a previous generation only after Git identity is verified
+MyCodexAgent state store.returns a missing-state diagnostic without writing a file
+MyCodexAgent state store.times out cleanly when another process holds the state lock
+MyCodexAgent state store.uses UTC timestamps and the supported schema version
+Python parser runtime selection.accepts one interpreter that meets the Python and PyYAML requirements
+Python parser runtime selection.fails the full validator when Python lacks the pinned YAML dependency
+Python parser runtime selection.passes the full tracked-file validator with the configured Python environment
+Python parser runtime selection.rejects a configured executable that does not exist
+Python parser runtime selection.rejects a PyYAML version below the repository pin
+Python parser runtime selection.rejects a runtime without PyYAML
+Python parser runtime selection.rejects an invalid variable catalog and an empty Git index
+Python parser runtime selection.rejects invalid output from the dependency probe
+Python parser runtime selection.rejects output that does not identify a Python version
+Python parser runtime selection.rejects Python versions below the parser minimum before dependency probing
+Python parser runtime selection.rejects repository policy, path, metadata, encoding, and secret violations
+Python parser runtime selection.reports when no Python command is available
+Python parser runtime selection.selects only an interpreter whose parser dependency is available
+Python parser runtime selection.uses real TOML and JSON parsers to reject consumer-semantic configuration errors
+Quality report validation.accepts only the exact registered set of executed passing tests
+Quality report validation.checks tracked-file inventory presence, uniqueness, categorization, and complete assignment
+Quality report validation.distinguishes UTF-8, UTF-16, invalid text, unexpected NUL, and recognized binary files
+Quality report validation.matches tracked product code and executable templates to the code inventory
+Quality report validation.rejects malformed reports, absent files, and an empty target list
+Quality report validation.rejects missing required tests, skipped tests, and declared failures
+Quality report validation.rejects omitted targets, missed metrics, empty metrics, and duplicate report sources
+Quality report validation.rejects unknown and duplicate tests and malformed or missing NUnit reports
+Quality report validation.rejects unregistered tracked code and exclusions without a reason
+Quality report validation.requires nonempty instruction, line, and method metrics for every expected source
+Quality report validation.scans recognized binary data for credential-shaped ASCII without exposing values

@@ -14,17 +14,17 @@
 | Windows | Windows 11 26H2 x64、build 26300.9974 | Microsoft公式リリース情報でbuild 26300系列を照合。ローカル ProductName 表示が古いため、build/DisplayVersionと公式資料を併記 |
 | Codex CLI | 0.156.1 | `codex --version` / `codex --help`。Agent実行・隔離Codex設定読込・MCP接続は未検証 |
 | Codex Desktop | 26.1209.4107.0 x64 | ローカルAppx package情報。Hook導入/実イベント実行は未検証 |
-| PowerShell | 7.7.0 | PowerShell AST構文解析と状態保存/破損/復元スモークを実行。Pester 6とPSScriptAnalyzerは未導入 |
-| Python / PyYAML | Python 3.12.7 / PyYAML 6.0.1 | tomllib、JSON、PyYAML、XML構文解析に使用。CIでは固定版を別途指定 |
+| PowerShell | 7.7.0 | PowerShell AST構文解析、状態管理回帰試験、検証器を実行 |
+| Python / PyYAML | Python 3.12.7 / PyYAML 6.0.4 (temporary venv) | tomllib、JSON、PyYAML、XML構文解析および依存確認に使用 |
 | Node.js / npm | 24.21.0 / 12.2.2 | 実装環境版を記録。全JavaScript/TypeScript/Webテンプレートの依存導入・適用は未実施 |
 | .NET SDK | 10.0.403 | C#テンプレートのbuild/test/coverage実行は未実施 |
 | Java | 25.0.3 | JavaテンプレートはJava 21 toolchain対象。Gradle/Maven消費者による適用試験未実施 |
 | CMake | 4.2.3 | CMake最低版4.0.0以上。C/C++サンプルの実コンパイル未実施 |
-| Pester | 6.3.0（CurrentUser）、3.4.0（Windows PowerShell同梱） | PowerShell 7.7.0で本リポジトリのPesterテストを実行 |
+| Pester | 6.3.0（CurrentUser）、3.4.0（Windows PowerShell同梱） | PowerShell 7.7.0で本リポジトリの58テストを実行 |
 | PSScriptAnalyzer | 1.25.0（CurrentUser） | PowerShell 7.7.0で`scripts/`・`tests/`のWarning/Errorを解析 |
 | Go, Rust, Shell, Lua, Gradle | 対象版の実行環境を確認できず | 該当テンプレートのbuild/test/lint/coverageは未検証 |
 
-CIパーサー実行環境の回帰確認では、Python 3.12.7とPyYAML 6.0.4を一時venvに導入して使用した。システムPython 3.12.7にはPyYAML 6.0.1があり、Python 3.10.8にはPyYAMLがないことも確認。検証器は選択した同一実行ファイルでPython版とPyYAML版/import可否を確認する。GitHub Actionsではsetup-pythonの`pythonLocation`配下の`python.exe`を明示する。venvは一時領域にあり、リポジトリ管理対象外。
+CIパーサー実行環境の回帰確認では、Python 3.12.7とPyYAML 6.0.4を一時venvで使用した。今回のPester実行およびRepository検証器は同じvenvのPython/PyYAMLを使用し成功。GitHub Actionsではsetup-pythonの`pythonLocation`配下の`python.exe`を明示する。venvは一時領域にあり、リポジトリ管理対象外。Pester 6.3.0とPSScriptAnalyzer 1.25.0はCurrentUserモジュールとして使用し、10ファイルの静的解析でWarning/Error 0件。GitHub Actionsの今回の実行は未実施である。
 
 ## 公式仕様と範囲
 

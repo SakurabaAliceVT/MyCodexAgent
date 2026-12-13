@@ -1,0 +1,25 @@
+"path","kind","coverage_status","language","exclusion_reason","verification_system"
+
+"scripts/Invoke-StateHook.ps1","product-code","pending","PowerShell","Process-entry adapter; unit/line coverage strategy not yet integrated.","Pester integration"
+
+"scripts/Invoke-Tests.ps1","product-code","pending","PowerShell","Quality-gate entry point; direct deterministic coverage has not yet been added.","Pester plus report-gate tests"
+
+"scripts/ParseFormats.py","product-code","pending","Python","Parser has not yet been instrumented by its Python test runner.","stdlib unittest plus trace"
+
+"scripts/ParserRuntime.psm1","product-code","measured","PowerShell","","Pester line/instruction/method"
+
+"scripts/QualityGate.psm1","product-code","measured","PowerShell","","Pester line/instruction/method"
+
+"scripts/StateStore.psm1","product-code","measured","PowerShell","","Pester line/instruction/method"
+
+"scripts/Test-Repository.ps1","product-code","measured","PowerShell","","Pester line/instruction/method"
+
+"templates/frameworks/playwright/playwright.config.ts","executable-template","pending","TypeScript","Template code must be covered by template application tests, not product-source Pester coverage.","isolated template application and consumer test"
+
+"templates/languages/go/coverage.ps1","executable-template","pending","PowerShell","Template code must be covered by template application tests, not product-source Pester coverage.","isolated template application and consumer test"
+
+"templates/languages/rust/coverage.ps1","executable-template","pending","PowerShell","Template code must be covered by template application tests, not product-source Pester coverage.","isolated template application and consumer test"
+
+"templates/frameworks/pester/Pester.config.psd1","configuration-template","pending","PowerShell data","Declarative configuration, to be validated by applying it to Pester.","Pester consumer parse and configuration behavior"
+
+"templates/languages/powerShell/PSScriptAnalyzerSettings.psd1","configuration-template","pending","PowerShell data","Declarative configuration, to be validated by applying it to PSScriptAnalyzer.","PSScriptAnalyzer consumer parse and settings behavior"

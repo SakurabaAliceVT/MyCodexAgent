@@ -176,8 +176,11 @@ Describe 'Python parser runtime selection' {
     It 'rejects repository policy, path, metadata, encoding, and secret violations' {
         $FixtureRoot = New-RepositoryFixture -Name 'invalid-repository-fixture' -Confirm:$false
         $ReadmePath = Join-Path $FixtureRoot 'README.md'
-        [IO.File]::AppendAllText($ReadmePath, "`r`n[missing](../outside.md)`r`n", [Text.UTF8Encoding]::new($false))
+        [IO.File]::AppendAllText($ReadmePath, "`r`n[missing](../outside.md)`r`n[untracked](untracked-target.md)`r`n", [Text.UTF8Encoding]::new($false))
         & git -C $FixtureRoot rm --force --quiet policies/authority.md agents/architect.toml skills/architecture-design/SKILL.md
+        $AgentsInstructionPath = Join-Path $FixtureRoot 'AGENTS.md'
+        $AgentsInstruction = [IO.File]::ReadAllText($AgentsInstructionPath)
+        [IO.File]::WriteAllText($AgentsInstructionPath, $AgentsInstruction.Replace('authority.md', ''), [Text.UTF8Encoding]::new($false))
 
         $AgentPath = Join-Path $FixtureRoot 'agents/debugger.toml'
         $AgentText = [IO.File]::ReadAllText($AgentPath)
@@ -199,14 +202,19 @@ Describe 'Python parser runtime selection' {
         [IO.File]::WriteAllText((Join-Path $TemplateRoot 'credential.txt'), $Secret + "`r`n", [Text.UTF8Encoding]::new($false))
         [IO.File]::WriteAllText((Join-Path $TemplateRoot 'wrong-go-line-ending.go'), 'package fixture' + "`r`n", [Text.UTF8Encoding]::new($false))
         [IO.File]::WriteAllBytes((Join-Path $TemplateRoot 'binary.bin'), [byte[]](0x41, 0x00, 0x42))
+        [IO.File]::WriteAllBytes((Join-Path $TemplateRoot 'known-binary.png'), [byte[]](0x89, 0x50, 0x4E, 0x47, 0x00))
+        [IO.File]::WriteAllText((Join-Path $FixtureRoot 'untracked-target.md'), "untracked file`r`n", [Text.UTF8Encoding]::new($false))
         & git -C $FixtureRoot add --all -- .
+        & git -C $FixtureRoot reset --quiet -- untracked-target.md
 
         $Output = . (Join-Path $FixtureRoot 'scripts/Test-Repository.ps1') -RepositoryRoot $FixtureRoot -Format Console
         $Result = $Output | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
         $AllFindings = $Result.findings | ForEach-Object message | Out-String
 
         $Result.status | Should -Be 'fail'
-        $AllFindings | Should -Match 'Required common policy is not tracked'
+        $AllFindings | Should -Match 'Required common policy is missing or not tracked'
+        $AllFindings | Should -Match 'Required common policy is not referenced by AGENTS.md'
+        $AllFindings | Should -Match 'Markdown reference is missing or escapes the repository'
         $AllFindings | Should -Match 'Expected 13 agents'
         $AllFindings | Should -Match 'Expected 13 skills'
         $AllFindings | Should -Match 'Template variable is not declared'
@@ -230,5 +238,26 @@ Describe 'Python parser runtime selection' {
         $OutsideGit = Join-Path $TestDrive 'not-git-repository'
         $null = New-Item -ItemType Directory -Path $OutsideGit
         { . (Join-Path $PSScriptRoot '..\scripts\Test-Repository.ps1') -RepositoryRoot $OutsideGit -Format Console } | Should -Throw -ExpectedMessage '*Git working tree*'
+    }
+
+    It 'uses real TOML and JSON parsers to reject consumer-semantic configuration errors' {
+        $FixtureRoot = New-RepositoryFixture -Name 'semantic-config-fixture' -Confirm:$false
+        $ConfigPath = Join-Path $FixtureRoot 'config.toml'
+        $ConfigText = [IO.File]::ReadAllText($ConfigPath).Replace('approval_policy = "on-request"', 'approval_policy = "never"')
+        [IO.File]::WriteAllText($ConfigPath, $ConfigText, [Text.UTF8Encoding]::new($false))
+        $HooksPath = Join-Path $FixtureRoot 'hooks/hooks.json'
+        $Hooks = Get-Content -Raw -LiteralPath $HooksPath | ConvertFrom-Json -AsHashtable
+        $Hooks.hooks.SessionStart[0].hooks[0].timeout = 31
+        [IO.File]::WriteAllText($HooksPath, (ConvertTo-Json -InputObject $Hooks -Depth 20), [Text.UTF8Encoding]::new($false))
+        & git -C $FixtureRoot add -- config.toml hooks/hooks.json
+
+        $PythonExecutable = $env:MYCODEXAGENT_PYTHON
+        $Output = & $PythonExecutable (Join-Path $FixtureRoot 'scripts/ParseFormats.py') $FixtureRoot
+        $ParserExitCode = $LASTEXITCODE
+        $Result = $Output | ConvertFrom-Json
+
+        $ParserExitCode | Should -Be 1
+        ($Result.results | Where-Object path -eq 'config.toml').status | Should -Be 'fail'
+        ($Result.results | Where-Object path -eq 'hooks/hooks.json').status | Should -Be 'fail'
     }
 }
