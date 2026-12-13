@@ -24,7 +24,7 @@
 | PSScriptAnalyzer | 1.25.0（CurrentUser） | PowerShell 7.7.0で`scripts/`・`tests/`のWarning/Errorを解析 |
 | Go, Rust, Shell, Lua, Gradle | 対象版の実行環境を確認できず | 該当テンプレートのbuild/test/lint/coverageは未検証 |
 
-CIパーサー実行環境の回帰確認では、Python 3.12.7とPyYAML 6.0.4を一時venvで使用した。今回のPester実行およびRepository検証器は同じvenvのPython/PyYAMLを使用し成功。GitHub Actionsではsetup-pythonの`pythonLocation`配下の`python.exe`を明示する。venvは一時領域にあり、リポジトリ管理対象外。Pester 6.3.0とPSScriptAnalyzer 1.25.0はCurrentUserモジュールとして使用し、10ファイルの静的解析でWarning/Error 0件。GitHub Actionsの今回の実行は未実施である。
+CIパーサー実行環境の回帰確認では、Python 3.12.7とPyYAML 6.0.4を一時venvで使用した。今回のPester実行およびRepository検証器は同じvenvのPython/PyYAMLを使用し成功。GitHub Actionsではsetup-pythonの`pythonLocation`配下の`python.exe`を明示する。venvは一時領域にあり、リポジトリ管理対象外。Pester 6.3.0とPSScriptAnalyzer 1.25.0はCurrentUserモジュールとして使用し、10ファイルの静的解析でWarning/Error 0件。Run 49177210460（対象commit 0eedcc585b31deb1870e03880587525e489bc279）はrepository-validation/static-analysis成功、Pester 58/58成功、品質ジョブとrequired-checksは未カバーコードおよび未計測/未適用対象を理由に失敗。
 
 ## 公式仕様と範囲
 
