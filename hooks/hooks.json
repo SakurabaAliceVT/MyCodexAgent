@@ -1,0 +1,54 @@
+{
+  "description": "MyCodexAgent work-state structure checks. Review and trust this hook manually before use.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "commandWindows": "pwsh -NoProfile -NonInteractive -Command \"& (Join-Path ((git rev-parse --show-toplevel).Trim()) 'scripts/Invoke-StateHook.ps1')\"",
+            "timeout": 30,
+            "statusMessage": "Checking MyCodexAgent work state"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "commandWindows": "pwsh -NoProfile -NonInteractive -Command \"& (Join-Path ((git rev-parse --show-toplevel).Trim()) 'scripts/Invoke-StateHook.ps1')\"",
+            "timeout": 30,
+            "statusMessage": "Checking work state before compaction"
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "commandWindows": "pwsh -NoProfile -NonInteractive -Command \"& (Join-Path ((git rev-parse --show-toplevel).Trim()) 'scripts/Invoke-StateHook.ps1')\"",
+            "timeout": 30,
+            "statusMessage": "Checking work state after compaction"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "commandWindows": "pwsh -NoProfile -NonInteractive -Command \"& (Join-Path ((git rev-parse --show-toplevel).Trim()) 'scripts/Invoke-StateHook.ps1')\"",
+            "timeout": 3,
+            "statusMessage": "Checking work state at session end"
+          }
+        ]
+      }
+    ]
+  }
+}

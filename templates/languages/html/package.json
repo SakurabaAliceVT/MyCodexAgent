@@ -1,0 +1,12 @@
+{
+    "name": "@packageName@",
+    "private": true,
+    "scripts": {
+        "lint": "html-validate \"**/*.html\"",
+        "format:check": "prettier --check \"**/*.html\""
+    },
+    "devDependencies": {
+        "html-validate": "@htmlValidateVersion@",
+        "prettier": "@prettierVersion@"
+    }
+}

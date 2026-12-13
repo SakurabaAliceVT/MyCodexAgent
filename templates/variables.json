@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "resolution": "Select and verify each value against the target project and official tool documentation before applying a template.",
+  "variables": [
+    {
+      "name": "artifactId",
+      "purpose": "Project-specific artifact id value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "checkstylePluginVersion",
+      "purpose": "Project-specific checkstyle plugin version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "checkstyleVersion",
+      "purpose": "Project-specific checkstyle version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "compilerPluginVersion",
+      "purpose": "Project-specific compiler plugin version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "coroutinesTestVersion",
+      "purpose": "Project-specific coroutines test version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "detektVersion",
+      "purpose": "Project-specific detekt version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "dotNetSdkVersion",
+      "purpose": "Project-specific dot net sdk version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "eslintJsVersion",
+      "purpose": "Project-specific eslint js version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "eslintVersion",
+      "purpose": "Project-specific eslint version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "groupId",
+      "purpose": "Project-specific group id value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "htmlValidateVersion",
+      "purpose": "Project-specific html validate version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "jacocoVersion",
+      "purpose": "Project-specific jacoco version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "jestVersion",
+      "purpose": "Project-specific jest version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "junitVersion",
+      "purpose": "Project-specific junit version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "kotlinVersion",
+      "purpose": "Project-specific kotlin version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "ktlintPluginVersion",
+      "purpose": "Project-specific ktlint plugin version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "ktlintVersion",
+      "purpose": "Project-specific ktlint version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "mockitoVersion",
+      "purpose": "Project-specific mockito version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "packageName",
+      "purpose": "Project-specific package name value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "pmdVersion",
+      "purpose": "Project-specific pmd version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "prettierVersion",
+      "purpose": "Project-specific prettier version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "projectName",
+      "purpose": "Project-specific project name value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "projectVersion",
+      "purpose": "Project-specific project version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "spotbugsPluginVersion",
+      "purpose": "Project-specific spotbugs plugin version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "spotbugsVersion",
+      "purpose": "Project-specific spotbugs version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "stylelintConfigStandardVersion",
+      "purpose": "Project-specific stylelint config standard version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "stylelintVersion",
+      "purpose": "Project-specific stylelint version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "surefireVersion",
+      "purpose": "Project-specific surefire version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "tsJestVersion",
+      "purpose": "Project-specific ts jest version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "typesJestVersion",
+      "purpose": "Project-specific types jest version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "typescriptEslintVersion",
+      "purpose": "Project-specific typescript eslint version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "typescriptVersion",
+      "purpose": "Project-specific typescript version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "vcpkgBaseline",
+      "purpose": "Project-specific vcpkg baseline value; resolve for the selected project and compatible toolchain."
+    }
+  ]
+}

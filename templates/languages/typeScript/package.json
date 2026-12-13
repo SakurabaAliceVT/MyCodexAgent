@@ -1,0 +1,21 @@
+{
+    "name": "@packageName@",
+    "private": true,
+    "scripts": {
+        "build": "tsc --noEmit",
+        "test": "jest --coverage --runInBand",
+        "lint": "eslint .",
+        "format:check": "prettier --check .",
+        "format": "prettier --write ."
+    },
+    "devDependencies": {
+        "@eslint/js": "@eslintJsVersion@",
+        "@types/jest": "@typesJestVersion@",
+        "eslint": "@eslintVersion@",
+        "jest": "@jestVersion@",
+        "prettier": "@prettierVersion@",
+        "ts-jest": "@tsJestVersion@",
+        "typescript": "@typescriptVersion@",
+        "typescript-eslint": "@typescriptEslintVersion@"
+    }
+}

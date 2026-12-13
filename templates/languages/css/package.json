@@ -1,0 +1,13 @@
+{
+    "name": "@packageName@",
+    "private": true,
+    "scripts": {
+        "lint": "stylelint \"**/*.css\"",
+        "format:check": "prettier --check \"**/*.css\""
+    },
+    "devDependencies": {
+        "prettier": "@prettierVersion@",
+        "stylelint": "@stylelintVersion@",
+        "stylelint-config-standard": "@stylelintConfigStandardVersion@"
+    }
+}

@@ -1,0 +1,16 @@
+{
+    "name": "@packageName@",
+    "private": true,
+    "scripts": {
+        "test": "jest --coverage --runInBand",
+        "lint": "eslint .",
+        "format:check": "prettier --check .",
+        "format": "prettier --write ."
+    },
+    "devDependencies": {
+        "@eslint/js": "@eslintJsVersion@",
+        "eslint": "@eslintVersion@",
+        "jest": "@jestVersion@",
+        "prettier": "@prettierVersion@"
+    }
+}

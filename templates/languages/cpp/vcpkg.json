@@ -1,0 +1,6 @@
+{
+    "name": "@projectName@",
+    "builtin-baseline": "@vcpkgBaseline@",
+    "version-string": "@projectVersion@",
+    "dependencies": []
+}

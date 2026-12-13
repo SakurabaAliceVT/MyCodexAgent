@@ -1,0 +1,160 @@
+[CmdletBinding()]
+param(
+    [Parameter()][string]$RepositoryRoot = (Split-Path -Parent $PSScriptRoot),
+    [Parameter()][ValidateSet('Both', 'Console', 'Json')][string]$Format = 'Both'
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$findings = [Collections.Generic.List[object]]::new()
+
+function Add-Finding {
+    param([ValidateSet('pass', 'fail', 'notRun', 'notApplicable')][string]$Status, [string]$TestId, [string]$Path, [string]$Message)
+    $findings.Add([pscustomobject]@{ status = $Status; testId = $TestId; path = $Path; message = $Message })
+}
+
+$root = [IO.Path]::GetFullPath($RepositoryRoot)
+if (-not (Test-Path -LiteralPath (Join-Path $root '.git'))) { throw 'RepositoryRoot must be a Git working tree.' }
+$tracked = @(& git -C $root ls-files -z)
+if ($tracked.Count -eq 0) { throw 'Git returned no tracked files.' }
+$trackedPaths = $tracked -join '' -split "`0" | Where-Object { $_ }
+$trackedSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($path in $trackedPaths) { $null = $trackedSet.Add($path.Replace('\', '/')) }
+Add-Finding -Status 'pass' -TestId 'V01' -Path 'Git index' -Message "Enumerated $($trackedPaths.Count) tracked files from git ls-files."
+
+$pythonCandidates = @()
+if (Get-Command py -ErrorAction SilentlyContinue) {
+    $pythonCandidates += @{ Command = 'py'; Prefix = @('-3.12') }
+    $pythonCandidates += @{ Command = 'py'; Prefix = @('-3.11') }
+}
+if (Get-Command python -ErrorAction SilentlyContinue) {
+    $pythonCandidates += @{ Command = 'python'; Prefix = @() }
+}
+$python = $null
+$pythonPrefix = @()
+foreach ($candidate in $pythonCandidates) {
+    $versionLine = & $candidate.Command @($candidate.Prefix) --version 2>&1 | Out-String
+    if ($versionLine -match 'Python 3\.(1[1-9]|[2-9]\d)\.') { $python = $candidate.Command; $pythonPrefix = $candidate.Prefix; break }
+}
+if (-not $python) {
+    Add-Finding -Status 'notRun' -TestId 'V02,V04' -Path 'scripts/ParseFormats.py' -Message 'Python 3.11+ and PyYAML 6.0.2 are required for TOML/JSON/YAML/XML parsers.'
+}
+else {
+        $formatOutput = & $python @pythonPrefix (Join-Path $PSScriptRoot 'ParseFormats.py') $root 2>&1 | Out-String
+        $parserExitCode = $LASTEXITCODE
+        try { $parserResult = ConvertFrom-Json -InputObject $formatOutput -AsHashtable -Depth 16 -ErrorAction Stop }
+        catch { Add-Finding -Status 'fail' -TestId 'V02,V04' -Path 'scripts/ParseFormats.py' -Message 'Format parser returned invalid JSON.'; $parserResult = $null }
+        if ($null -ne $parserResult -and -not $parserResult.available) {
+            Add-Finding -Status 'notRun' -TestId 'V02' -Path 'scripts/ParseFormats.py' -Message $parserResult.error
+        }
+        elseif ($null -ne $parserResult) {
+            foreach ($item in $parserResult.results) {
+                $status = if ($item.status -eq 'pass') { 'pass' } else { 'fail' }
+                $message = if ($item.status -eq 'pass') { "Parsed as $($item.parser)." } else { "Parser rejected input: $($item.error)" }
+                Add-Finding -Status $status -TestId 'V02,V04' -Path $item.path -Message $message
+            }
+            if ($parserExitCode -ne 0 -and -not ($parserResult.results | Where-Object status -eq 'fail')) {
+                Add-Finding -Status 'fail' -TestId 'V02' -Path 'scripts/ParseFormats.py' -Message 'Format parser exited unsuccessfully.'
+            }
+        }
+}
+
+$commonPolicyFiles = @(
+    'authority.md', 'workflow.md', 'subAgents.md', 'git.md', 'coding.md', 'dependencies.md', 'architecture.md',
+    'testing.md', 'documentation.md', 'security.md', 'continuity.md', 'build.md', 'api.md', 'database.md', 'release.md',
+    'ui.md', 'governance.md', 'oauth.md', 'deployment.md', 'monitoring.md', 'infrastructureSecurity.md', 'backup.md',
+    'disasterRecovery.md', 'sandbox.md', 'mcp.md', 'skills.md', 'sessionManagement.md', 'commonConfiguration.md', 'streamingTools.md'
+)
+$agents = @(Get-ChildItem -LiteralPath (Join-Path $root 'agents') -Filter '*.toml' -File | Sort-Object Name)
+$skills = @(Get-ChildItem -LiteralPath (Join-Path $root 'skills') -Directory | Sort-Object Name)
+if ($agents.Count -ne 13) { Add-Finding -Status 'fail' -TestId 'V02,V03' -Path 'agents/' -Message "Expected 13 agents; found $($agents.Count)." }
+else { Add-Finding -Status 'pass' -TestId 'V02,V03' -Path 'agents/' -Message 'Found 13 agent definitions.' }
+if ($skills.Count -ne 13) { Add-Finding -Status 'fail' -TestId 'V02,V03' -Path 'skills/' -Message "Expected 13 skills; found $($skills.Count)." }
+else { Add-Finding -Status 'pass' -TestId 'V02,V03' -Path 'skills/' -Message 'Found 13 skill directories.' }
+
+foreach ($relative in $commonPolicyFiles) {
+    if (-not $trackedSet.Contains("policies/$relative")) { Add-Finding -Status 'fail' -TestId 'V03' -Path 'AGENTS.md' -Message "Required common policy is not tracked: policies/$relative" }
+}
+if ($trackedSet.Contains('DRAFT.md')) { Add-Finding -Status 'pass' -TestId 'V03' -Path 'DRAFT.md' -Message 'DRAFT remains a tracking document, not a rules source.' }
+
+$markdown = $trackedPaths | Where-Object { $_ -match '\.md$' }
+foreach ($relative in $markdown) {
+    $content = [IO.File]::ReadAllText((Join-Path $root $relative), [Text.UTF8Encoding]::new($false, $true))
+    foreach ($match in [regex]::Matches($content, '(?<!\!)\[[^\]]*\]\(([^)#]+\.md)(?:#[^)]*)?\)')) {
+        $target = [uri]::UnescapeDataString($match.Groups[1].Value).Replace('/', [IO.Path]::DirectorySeparatorChar)
+        if ([IO.Path]::IsPathRooted($target)) { continue }
+        $resolved = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent (Join-Path $root $relative)) $target))
+        if (-not $resolved.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $resolved -PathType Leaf)) {
+            Add-Finding -Status 'fail' -TestId 'V03' -Path $relative -Message "Markdown reference is missing or escapes the repository: $($match.Groups[1].Value)"
+        }
+    }
+}
+Add-Finding -Status 'pass' -TestId 'V03' -Path 'Markdown files' -Message "Checked local Markdown links in $($markdown.Count) tracked documents."
+
+$templatePaths = $trackedPaths | Where-Object { $_ -like 'templates/*' }
+$variables = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($relative in $templatePaths) {
+    $path = Join-Path $root $relative
+    $content = [IO.File]::ReadAllText($path, [Text.UTF8Encoding]::new($false, $true))
+    foreach ($match in [regex]::Matches($content, '@([A-Za-z][A-Za-z0-9_]*)@')) { $null = $variables.Add($match.Groups[1].Value) }
+}
+$variableCatalog = Join-Path $root 'templates/variables.json'
+if (Test-Path -LiteralPath $variableCatalog -PathType Leaf) {
+    try {
+        $catalog = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($variableCatalog, [Text.UTF8Encoding]::new($false, $true))) -AsHashtable -Depth 16 -ErrorAction Stop
+        $defined = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($entry in $catalog.variables) { if ($entry.name -is [string]) { $null = $defined.Add($entry.name) } }
+        foreach ($name in $variables) {
+            if (-not $defined.Contains($name)) { Add-Finding -Status 'fail' -TestId 'V04,V13' -Path 'templates/variables.json' -Message "Template variable is not declared: @$name@" }
+        }
+        Add-Finding -Status 'pass' -TestId 'V04' -Path 'templates/variables.json' -Message "Validated $($variables.Count) distinct template variables against the catalog."
+    }
+    catch { Add-Finding -Status 'fail' -TestId 'V04,V13' -Path 'templates/variables.json' -Message 'Variable catalog is invalid JSON or has an invalid structure.' }
+}
+elseif ($variables.Count -gt 0) { Add-Finding -Status 'fail' -TestId 'V04,V13' -Path 'templates/' -Message 'Template variables exist but templates/variables.json is missing.' }
+foreach ($relative in $templatePaths) {
+    $path = Join-Path $root $relative
+    $content = [IO.File]::ReadAllText($path, [Text.UTF8Encoding]::new($false, $true))
+    if ($content -match '(?i)-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\b(?:sk-[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9_]{30,})\b') {
+        Add-Finding -Status 'fail' -TestId 'V04' -Path $relative -Message 'Potential credential pattern found; value omitted.'
+    }
+}
+Add-Finding -Status 'pass' -TestId 'V04' -Path 'templates/' -Message "Checked $($templatePaths.Count) templates for UTF-8 decoding and high-confidence credential patterns; checked $($variables.Count) distinct placeholders."
+
+$agentNames = $agents.BaseName
+$skillNames = $skills.Name
+foreach ($agent in $agents) {
+    $text = [IO.File]::ReadAllText($agent.FullName, [Text.UTF8Encoding]::new($false, $true))
+    if ($text -notmatch '(?m)^name\s*=\s*"[^"]+"' -or $text -notmatch '(?m)^description\s*=\s*"[^"]+"' -or $text -notmatch '(?m)^model\s*=\s*"gpt-6-luna"' -or $text -notmatch '(?m)^model_reasoning_effort\s*=\s*"(low|medium|high)"' -or $text -notmatch '(?m)^developer_instructions\s*=\s*"""') {
+        Add-Finding -Status 'fail' -TestId 'V06' -Path "agents/$($agent.Name)" -Message 'Required approved agent fields are missing or invalid.'
+    }
+}
+if (($agentNames | Sort-Object -Unique).Count -ne 13) { Add-Finding -Status 'fail' -TestId 'V03,V06' -Path 'agents/' -Message 'Agent filenames are not unique.' }
+if (($skillNames | Sort-Object -Unique).Count -ne 13) { Add-Finding -Status 'fail' -TestId 'V03,V07' -Path 'skills/' -Message 'Skill directory names are not unique.' }
+
+$configPath = Join-Path $root 'config.toml'
+$configText = [IO.File]::ReadAllText($configPath, [Text.UTF8Encoding]::new($false, $true))
+foreach ($required in @('approval_policy = "on-request"', 'sandbox_mode = "workspace-write"', 'network_access = true', 'max_concurrent_threads_per_session = 6', 'https://developers.openai.com/mcp')) {
+    if ($configText -notmatch [regex]::Escape($required)) { Add-Finding -Status 'fail' -TestId 'V05,V08' -Path 'config.toml' -Message "Required configuration entry is missing: $required" }
+}
+if ($configText -match '(?m)^model\s*=|(?m)^model_reasoning_effort\s*=') { Add-Finding -Status 'fail' -TestId 'V05' -Path 'config.toml' -Message 'Main-agent model or reasoning must remain user-selected.' }
+else { Add-Finding -Status 'pass' -TestId 'V05' -Path 'config.toml' -Message 'Main-agent model and reasoning are not pinned.' }
+
+$failed = @($findings | Where-Object status -eq 'fail')
+$notRun = @($findings | Where-Object status -eq 'notRun')
+$result = [pscustomobject]@{
+    schemaVersion = 1
+    createdAt = [DateTimeOffset]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture)
+    repository = $root
+    trackedFileCount = $trackedPaths.Count
+    templateFileCount = $templatePaths.Count
+    status = if ($failed.Count) { 'fail' } elseif ($notRun.Count) { 'notRun' } else { 'pass' }
+    findings = @($findings)
+}
+
+if ($Format -in @('Both', 'Console')) {
+    foreach ($finding in $findings) { Write-Output ("[{0}] {1} {2}: {3}" -f $finding.status.ToUpperInvariant(), $finding.testId, $finding.path, $finding.message) }
+    Write-Output ("Overall: {0}; tracked files: {1}; templates: {2}" -f $result.status, $result.trackedFileCount, $result.templateFileCount)
+}
+if ($Format -in @('Both', 'Json')) { Write-Output ('JSON: ' + (ConvertTo-Json -InputObject $result -Depth 12 -Compress)) }
+if ($result.status -ne 'pass') { exit 1 }

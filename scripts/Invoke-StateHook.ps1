@@ -1,0 +1,51 @@
+[CmdletBinding()]
+param()
+
+$ErrorActionPreference = 'Stop'
+$modulePath = Join-Path $PSScriptRoot 'StateStore.psm1'
+Import-Module -Name $modulePath -Force
+
+function Write-HookResult {
+    param([bool]$Continue, [string]$Message)
+    $result = [ordered]@{ continue = $Continue; stopReason = $Message; systemMessage = $Message }
+    [Console]::Out.WriteLine((ConvertTo-Json -InputObject $result -Compress))
+}
+
+try {
+    $rawInput = [Console]::In.ReadToEnd()
+    $event = ConvertFrom-Json -InputObject $rawInput -AsHashtable -Depth 16 -ErrorAction Stop
+    if ($event -isnot [System.Collections.IDictionary]) { throw 'Hook input must be a JSON object.' }
+    foreach ($key in @('session_id', 'cwd', 'hook_event_name')) {
+        if ([string]::IsNullOrWhiteSpace([string]$event[$key])) { throw "Hook input is missing $key." }
+    }
+    $workId = [string]$event.session_id
+    if ($workId -notmatch '^[A-Za-z0-9_-]{1,128}$') { throw 'Session ID has an unsupported format.' }
+
+    $repositoryLines = @(& git -C ([string]$event.cwd) rev-parse --show-toplevel 2>$null)
+    $repository = $repositoryLines | Select-Object -First 1
+    if ([string]::IsNullOrWhiteSpace($repository)) { throw 'Cannot resolve repository root using read-only Git inspection.' }
+    $repository = [IO.Path]::GetFullPath($repository.Trim())
+    $stateRoot = Join-Path $repository '.codex/state'
+    $relativeStateRoot = [IO.Path]::GetRelativePath($repository, [IO.Path]::GetFullPath($stateRoot))
+    if (($relativeStateRoot -replace '\\', '/') -cne '.codex/state') { throw 'State path escaped the repository.' }
+
+    $trackedState = @(& git -C $repository ls-files -- '.codex/state/' 2>$null)
+    if ($trackedState.Count -gt 0) {
+        throw 'State directory must not be tracked by Git.'
+    }
+    if (-not (Test-Path -LiteralPath $stateRoot -PathType Container)) {
+        throw 'State directory is missing. Initialize it using the approved main-agent state workflow.'
+    }
+
+    $status = Test-WorkState -StateRoot $stateRoot -WorkId $workId
+    if (-not $status.IsValid) { throw $status.Error }
+    if ($status.Source -eq 'previous') {
+        throw 'Current state is damaged; previous generation is readable. Verify working files and Git, then request explicit restoration.'
+    }
+    Write-HookResult -Continue $true -Message 'Work state structure and schema are valid.'
+    exit 0
+}
+catch {
+    Write-HookResult -Continue $false -Message ("Work state check failed: " + $_.Exception.Message)
+    exit 0
+}
