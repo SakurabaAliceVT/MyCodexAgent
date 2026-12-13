@@ -36,7 +36,7 @@ def reject_duplicate_json_pairs(pairs):
 for relative in filter(None, tracked):
     path = root / pathlib.PurePosixPath(relative)
     suffix = path.suffix.lower()
-    if suffix not in {".toml", ".json", ".yaml", ".yml", ".xml", ".props"}:
+    if suffix not in {".toml", ".json", ".yaml", ".yml", ".xml", ".props", ".targets"}:
         continue
     try:
         content = path.read_bytes().decode("utf-8-sig", errors="strict")

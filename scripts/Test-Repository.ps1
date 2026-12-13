@@ -112,14 +112,39 @@ if (Test-Path -LiteralPath $variableCatalog -PathType Leaf) {
     catch { Add-Finding -Status 'fail' -TestId 'V04,V13' -Path 'templates/variables.json' -Message 'Variable catalog is invalid JSON or has an invalid structure.' }
 }
 elseif ($variables.Count -gt 0) { Add-Finding -Status 'fail' -TestId 'V04,V13' -Path 'templates/' -Message 'Template variables exist but templates/variables.json is missing.' }
-foreach ($relative in $templatePaths) {
+$utf8 = [Text.UTF8Encoding]::new($false, $true)
+$textFileCount = 0
+$binaryFileCount = 0
+foreach ($relative in $trackedPaths) {
     $path = Join-Path $root $relative
-    $content = [IO.File]::ReadAllText($path, [Text.UTF8Encoding]::new($false, $true))
+    $bytes = [IO.File]::ReadAllBytes($path)
+    if ([Array]::IndexOf($bytes, [byte]0) -ge 0) {
+        $binaryFileCount++
+        Add-Finding -Status 'notApplicable' -TestId 'V04' -Path $relative -Message 'NUL byte detected; treated as binary and excluded from text encoding/secret scans.'
+        continue
+    }
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+        Add-Finding -Status 'fail' -TestId 'V04' -Path $relative -Message 'UTF-8 BOM is not allowed for this PowerShell 7 / repository source file.'
+    }
+    try { $content = $utf8.GetString($bytes) }
+    catch { Add-Finding -Status 'fail' -TestId 'V04' -Path $relative -Message 'Tracked text file is not valid UTF-8.'; continue }
+    $textFileCount++
+    if ($content.Length -gt 0 -and -not $content.EndsWith("`n", [StringComparison]::Ordinal)) {
+        Add-Finding -Status 'fail' -TestId 'V04' -Path $relative -Message 'Text file must end with a newline.'
+    }
+    $extension = [IO.Path]::GetExtension($relative).ToLowerInvariant()
+    $leaf = [IO.Path]::GetFileName($relative)
+    $expectsLf = $extension -in @('.go', '.sh', '.bash') -or $leaf -in @('Makefile', 'Dockerfile')
+    $wrongLineEndings = if ($expectsLf) { $content.Contains("`r") } else { $content -match '(?<!\r)\n|\r(?!\n)' }
+    if ($wrongLineEndings) {
+        $expected = if ($expectsLf) { 'LF' } else { 'CRLF' }
+        Add-Finding -Status 'fail' -TestId 'V04' -Path $relative -Message "Mixed or nonstandard line endings; expected $expected in the Windows worktree."
+    }
     if ($content -match '(?i)-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\b(?:sk-[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9_]{30,})\b') {
         Add-Finding -Status 'fail' -TestId 'V04' -Path $relative -Message 'Potential credential pattern found; value omitted.'
     }
 }
-Add-Finding -Status 'pass' -TestId 'V04' -Path 'templates/' -Message "Checked $($templatePaths.Count) templates for UTF-8 decoding and high-confidence credential patterns; checked $($variables.Count) distinct placeholders."
+Add-Finding -Status 'pass' -TestId 'V04' -Path 'Git worktree' -Message "Checked $textFileCount tracked text files for UTF-8/BOM, final newline, policy line endings and high-confidence credential patterns; $binaryFileCount binary files excluded. Checked $($variables.Count) distinct template placeholders."
 
 $agentNames = $agents.BaseName
 $skillNames = $skills.Name
