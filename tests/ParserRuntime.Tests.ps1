@@ -1,0 +1,234 @@
+BeforeAll {
+    $script:RuntimeModulePath = Join-Path $PSScriptRoot '..\scripts\ParserRuntime.psm1'
+    Import-Module $script:RuntimeModulePath -Force
+
+    function New-PythonShim {
+        [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Low')]
+        param(
+            [string]$Name,
+            [string]$VersionOutput,
+            [string]$ProbeOutput,
+            [int]$ProbeExitCode = 0,
+            [string]$ParserOutput = '{"available":true,"results":[]}',
+            [int]$ParserExitCode = 0
+        )
+
+        $ShimPath = Join-Path $TestDrive $Name
+        $ShimContent = @"
+@echo off
+if "%1"=="--version" (
+  echo $VersionOutput
+  exit /b 0
+)
+if "%1"=="-c" (
+  echo $ProbeOutput
+  exit /b $ProbeExitCode
+)
+echo $ParserOutput
+exit /b $ParserExitCode
+"@
+        if ($PSCmdlet.ShouldProcess($ShimPath, 'Create a Python runtime test shim')) {
+            [IO.File]::WriteAllText($ShimPath, $ShimContent, [Text.Encoding]::ASCII)
+        }
+        return $ShimPath
+    }
+
+    function New-RepositoryFixture {
+        [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Low')]
+        param([Parameter(Mandatory)][string]$Name)
+
+        $SourceRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+        $FixtureRoot = Join-Path $TestDrive $Name
+        $null = New-Item -ItemType Directory -Path $FixtureRoot
+        $SourceFiles = Get-ChildItem -LiteralPath $SourceRoot -File -Recurse -Force | Where-Object {
+            $_.FullName -notmatch '[\\/](?:\.git|\.codex)[\\/]' -and $_.Name -ne 'coverage.xml'
+        }
+        foreach ($SourceFile in $SourceFiles) {
+            $RelativePath = [IO.Path]::GetRelativePath($SourceRoot, $SourceFile.FullName)
+            $SourcePath = $SourceFile.FullName
+            $DestinationPath = Join-Path $FixtureRoot $RelativePath
+            $DestinationDirectory = Split-Path -Parent $DestinationPath
+            $null = New-Item -ItemType Directory -Path $DestinationDirectory -Force
+            Copy-Item -LiteralPath $SourcePath -Destination $DestinationPath
+        }
+        & git -C $FixtureRoot init --quiet
+        & git -C $FixtureRoot add --all -- .
+        return $FixtureRoot
+    }
+}
+
+Describe 'Python parser runtime selection' {
+    It 'accepts one interpreter that meets the Python and PyYAML requirements' {
+        $Shim = New-PythonShim -Name 'valid-python.cmd' -VersionOutput 'Python 3.12.7' -ProbeOutput '{"executable":"fixture-python","pythonVersion":"3.12.7","yamlVersion":"6.0.4"}' -Confirm:$false
+
+        $Runtime = Resolve-ParserRuntime -PythonExecutable $Shim
+
+        $Runtime.IsAvailable | Should -BeTrue
+        $Runtime.PythonVersion | Should -Be '3.12.7'
+        $Runtime.YamlVersion | Should -Be '6.0.4'
+    }
+
+    It 'rejects Python versions below the parser minimum before dependency probing' {
+        $Shim = New-PythonShim -Name 'old-python.cmd' -VersionOutput 'Python 3.10.8' -ProbeOutput 'should not be reached' -Confirm:$false
+
+        $Runtime = Test-ParserRuntime -Command $Shim -RequiredYamlVersion '6.0.4'
+
+        $Runtime.IsValid | Should -BeFalse
+        $Runtime.Error | Should -Match 'Python 3.11 or later'
+    }
+
+    It 'rejects a runtime without PyYAML' {
+        $Shim = New-PythonShim -Name 'missing-yaml.cmd' -VersionOutput 'Python 3.12.7' -ProbeOutput 'ModuleNotFoundError: No module named yaml' -ProbeExitCode 1 -Confirm:$false
+
+        $Runtime = Test-ParserRuntime -Command $Shim -RequiredYamlVersion '6.0.4'
+
+        $Runtime.IsValid | Should -BeFalse
+        $Runtime.Error | Should -Match 'PyYAML 6.0.4'
+    }
+
+    It 'rejects invalid output from the dependency probe' {
+        $Shim = New-PythonShim -Name 'invalid-probe.cmd' -VersionOutput 'Python 3.12.7' -ProbeOutput 'not json' -Confirm:$false
+
+        $Runtime = Test-ParserRuntime -Command $Shim -RequiredYamlVersion '6.0.4'
+
+        $Runtime.IsValid | Should -BeFalse
+        $Runtime.Error | Should -Match 'invalid output'
+    }
+
+    It 'rejects output that does not identify a Python version' {
+        $Shim = New-PythonShim -Name 'unknown-version.cmd' -VersionOutput 'Python development build' -ProbeOutput '{}' -Confirm:$false
+
+        $Runtime = Test-ParserRuntime -Command $Shim -RequiredYamlVersion '6.0.4'
+
+        $Runtime.IsValid | Should -BeFalse
+        $Runtime.Error | Should -Match 'could not be determined'
+    }
+
+    It 'rejects a PyYAML version below the repository pin' {
+        $Shim = New-PythonShim -Name 'old-yaml.cmd' -VersionOutput 'Python 3.12.7' -ProbeOutput '{"executable":"fixture-python","pythonVersion":"3.12.7","yamlVersion":"6.0.1"}' -Confirm:$false
+
+        $Runtime = Test-ParserRuntime -Command $Shim -RequiredYamlVersion '6.0.4'
+
+        $Runtime.IsValid | Should -BeFalse
+        $Runtime.Error | Should -Match 'PyYAML 6.0.4 or later'
+    }
+
+    It 'rejects a configured executable that does not exist' {
+        $MissingExecutable = Join-Path $TestDrive 'missing-python.exe'
+
+        $Runtime = Resolve-ParserRuntime -PythonExecutable $MissingExecutable
+
+        $Runtime.IsAvailable | Should -BeFalse
+        $Runtime.Error | Should -Match 'does not exist'
+    }
+
+    It 'selects only an interpreter whose parser dependency is available' {
+        $Runtime = Resolve-ParserRuntime
+
+        if ($Runtime.IsAvailable) {
+            $Runtime.PythonVersion | Should -Not -BeNullOrEmpty
+            $Runtime.YamlVersion | Should -Not -BeNullOrEmpty
+        }
+        else {
+            $Runtime.Error | Should -Not -BeNullOrEmpty
+        }
+    }
+
+    It 'reports when no Python command is available' {
+        InModuleScope ParserRuntime {
+            Mock Get-Command { return $null } -ParameterFilter { $Name -in @('py', 'python') }
+
+            $Runtime = Resolve-ParserRuntime
+
+            $Runtime.IsAvailable | Should -BeFalse
+            $Runtime.Error | Should -Match 'Python 3.11\+'
+        }
+    }
+
+    It 'passes the full tracked-file validator with the configured Python environment' {
+        $PythonExecutable = $env:MYCODEXAGENT_PYTHON
+        $PythonExecutable | Should -Not -BeNullOrEmpty
+        $RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+
+        $Output = . (Join-Path $RepositoryRoot 'scripts/Test-Repository.ps1') -RepositoryRoot $RepositoryRoot -Format Console
+        $Result = $Output | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
+
+        $Result.status | Should -Be 'pass'
+        $Result.trackedFileCount | Should -BeGreaterThan 0
+    }
+
+    It 'fails the full validator when Python lacks the pinned YAML dependency' {
+        $PythonShim = New-PythonShim -Name 'validator-missing-yaml.cmd' -VersionOutput 'Python 3.12.7' -ProbeOutput 'ModuleNotFoundError: No module named yaml' -ProbeExitCode 1 -Confirm:$false
+        $RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+
+        $PreviousPython = $env:MYCODEXAGENT_PYTHON
+        $env:MYCODEXAGENT_PYTHON = $PythonShim
+        try {
+            $Output = . (Join-Path $RepositoryRoot 'scripts/Test-Repository.ps1') -RepositoryRoot $RepositoryRoot -Format Console
+            $Result = $Output | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
+        }
+        finally { $env:MYCODEXAGENT_PYTHON = $PreviousPython }
+
+        $Result.status | Should -Be 'notRun'
+        ($Result.findings | Where-Object testId -like '*V02*' | ForEach-Object message) -join ' ' | Should -Match 'PyYAML 6.0.4'
+    }
+
+    It 'rejects repository policy, path, metadata, encoding, and secret violations' {
+        $FixtureRoot = New-RepositoryFixture -Name 'invalid-repository-fixture' -Confirm:$false
+        $ReadmePath = Join-Path $FixtureRoot 'README.md'
+        [IO.File]::AppendAllText($ReadmePath, "`r`n[missing](../outside.md)`r`n", [Text.UTF8Encoding]::new($false))
+        & git -C $FixtureRoot rm --force --quiet policies/authority.md agents/architect.toml skills/architecture-design/SKILL.md
+
+        $AgentPath = Join-Path $FixtureRoot 'agents/debugger.toml'
+        $AgentText = [IO.File]::ReadAllText($AgentPath)
+        $AgentText = [regex]::Replace($AgentText, '(?m)^model\s*=.*\r?\n', '')
+        [IO.File]::WriteAllText($AgentPath, $AgentText, [Text.UTF8Encoding]::new($false))
+
+        $ConfigPath = Join-Path $FixtureRoot 'config.toml'
+        $ConfigText = [IO.File]::ReadAllText($ConfigPath)
+        $ConfigText = [regex]::Replace($ConfigText, '(?m)^approval_policy\s*=.*\r?\n', '')
+        [IO.File]::WriteAllText($ConfigPath, "model = `"gpt-6-luna`"`r`n" + $ConfigText, [Text.UTF8Encoding]::new($false))
+
+        $TemplateRoot = Join-Path $FixtureRoot 'templates/common'
+        [IO.File]::WriteAllText((Join-Path $TemplateRoot 'unknown-variable.txt'), '@NotDeclared@' + "`r`n", [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $TemplateRoot 'wrong-crlf.txt'), 'wrong LF' + "`n", [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllBytes((Join-Path $TemplateRoot 'utf8-bom.txt'), [byte[]](0xEF, 0xBB, 0xBF, 0x41, 0x0D, 0x0A))
+        [IO.File]::WriteAllBytes((Join-Path $TemplateRoot 'invalid-utf8.txt'), [byte[]](0xFF, 0xFE, 0x41, 0x0D, 0x0A))
+        [IO.File]::WriteAllText((Join-Path $TemplateRoot 'missing-newline.txt'), 'missing newline', [Text.UTF8Encoding]::new($false))
+        $Secret = 'ghp_' + ('0123456789' * 4)
+        [IO.File]::WriteAllText((Join-Path $TemplateRoot 'credential.txt'), $Secret + "`r`n", [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $TemplateRoot 'wrong-go-line-ending.go'), 'package fixture' + "`r`n", [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllBytes((Join-Path $TemplateRoot 'binary.bin'), [byte[]](0x41, 0x00, 0x42))
+        & git -C $FixtureRoot add --all -- .
+
+        $Output = . (Join-Path $FixtureRoot 'scripts/Test-Repository.ps1') -RepositoryRoot $FixtureRoot -Format Console
+        $Result = $Output | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
+        $AllFindings = $Result.findings | ForEach-Object message | Out-String
+
+        $Result.status | Should -Be 'fail'
+        $AllFindings | Should -Match 'Required common policy is not tracked'
+        $AllFindings | Should -Match 'Expected 13 agents'
+        $AllFindings | Should -Match 'Expected 13 skills'
+        $AllFindings | Should -Match 'Template variable is not declared'
+        $AllFindings | Should -Match 'credential pattern found'
+        ($Output -join "`n") | Should -Not -Match $Secret
+    }
+
+    It 'rejects an invalid variable catalog and an empty Git index' {
+        $FixtureRoot = New-RepositoryFixture -Name 'invalid-variable-catalog-fixture' -Confirm:$false
+        [IO.File]::WriteAllText((Join-Path $FixtureRoot 'templates/variables.json'), '{invalid', [Text.UTF8Encoding]::new($false))
+        & git -C $FixtureRoot add -- templates/variables.json
+        $Output = . (Join-Path $FixtureRoot 'scripts/Test-Repository.ps1') -RepositoryRoot $FixtureRoot -Format Console
+        $Result = $Output | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
+        $Result.status | Should -Be 'fail'
+        ($Result.findings | Where-Object testId -like '*V04*' | ForEach-Object message) -join ' ' | Should -Match 'invalid JSON'
+
+        $EmptyRepository = Join-Path $TestDrive 'empty-git-repository'
+        $null = New-Item -ItemType Directory -Path $EmptyRepository
+        & git -C $EmptyRepository init --quiet
+        { . (Join-Path $PSScriptRoot '..\scripts\Test-Repository.ps1') -RepositoryRoot $EmptyRepository -Format Console } | Should -Throw -ExpectedMessage '*Git returned no tracked files*'
+        $OutsideGit = Join-Path $TestDrive 'not-git-repository'
+        $null = New-Item -ItemType Directory -Path $OutsideGit
+        { . (Join-Path $PSScriptRoot '..\scripts\Test-Repository.ps1') -RepositoryRoot $OutsideGit -Format Console } | Should -Throw -ExpectedMessage '*Git working tree*'
+    }
+}

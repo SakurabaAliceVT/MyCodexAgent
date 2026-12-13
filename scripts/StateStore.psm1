@@ -125,6 +125,26 @@ function Enter-StateLock {
     throw "Timed out waiting for the state lock: $Path"
 }
 
+function Set-WorkStateGeneration {
+    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Medium')]
+    param(
+        [Parameter(Mandatory)][string]$CurrentPath,
+        [Parameter(Mandatory)][string]$PreviousPath,
+        [Parameter(Mandatory)][string]$TemporaryPath,
+        [Parameter(Mandatory)][bool]$ReplaceSupported
+    )
+
+    if ($PSCmdlet.ShouldProcess($CurrentPath, 'Replace the current work-state generation')) {
+        if ($ReplaceSupported) {
+            [IO.File]::Replace($TemporaryPath, $CurrentPath, $PreviousPath, $true)
+        }
+        else {
+            [IO.File]::Copy($CurrentPath, $PreviousPath, $true)
+            [IO.File]::Move($TemporaryPath, $CurrentPath, $true)
+        }
+    }
+}
+
 function Initialize-StateStore {
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Low')]
     param([Parameter(Mandatory)][string]$RepositoryRoot)
@@ -183,11 +203,7 @@ function Save-WorkState {
             try { $file.Flush($true) } finally { $file.Dispose() }
             if (Test-Path -LiteralPath $paths.Current -PathType Leaf) {
                 $null = ConvertFrom-WorkState -Path $paths.Current -WorkId $WorkId
-                if ($IsWindows) { [IO.File]::Replace($temp, $paths.Current, $paths.Previous, $true) }
-                else {
-                    [IO.File]::Copy($paths.Current, $paths.Previous, $true)
-                    [IO.File]::Move($temp, $paths.Current, $true)
-                }
+                Set-WorkStateGeneration -CurrentPath $paths.Current -PreviousPath $paths.Previous -TemporaryPath $temp -ReplaceSupported ([bool]$IsWindows) -Confirm:$false
             }
             else { [IO.File]::Move($temp, $paths.Current) }
         }

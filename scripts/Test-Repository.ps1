@@ -7,6 +7,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $findings = [Collections.Generic.List[object]]::new()
+Import-Module (Join-Path $PSScriptRoot 'ParserRuntime.psm1') -Force
 
 function Add-Finding {
     param([ValidateSet('pass', 'fail', 'notRun', 'notApplicable')][string]$Status, [string]$TestId, [string]$Path, [string]$Message)
@@ -22,25 +23,14 @@ $trackedSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordin
 foreach ($path in $trackedPaths) { $null = $trackedSet.Add($path.Replace('\', '/')) }
 Add-Finding -Status 'pass' -TestId 'V01' -Path 'Git index' -Message "Enumerated $($trackedPaths.Count) tracked files from git ls-files."
 
-$pythonCandidates = @()
-if (Get-Command py -ErrorAction SilentlyContinue) {
-    $pythonCandidates += @{ Command = 'py'; Prefix = @('-3.12') }
-    $pythonCandidates += @{ Command = 'py'; Prefix = @('-3.11') }
-}
-if (Get-Command python -ErrorAction SilentlyContinue) {
-    $pythonCandidates += @{ Command = 'python'; Prefix = @() }
-}
-$python = $null
-$pythonPrefix = @()
-foreach ($candidate in $pythonCandidates) {
-    $versionLine = & $candidate.Command @($candidate.Prefix) --version 2>&1 | Out-String
-    if ($versionLine -match 'Python 3\.(1[1-9]|[2-9]\d)\.') { $python = $candidate.Command; $pythonPrefix = $candidate.Prefix; break }
-}
-if (-not $python) {
-    Add-Finding -Status 'notRun' -TestId 'V02,V04' -Path 'scripts/ParseFormats.py' -Message 'Python 3.11+ and PyYAML 6.0.2 are required for TOML/JSON/YAML/XML parsers.'
+$pythonExecutable = $env:MYCODEXAGENT_PYTHON
+$parserRuntime = Resolve-ParserRuntime -PythonExecutable $pythonExecutable
+if (-not $parserRuntime.IsAvailable) {
+    Add-Finding -Status 'notRun' -TestId 'V02,V04' -Path 'scripts/ParseFormats.py' -Message $parserRuntime.Error
 }
 else {
-        $formatOutput = & $python @pythonPrefix (Join-Path $PSScriptRoot 'ParseFormats.py') $root 2>&1 | Out-String
+        Add-Finding -Status 'pass' -TestId 'V02' -Path 'scripts/ParseFormats.py' -Message "Using Python $($parserRuntime.PythonVersion) with PyYAML $($parserRuntime.YamlVersion)."
+        $formatOutput = & $parserRuntime.Command @($parserRuntime.Prefix) (Join-Path $PSScriptRoot 'ParseFormats.py') $root 2>&1 | Out-String
         $parserExitCode = $LASTEXITCODE
         try { $parserResult = ConvertFrom-Json -InputObject $formatOutput -AsHashtable -Depth 16 -ErrorAction Stop }
         catch { Add-Finding -Status 'fail' -TestId 'V02,V04' -Path 'scripts/ParseFormats.py' -Message 'Format parser returned invalid JSON.'; $parserResult = $null }
@@ -182,4 +172,5 @@ if ($Format -in @('Both', 'Console')) {
     Write-Output ("Overall: {0}; tracked files: {1}; templates: {2}" -f $result.status, $result.trackedFileCount, $result.templateFileCount)
 }
 if ($Format -in @('Both', 'Json')) { Write-Output ('JSON: ' + (ConvertTo-Json -InputObject $result -Depth 12 -Compress)) }
+if ($MyInvocation.InvocationName -eq '.') { return $result }
 if ($result.status -ne 'pass') { exit 1 }

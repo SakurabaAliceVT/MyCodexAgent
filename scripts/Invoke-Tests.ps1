@@ -12,7 +12,11 @@ $configuration.Run.Exit = $false
 $configuration.Run.PassThru = $true
 $configuration.Output.Verbosity = 'Detailed'
 $configuration.CodeCoverage.Enabled = $true
-$configuration.CodeCoverage.Path = Join-Path $PSScriptRoot 'StateStore.psm1'
+$configuration.CodeCoverage.Path = @(
+    (Join-Path $PSScriptRoot 'StateStore.psm1'),
+    (Join-Path $PSScriptRoot 'ParserRuntime.psm1'),
+    (Join-Path $PSScriptRoot 'Test-Repository.ps1')
+)
 $configuration.CodeCoverage.CoveragePercentTarget = 100
 $configuration.CodeCoverage.OutputPath = Join-Path ([IO.Path]::GetTempPath()) ("MyCodexAgent-Coverage-" + [guid]::NewGuid().ToString('N') + '.xml')
 $configuration.TestResult.Enabled = $true

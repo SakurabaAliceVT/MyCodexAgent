@@ -28,6 +28,12 @@ jobs:
       - name: Install pinned YAML parser
         run: python -m pip install --disable-pip-version-check PyYAML==6.0.4
 
+      - name: Select the configured Python executable
+        shell: pwsh
+        run: |
+          $PythonPath = Join-Path $env:pythonLocation 'python.exe'
+          "MYCODEXAGENT_PYTHON=$PythonPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
       - name: Install pinned PowerShell analysis tools
         shell: pwsh
         run: |

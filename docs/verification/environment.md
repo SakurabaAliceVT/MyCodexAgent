@@ -20,9 +20,11 @@
 | .NET SDK | 10.0.403 | C#テンプレートのbuild/test/coverage実行は未実施 |
 | Java | 25.0.3 | JavaテンプレートはJava 21 toolchain対象。Gradle/Maven消費者による適用試験未実施 |
 | CMake | 4.2.3 | CMake最低版4.0.0以上。C/C++サンプルの実コンパイル未実施 |
-| Pester | 3.4.0のみ | テストは6.3+を要求するため実行不可 |
-| PSScriptAnalyzer | 未導入 | 静的解析未実施 |
+| Pester | 6.3.0（CurrentUser）、3.4.0（Windows PowerShell同梱） | PowerShell 7.7.0で本リポジトリのPesterテストを実行 |
+| PSScriptAnalyzer | 1.25.0（CurrentUser） | PowerShell 7.7.0で`scripts/`・`tests/`のWarning/Errorを解析 |
 | Go, Rust, Shell, Lua, Gradle | 対象版の実行環境を確認できず | 該当テンプレートのbuild/test/lint/coverageは未検証 |
+
+CIパーサー実行環境の回帰確認では、Python 3.12.7とPyYAML 6.0.4を一時venvに導入して使用した。システムPython 3.12.7にはPyYAML 6.0.1があり、Python 3.10.8にはPyYAMLがないことも確認。検証器は選択した同一実行ファイルでPython版とPyYAML版/import可否を確認する。GitHub Actionsではsetup-pythonの`pythonLocation`配下の`python.exe`を明示する。venvは一時領域にあり、リポジトリ管理対象外。
 
 ## 公式仕様と範囲
 

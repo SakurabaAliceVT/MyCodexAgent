@@ -38,6 +38,12 @@
 
 認証情報、既存セッション、個人設定を本リポジトリにコピー・commitしないでください。規程管理ルートは導入後のCODEX_HOMEです。個別MarkdownはAGENTS.mdから明示的に読み込む指示であり、Codexによる自動再帰読み込みを保証するものではありません。
 
+### 作業状態Hookの手動導入
+
+`hooks/hooks.json`は、Hookを使用する各対象リポジトリの`.codex/hooks.json`へ手動で配置・統合します。このHookは対象リポジトリ内の`scripts/Invoke-StateHook.ps1`をGitルートから呼び出すため、ユーザー共通の`CODEX_HOME/hooks.json`には配置しないでください。対象repoの`.gitignore`に`.codex/state/`があることを確認し、既存の`.codex`設定は内容を比較して保全します。
+
+対象プロジェクトをCodexで信頼した後、CLIの`/hooks`でイベント、Windows用コマンド、実行時間を確認し、Hook定義の内容を確認してから手動で信頼します。CodexのHook trustは変更された定義を再確認させる仕組みです。未確認のHookを自動信頼する操作は行いません。PowerShell 7 (`pwsh`) とGitが利用できる必要があります。
+
 ## 共通設定
 
 config.tomlではworkspace-write、on-request、ネットワーク許可、Sub Agent最大同時6、公式OpenAI Docs MCPを指定します。メインモデルはユーザーが選びます。Sub Agentはgpt-6-lunaと担当別low/medium/highを個別TOMLで指定します。
@@ -78,7 +84,7 @@ templates/README.mdの手順に従い、案件の使用技術に必要なファ�
 
 ## 作成状況
 
-規程・Agent定義・Skills本体・共通設定と技術テンプレートを管理しています。PowerShell 7の状態管理・状態検査Hook・読取専用リポジトリ検証器・Pesterテスト・Windows CI設定を追加しています。現時点ではHookのCodex実動作、全テンプレート適用試験、全製品コードのカバレッジ100%達成、CI合格、Windows 11上の全機能実機検証、Sol High/Astra Highレビューは未完了です。候補406077aの報告ではPester 17件成功、StateStore.psm1のカバレッジ69.64%で品質ゲート未達、PowerShell静的解析8件でWarning/Errorなし。CIはPyYAMLのimport失敗で停止しました。対応版と残件はDRAFT.mdおよび検証結果で確認してください。構成ファイルを導入する際はユーザーが内容を確認し、手動で信頼・適用します。
+規程・Agent定義・Skills本体・共通設定と技術テンプレートを管理しています。PowerShell 7の状態管理・状態検査Hook・読取専用リポジトリ検証器・Pesterテスト・Windows CI設定を追加しています。現時点ではHookのCodex実動作、全テンプレート適用試験、全製品コードのカバレッジ100%達成、CI合格、Windows 11上の全機能実機検証、Sol High/Astra Highレビューは未完了です。中間検証ではPester 46件成功・0件失敗、StateStore.psm1・ParserRuntime.psm1・Test-Repository.ps1の計測カバレッジ92.01%（100%未達）です。Python/PyYAMLの実行環境不一致は修正し、CI再実行は未確認です。構成ファイルを導入する際はユーザーが内容を確認し、手動で信頼・適用します。
 
 作業対象と検査割当は[追跡ファイル台帳](docs/trackedFileInventory.csv)、実装端末・ツール版と未検証範囲は[環境記録](docs/verification/environment.md)に記録します。台帳や構文検査は実行時の適合性を保証しません。
 
