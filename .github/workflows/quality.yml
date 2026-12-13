@@ -44,4 +44,13 @@ jobs:
 
       - name: Run PowerShell static analysis
         shell: pwsh
-        run: Invoke-ScriptAnalyzer -Path scripts, tests -Recurse -Severity Warning, Error -EnableExit
+        run: |
+          $files = Get-ChildItem -Path @('scripts', 'tests') -Recurse -File | Where-Object Extension -in '.ps1', '.psm1', '.psd1'
+          $findings = @()
+          foreach ($file in $files) {
+            $findings += Invoke-ScriptAnalyzer -Path $file.FullName -Severity Warning, Error
+          }
+          if ($findings.Count -gt 0) {
+            $findings | Format-Table RuleName, Severity, ScriptName, Line, Message -Wrap -AutoSize
+            exit 1
+          }

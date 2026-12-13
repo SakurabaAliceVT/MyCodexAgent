@@ -13,20 +13,20 @@ function Write-HookResult {
 
 try {
     $rawInput = [Console]::In.ReadToEnd()
-    $event = ConvertFrom-Json -InputObject $rawInput -AsHashtable -Depth 16 -ErrorAction Stop
-    if ($event -isnot [System.Collections.IDictionary]) { throw 'Hook input must be a JSON object.' }
+    $hookEvent = ConvertFrom-Json -InputObject $rawInput -AsHashtable -Depth 16 -ErrorAction Stop
+    if ($hookEvent -isnot [System.Collections.IDictionary]) { throw 'Hook input must be a JSON object.' }
     foreach ($key in @('session_id', 'cwd', 'hook_event_name')) {
-        if ([string]::IsNullOrWhiteSpace([string]$event[$key])) { throw "Hook input is missing $key." }
+        if ([string]::IsNullOrWhiteSpace([string]$hookEvent[$key])) { throw "Hook input is missing $key." }
     }
-    $workId = [string]$event.session_id
+    $workId = [string]$hookEvent.session_id
     if ($workId -notmatch '^[A-Za-z0-9_-]{1,128}$') { throw 'Session ID has an unsupported format.' }
 
-    $repositoryLines = @(& git -C ([string]$event.cwd) rev-parse --show-toplevel 2>$null)
+    $repositoryLines = @(& git -C ([string]$hookEvent.cwd) rev-parse --show-toplevel 2>$null)
     $repository = $repositoryLines | Select-Object -First 1
     if ([string]::IsNullOrWhiteSpace($repository)) { throw 'Cannot resolve repository root using read-only Git inspection.' }
     $repository = [IO.Path]::GetFullPath($repository.Trim())
     $stateRoot = Join-Path $repository '.codex/state'
-    $isFreshStartup = $event.hook_event_name -ceq 'SessionStart' -and [string]$event.source -ceq 'startup'
+    $isFreshStartup = $hookEvent.hook_event_name -ceq 'SessionStart' -and [string]$hookEvent.source -ceq 'startup'
     $relativeStateRoot = [IO.Path]::GetRelativePath($repository, [IO.Path]::GetFullPath($stateRoot))
     if (($relativeStateRoot -replace '\\', '/') -cne '.codex/state') { throw 'State path escaped the repository.' }
 

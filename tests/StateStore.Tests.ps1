@@ -28,9 +28,12 @@ Describe 'MyCodexAgent state store' {
     It 'uses UTC timestamps and the supported schema version' {
         $state = [ordered]@{ workId = $WorkId; branch = 'codex/test'; commit = 'abc123'; policyRevision = 'v1'; phase = 'test'; tasks = @(); nextAction = 'continue'; approvals = @() }
         Save-WorkState -StateRoot $StateRoot -WorkId $WorkId -State $state -Confirm:$false
+        $statePath = Join-Path $StateRoot "$WorkId.json"
         $loaded = (Test-WorkState -StateRoot $StateRoot -WorkId $WorkId).State
         $loaded.schemaVersion | Should -Be 1
-        $loaded.updatedAt | Should -Match 'Z$'
+        $serializedState = Get-Content -LiteralPath $statePath -Raw
+        $serializedState | Should -Match '"updatedAt"\s*:\s*"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z"'
+        if ($loaded.updatedAt -is [DateTime]) { $loaded.updatedAt.Kind | Should -Be ([DateTimeKind]::Utc) }
     }
 
     It 'rejects a mismatched work ID and unsafe work ID syntax' {

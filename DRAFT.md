@@ -11,7 +11,7 @@
 | T05 | 状態管理・保存・復元 | 実装・一時Git repoで保存/破損検出/前世代読取のスモーク確認。Pester・競合/中断/権限境界の正式検証未完 |
 | T06 | PowerShell 7 Hook | 実装。新規startupの最小状態初期化、既存状態確認・破損時停止を試験コード化。一時repo子プロセス回帰実行、Codex実イベント発火・timeout/非対応検証未完 |
 | T07 | 自動検証スクリプト | 読取専用検証器で追跡全件のUTF-8/BOM/改行/最終改行/秘密パターン、Markdownリンク、テンプレート変数、13 Agent/Skill件数と形式構文を検査。正式なCodex設定/Hookスキーマ・消費者固有構造・全構成の意味検証は未完 |
-| T08 | Pester・GitHub Actions | PesterテストとWindows CIを追加。ローカルPester 6/静的解析は未導入・未実行、CI未実行、全コード100%カバレッジ未達/未計測 |
+| T08 | Pester・GitHub Actions | Pester 6.3.0で17件pass。StateStore.psm1計測coverage 69.64%（閾値100%未達でrunner失敗）。PSScriptAnalyzer 1.25.0で8 PowerShellファイルのWarning/Errorなし。GitHub CI未実行・全コード100%未達 |
 | T09 | README・対応版・制約・導入手順の最終整合 | Hook/検証器の状態を反映。手動導入・更新手順の実機確認、版確定、全成果物との最終整合未完 |
 | T10 | 正式構文検証・全テンプレート適用試験 | 未完 |
 | T11 | Windows 11正式対応形態の実機試験 | 未実施 |
