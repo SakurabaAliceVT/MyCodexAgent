@@ -64,6 +64,11 @@ function ConvertFrom-WorkState {
     foreach ($required in @('branch', 'commit', 'policyRevision', 'phase', 'tasks', 'nextAction', 'approvals')) {
         if (-not $state.Contains($required)) { throw "State is missing required field: $required" }
     }
+    foreach ($requiredText in @('branch', 'commit', 'policyRevision', 'phase', 'nextAction')) {
+        if ($state[$requiredText] -isnot [string] -or [string]::IsNullOrWhiteSpace($state[$requiredText])) {
+            throw "State field must be a nonempty string: $requiredText"
+        }
+    }
     if ($state.tasks -isnot [array]) { throw 'tasks must be an array.' }
     if ($state.approvals -isnot [array]) { throw 'approvals must be an array; approvals are never inferred.' }
     return $state
@@ -78,6 +83,15 @@ function Test-WorkState {
 
     $paths = Get-StatePath -StateRoot $StateRoot -WorkId $WorkId
     if (-not (Test-Path -LiteralPath $paths.Current -PathType Leaf)) {
+        if (Test-Path -LiteralPath $paths.Previous -PathType Leaf) {
+            try {
+                $previousState = ConvertFrom-WorkState -Path $paths.Previous -WorkId $WorkId
+                return [pscustomobject]@{ IsValid = $true; Source = 'previous'; State = $previousState; Error = 'Current state is missing.' }
+            }
+            catch {
+                return [pscustomobject]@{ IsValid = $false; Source = $null; State = $null; Error = "Current state is missing and previous state is invalid: $($_.Exception.Message)" }
+            }
+        }
         return [pscustomobject]@{ IsValid = $false; Source = $null; State = $null; Error = 'Current state is missing.' }
     }
     try {
@@ -119,6 +133,14 @@ function Initialize-StateStore {
     if (-not (Test-Path -LiteralPath $repository -PathType Container)) { throw 'Repository root must already exist.' }
     $repoItem = Get-Item -LiteralPath $repository -Force
     if (($repoItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Repository root must not be a symbolic link or junction.' }
+    $gitRoot = @(& git -C $repository rev-parse --show-toplevel 2>$null) | Select-Object -First 1
+    if ([string]::IsNullOrWhiteSpace($gitRoot) -or [IO.Path]::GetFullPath($gitRoot.Trim()) -ine $repository) {
+        throw 'State must be initialized at the root of an existing Git working tree.'
+    }
+    $trackedState = @(& git -C $repository ls-files -- '.codex/state/' 2>$null)
+    if ($trackedState.Count -gt 0) { throw 'Existing .codex/state files are tracked; do not remove them automatically.' }
+    & git -C $repository check-ignore --quiet --no-index -- '.codex/state/.state-store-ignore-check'
+    if ($LASTEXITCODE -ne 0) { throw 'Add .codex/state/ to the repository ignore rules before initializing work state.' }
     $codexRoot = Join-Path $repository '.codex'
     $stateRoot = Join-Path $codexRoot 'state'
     if (Test-Path -LiteralPath $codexRoot) {
@@ -156,6 +178,7 @@ function Save-WorkState {
         if ($PSCmdlet.ShouldProcess($paths.Current, 'Atomically save work state')) {
             $json = ConvertTo-Json -InputObject $State -Depth 32
             [IO.File]::WriteAllText($temp, $json + "`n", [Text.UTF8Encoding]::new($false))
+            $null = ConvertFrom-WorkState -Path $temp -WorkId $WorkId
             $file = [IO.File]::Open($temp, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
             try { $file.Flush($true) } finally { $file.Dispose() }
             if (Test-Path -LiteralPath $paths.Current -PathType Leaf) {

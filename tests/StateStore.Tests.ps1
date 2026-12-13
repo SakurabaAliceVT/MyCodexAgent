@@ -8,6 +8,7 @@ Describe 'MyCodexAgent state store' {
         $script:ProjectRoot = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         $null = New-Item -ItemType Directory -Path $ProjectRoot
         & git -C $ProjectRoot init --quiet
+        Set-Content -LiteralPath (Join-Path $ProjectRoot '.gitignore') -Value '.codex/state/' -NoNewline
         & git -C $ProjectRoot -c user.name='Pester Fixture' -c user.email='fixture@example.invalid' commit --allow-empty --quiet -m 'fixture baseline'
         $script:StateRoot = Initialize-StateStore -RepositoryRoot $ProjectRoot -Confirm:$false
         $script:WorkId = 'thr_test-01'
@@ -38,6 +39,20 @@ Describe 'MyCodexAgent state store' {
         { Test-WorkState -StateRoot $StateRoot -WorkId '../outside' } | Should -Throw
     }
 
+    It 'rejects missing required state values before replacing a valid state' {
+        $state = [ordered]@{ workId = $WorkId; branch = ''; commit = 'abc123'; policyRevision = 'v1'; phase = 'test'; tasks = @(); nextAction = 'continue'; approvals = @() }
+        { Save-WorkState -StateRoot $StateRoot -WorkId $WorkId -State $state -Confirm:$false } | Should -Throw
+        (Test-Path -LiteralPath (Join-Path $StateRoot "$WorkId.json")) | Should -BeFalse
+    }
+
+    It 'requires Git ignore rules before creating a state directory' {
+        $otherProject = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $otherProject
+        & git -C $otherProject init --quiet
+        { Initialize-StateStore -RepositoryRoot $otherProject -Confirm:$false } | Should -Throw
+        (Test-Path -LiteralPath (Join-Path $otherProject '.codex')) | Should -BeFalse
+    }
+
     It 'preserves one healthy generation and reports recovery without restoring implicitly' {
         $first = [ordered]@{ workId = $WorkId; branch = 'codex/test'; commit = 'one'; policyRevision = 'v1'; phase = 'one'; tasks = @(); nextAction = 'continue'; approvals = @() }
         Save-WorkState -StateRoot $StateRoot -WorkId $WorkId -State $first -Confirm:$false
@@ -52,6 +67,19 @@ Describe 'MyCodexAgent state store' {
         (Get-Content -Raw (Join-Path $StateRoot "$WorkId.json")) | Should -Be '{broken'
     }
 
+    It 'reports the previous generation when the current file is missing' {
+        $first = [ordered]@{ workId = $WorkId; branch = 'codex/test'; commit = 'one'; policyRevision = 'v1'; phase = 'one'; tasks = @(); nextAction = 'continue'; approvals = @() }
+        $second = [ordered]@{ workId = $WorkId; branch = 'codex/test'; commit = 'two'; policyRevision = 'v1'; phase = 'two'; tasks = @(); nextAction = 'continue'; approvals = @() }
+        Save-WorkState -StateRoot $StateRoot -WorkId $WorkId -State $first -Confirm:$false
+        Save-WorkState -StateRoot $StateRoot -WorkId $WorkId -State $second -Confirm:$false
+        Remove-Item -LiteralPath (Join-Path $StateRoot "$WorkId.json")
+
+        $status = Test-WorkState -StateRoot $StateRoot -WorkId $WorkId
+        $status.IsValid | Should -BeTrue
+        $status.Source | Should -Be 'previous'
+        $status.State.commit | Should -Be 'one'
+    }
+
     It 'rejects unknown schema and never infers missing approval records' {
         $file = Join-Path $StateRoot "$WorkId.json"
         $invalid = [ordered]@{ schemaVersion = 99; workId = $WorkId; updatedAt = [DateTimeOffset]::UtcNow.ToString('o'); branch = 'codex/test'; commit = 'abc123'; policyRevision = 'v1'; phase = 'test'; tasks = @(); nextAction = 'continue'; approvals = @() }
@@ -63,6 +91,21 @@ Describe 'MyCodexAgent state store' {
         $invalid.Remove('approvals')
         [IO.File]::WriteAllText($file, (ConvertTo-Json $invalid -Depth 8), [Text.UTF8Encoding]::new($false))
         (Test-WorkState -StateRoot $StateRoot -WorkId $WorkId).IsValid | Should -BeFalse
+    }
+
+    It 'reports both generations invalid without deleting either file' {
+        $state = [ordered]@{ workId = $WorkId; branch = 'codex/test'; commit = 'one'; policyRevision = 'v1'; phase = 'one'; tasks = @(); nextAction = 'continue'; approvals = @() }
+        Save-WorkState -StateRoot $StateRoot -WorkId $WorkId -State $state -Confirm:$false
+        $state.commit = 'two'
+        Save-WorkState -StateRoot $StateRoot -WorkId $WorkId -State $state -Confirm:$false
+        [IO.File]::WriteAllText((Join-Path $StateRoot "$WorkId.json"), '{bad-current', [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $StateRoot "$WorkId.previous.json"), '{bad-previous', [Text.UTF8Encoding]::new($false))
+
+        $status = Test-WorkState -StateRoot $StateRoot -WorkId $WorkId
+        $status.IsValid | Should -BeFalse
+        $status.Error | Should -Match 'previous state are invalid'
+        (Test-Path -LiteralPath (Join-Path $StateRoot "$WorkId.json")) | Should -BeTrue
+        (Test-Path -LiteralPath (Join-Path $StateRoot "$WorkId.previous.json")) | Should -BeTrue
     }
 
     It 'requires a nonempty Git verification before restoring a previous generation' {

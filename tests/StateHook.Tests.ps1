@@ -31,6 +31,7 @@ Describe 'MyCodexAgent lifecycle hook' {
         $script:ProjectRoot = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         $null = New-Item -ItemType Directory -Path $ProjectRoot
         & git -C $ProjectRoot init --quiet
+        Set-Content -LiteralPath (Join-Path $ProjectRoot '.gitignore') -Value '.codex/state/' -NoNewline
         $script:StateRoot = Initialize-StateStore -RepositoryRoot $ProjectRoot -Confirm:$false
     }
 
@@ -52,13 +53,19 @@ Describe 'MyCodexAgent lifecycle hook' {
         ($result.Stdout | ConvertFrom-Json).continue | Should -BeFalse
     }
 
-    It 'fails closed when state is missing or tracked by Git' {
+    It 'fails closed when state is missing, unignored, or tracked by Git' {
         $missing = Invoke-TestHook -RepositoryRoot $ProjectRoot -SessionId 'session_missing'
         ($missing.Stdout | ConvertFrom-Json).continue | Should -BeFalse
 
+        $state = [ordered]@{ workId = 'session_03'; branch = 'codex/test'; commit = 'abc'; policyRevision = 'v1'; phase = 'test'; tasks = @(); nextAction = 'continue'; approvals = @() }
+        Save-WorkState -StateRoot $StateRoot -WorkId 'session_03' -State $state -Confirm:$false
+        Set-Content -LiteralPath (Join-Path $ProjectRoot '.gitignore') -Value 'other/' -NoNewline
+        $unignored = Invoke-TestHook -RepositoryRoot $ProjectRoot -SessionId 'session_03'
+        ($unignored.Stdout | ConvertFrom-Json).continue | Should -BeFalse
+
         $state = [ordered]@{ workId = 'session_02'; branch = 'codex/test'; commit = 'abc'; policyRevision = 'v1'; phase = 'test'; tasks = @(); nextAction = 'continue'; approvals = @() }
         Save-WorkState -StateRoot $StateRoot -WorkId 'session_02' -State $state -Confirm:$false
-        & git -C $ProjectRoot add -- '.codex/state/session_02.json'
+        & git -C $ProjectRoot add -f -- '.codex/state/session_02.json'
         $tracked = Invoke-TestHook -RepositoryRoot $ProjectRoot -SessionId 'session_02'
         ($tracked.Stdout | ConvertFrom-Json).continue | Should -BeFalse
     }

@@ -33,6 +33,8 @@ try {
     if ($trackedState.Count -gt 0) {
         throw 'State directory must not be tracked by Git.'
     }
+    & git -C $repository check-ignore --quiet --no-index -- (".codex/state/$workId.json")
+    if ($LASTEXITCODE -ne 0) { throw 'State files must be ignored by Git before the hook can inspect them.' }
     if (-not (Test-Path -LiteralPath $stateRoot -PathType Container)) {
         throw 'State directory is missing. Initialize it using the approved main-agent state workflow.'
     }
