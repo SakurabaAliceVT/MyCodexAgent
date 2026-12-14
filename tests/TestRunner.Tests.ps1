@@ -517,12 +517,15 @@ Describe 'Quality test-run evidence isolation' {
         $fixtureRoot = Join-Path $TestDrive 'default-consumer-evidence-runner'
         $scriptsDirectory = Join-Path $fixtureRoot 'scripts'
         $verificationDirectory = Join-Path $fixtureRoot 'docs/verification'
-        $null = New-Item -ItemType Directory -Path $scriptsDirectory,$verificationDirectory -Force
+        $sampleDirectory = Join-Path $verificationDirectory 'samples/sample'
+        $null = New-Item -ItemType Directory -Path $scriptsDirectory,$sampleDirectory -Force
         [IO.File]::WriteAllText((Join-Path $scriptsDirectory 'fixture.ps1'), 'Write-Output fixture', [Text.UTF8Encoding]::new($false))
         [IO.File]::WriteAllText((Join-Path $scriptsDirectory 'fixture.py'), 'print("fixture")', [Text.UTF8Encoding]::new($false))
+        $markdownPath = Join-Path $sampleDirectory 'README.md'
+        [IO.File]::WriteAllText($markdownPath, "# Consumer fixture`n`n[missing](./does-not-exist.md)`n", [Text.UTF8Encoding]::new($false))
         [IO.File]::WriteAllText((Join-Path $verificationDirectory 'codeInventory.csv'), "path,kind,language,verification_system,coverage_status,exclusion_reason`nscripts/fixture.ps1,product-code,PowerShell,Pester,measured,`nscripts/fixture.py,product-code,Python,unittest,measured,`n", [Text.UTF8Encoding]::new($false))
-        [IO.File]::WriteAllText((Join-Path $verificationDirectory 'templateInventory.csv'), "path,classification,verification_method,verification_status,evidence_reference`ndocs/verification/samples/frameworks/docker/.env,fixture-data,fixture consumer,notRun,not-run`n", [Text.UTF8Encoding]::new($false))
-        Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'docs/verification/templateVerificationContracts.csv') -Destination $verificationDirectory
+        [IO.File]::WriteAllText((Join-Path $verificationDirectory 'templateInventory.csv'), "path,classification,verification_method,verification_status,evidence_reference`ndocs/verification/samples/sample/README.md,documentation,Markdown consumer check,notRun,fixture-report`n", [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $verificationDirectory 'templateVerificationContracts.csv'), "path,classification,method_id,required_metrics`ndocs/verification/samples/sample/README.md,documentation,markdown-reference,syntaxParsePassed;consumerLoadPassed;consumerAssertionsPassed;consumerAssertionsFailed`n", [Text.UTF8Encoding]::new($false))
         & git -C $fixtureRoot init --quiet
         & git -C $fixtureRoot config user.name 'MyCodexAgent test'
         & git -C $fixtureRoot config user.email 'mycodexagent-test@example.invalid'
@@ -530,9 +533,6 @@ Describe 'Quality test-run evidence isolation' {
         & git -C $fixtureRoot -c commit.gpgsign=false commit --quiet -m 'default consumer evidence fixture'
         $LASTEXITCODE | Should -Be 0
 
-        Mock Get-CodeInventoryValidation -ModuleName TestRunner -MockWith { [pscustomobject]@{ IsValid = $true; Errors = @() } }
-        Mock Get-TemplateInventoryValidation -ModuleName TestRunner -MockWith { [pscustomobject]@{ IsValid = $true; Errors = @() } }
-        Mock Invoke-PythonQualityStage -ModuleName TestRunner -MockWith { Get-FakeRunnerPythonResult }
         $pesterStageResolver = {
             {
                 param($ScriptsDirectory, $RepositoryRoot, $EvidenceDirectory, $PowerShellPaths, $PowerShellTargets)
@@ -542,10 +542,11 @@ Describe 'Quality test-run evidence isolation' {
                 Get-FakeRunnerPesterResult
             }
         }
+        $pythonStage = { Get-FakeRunnerPythonResult }
 
-        $result = Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory -PesterModuleResolver { Get-Module Pester -ListAvailable | Sort-Object Version -Descending | Select-Object -First 1 } -PesterStageResolver $pesterStageResolver
+        $result = Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory -PesterModuleResolver { Get-Module Pester -ListAvailable | Sort-Object Version -Descending | Select-Object -First 1 } -PesterStageResolver $pesterStageResolver -PythonStage $pythonStage
 
-        $result | Should -Be 1 -Because 'the fixture contract intentionally points to a path absent from the tracked fixture repository'
+        $result | Should -Be 1 -Because 'the tracked Markdown fixture intentionally links to a missing local document'
         $runDirectories = @(Get-ChildItem -LiteralPath $env:MYCODEXAGENT_EVIDENCE_DIR -Directory)
         $runDirectories.Count | Should -Be 1
         $evidencePath = Join-Path $runDirectories[0].FullName 'template-evidence.json'
