@@ -123,6 +123,7 @@ Describe 'MyCodexAgent lifecycle hook' {
             if ($eventName -eq 'SessionStart') { $hookEvent.source = 'resume' }
 
             $response = Invoke-StateHookValidation -HookEvent $hookEvent
+            if (-not $response.continue) { Write-Host ("Hook event {0} denied: {1}" -f $eventName, $response.stopReason) }
 
             $response.continue | Should -BeTrue -Because "the $eventName event uses the validated state"
             $response.stopReason | Should -Be 'Work state structure and schema are valid.'
