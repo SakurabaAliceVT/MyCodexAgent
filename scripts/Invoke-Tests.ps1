@@ -23,17 +23,7 @@ function Invoke-TestsEntryPoint {
     & $ExitAction $exitCode
 }
 
-function Invoke-TestsScriptEntryPoint {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)][bool]$RunAsScript,
-        [Parameter(Mandatory)][scriptblock]$Runner,
-        [Parameter(Mandatory)][scriptblock]$ExitAction
-    )
-
-    if (-not $RunAsScript) { return }
-    Invoke-TestsEntryPoint -Runner $Runner -ExitAction $ExitAction
+if ($MyInvocation.InvocationName -ne '.') {
+    $runner = { param($scriptsDirectory) Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory }
+    Invoke-TestsEntryPoint -Runner $runner -ExitAction { param($code) exit $code }
 }
-
-$runner = { param($scriptsDirectory) Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory }
-Invoke-TestsScriptEntryPoint -RunAsScript:($MyInvocation.InvocationName -ne '.') -Runner $runner -ExitAction { param($code) exit $code }

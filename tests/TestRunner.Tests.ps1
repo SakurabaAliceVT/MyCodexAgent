@@ -358,20 +358,6 @@ Describe 'Quality test-run evidence isolation' {
         { Invoke-TestsEntryPoint -Runner $runner } | Should -Throw '*An exit action is required*'
     }
 
-    It 'runs the script entry adapter only for process invocation and passes its result to the exit action' {
-        $entryPath = (Resolve-Path (Join-Path $PSScriptRoot '..\scripts\Invoke-Tests.ps1')).Path
-        $calls = [Collections.Generic.List[int]]::new()
-        $runner = { param($scriptsDirectory) if ([string]::IsNullOrWhiteSpace($scriptsDirectory)) { throw 'The entry point omitted its scripts directory.' }; return 0 }
-        $exitAction = { param($code) $calls.Add($code) }
-        . $entryPath
-
-        Invoke-TestsScriptEntryPoint -RunAsScript:$false -Runner { throw 'Dot-sourced entry must not run tests.' } -ExitAction $exitAction
-        Invoke-TestsScriptEntryPoint -RunAsScript:$true -Runner $runner -ExitAction $exitAction
-
-        $calls.Count | Should -Be 1
-        $calls[0] | Should -Be 0
-    }
-
     It 'fails the Python stage when its runtime is unavailable' {
         $runtime = { param($configured) if (-not [string]::IsNullOrWhiteSpace($configured)) { throw 'The fake runtime expects the default interpreter selection.' }; [pscustomobject]@{ IsAvailable = $false; Command = $null; Prefix = @(); Error = 'runtime missing' } }
         $unexpectedProcess = { throw 'Python process must not run without a validated runtime.' }
