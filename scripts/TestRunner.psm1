@@ -51,10 +51,22 @@ function Get-TemplateEvidenceReportPath {
 
     $isolatedRoot = Assert-QualityEvidenceDirectory -Path $EvidenceDirectory
     $reportPath = [IO.Path]::GetFullPath((Join-Path $isolatedRoot 'template-evidence.json'))
-    if (-not $reportPath.StartsWith(($isolatedRoot.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar), [StringComparison]::OrdinalIgnoreCase)) {
+    return Assert-QualityEvidenceChildPath -DirectoryPath $isolatedRoot -CandidatePath $reportPath
+}
+
+function Assert-QualityEvidenceChildPath {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$DirectoryPath,
+        [Parameter(Mandatory)][string]$CandidatePath
+    )
+
+    $directoryFullPath = [IO.Path]::GetFullPath($DirectoryPath).TrimEnd([IO.Path]::DirectorySeparatorChar)
+    $candidateFullPath = [IO.Path]::GetFullPath($CandidatePath)
+    if (-not $candidateFullPath.StartsWith(($directoryFullPath + [IO.Path]::DirectorySeparatorChar), [StringComparison]::OrdinalIgnoreCase)) {
         throw 'Template evidence output path escaped its isolated run directory.'
     }
-    return $reportPath
+    return $candidateFullPath
 }
 
 function Invoke-PesterQualityStage {
