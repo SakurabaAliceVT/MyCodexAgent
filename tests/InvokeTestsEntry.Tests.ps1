@@ -1,5 +1,9 @@
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '..\scripts\TestRunner.psm1') -Force
+    . (Join-Path $PSScriptRoot '..\scripts\Invoke-Tests.ps1')
+    if (-not ('MyCodexAgentRecordingHost' -as [type])) {
+        Add-Type -TypeDefinition 'public class MyCodexAgentRecordingHost { public int ExitCode { get; private set; } public void SetShouldExit(int code) { ExitCode = code; } }'
+    }
     function script:Test-EntryProcessExitCode {
         param([Parameter(Mandatory)][ValidateRange(0,255)][int]$Code)
 
@@ -38,6 +42,32 @@ Export-ModuleMember -Function Invoke-RepositoryTestRunner
 }
 
 Describe 'Test runner command and process boundaries' {
+    It 'routes a successful entry result through the host exit contract' {
+        $hostAdapter = [MyCodexAgentRecordingHost]::new()
+        $code = Invoke-TestsFileEntry -InvocationName 'Invoke-Tests.ps1' -HostAdapter $hostAdapter -Runner { 0 }
+        $code | Should -Be 0
+        $hostAdapter.ExitCode | Should -Be 0
+    }
+
+    It 'routes a failing entry result through the host exit contract' {
+        $hostAdapter = [MyCodexAgentRecordingHost]::new()
+        $code = Invoke-TestsFileEntry -InvocationName 'Invoke-Tests.ps1' -HostAdapter $hostAdapter -Runner { 9 }
+        $code | Should -Be 9
+        $hostAdapter.ExitCode | Should -Be 9
+    }
+
+    It 'does not request a process exit when the script is dot sourced' {
+        $hostAdapter = [MyCodexAgentRecordingHost]::new()
+        $code = Invoke-TestsFileEntry -InvocationName '.' -HostAdapter $hostAdapter -Runner { throw 'The dot source path must not run the test runner.' }
+        $code | Should -Be 0
+        $hostAdapter.ExitCode | Should -Be 0
+    }
+
+    It 'returns a no-op result from the main adapter when it is dot sourced' {
+        $code = Invoke-TestsMain -InvocationName '.' -Runner { throw 'The dot source path must not run the test runner.' } -ReturnExitCode
+        $code | Should -Be 0
+    }
+
     It 'resolves and invokes the configured Pester command with report collection enabled' {
         $fixtureRoot = Join-Path $TestDrive 'pester-command-boundary'
         $scriptsDirectory = Join-Path $fixtureRoot 'scripts'

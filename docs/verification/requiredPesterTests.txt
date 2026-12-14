@@ -186,3 +186,20 @@ Template verification contracts.requires measured coverage ratios only for execu
 Template verification contracts.tests Markdown boundary links and Docker build-context consumer outcomes in isolation
 Template verification contracts.uses a controlled method and a classification-specific metric contract for every entry
 Template verification evidence gate.requires exact contracts, passing measured values, same-run raw reports, matching hashes, and every target
+
+Template configuration consumer evidence.uses CMake to consume the checked-in C configure presets
+Template configuration consumer evidence.uses Git check-attr to consume the common Git attribute template
+Template configuration consumer evidence.uses npm to consume the JavaScript package manifest
+Template configuration consumer evidence.fails closed when a configuration has no consumer implementation
+Template configuration consumer evidence.rejects a missing configuration file
+
+Template application evidence consumers.reports truthful Pester test and coverage counters and blocks unsupported contract indicators
+Template application evidence consumers.reports Playwright discoveries and does not invent coverage counters
+Template application evidence consumers.rejects paths outside the repository before invoking a consumer
+Template application evidence consumers.rejects inconsistent Pester coverage totals
+
+Test runner command and process boundaries.routes a successful entry result through the host exit contract
+Test runner command and process boundaries.routes a failing entry result through the host exit contract
+Test runner command and process boundaries.does not request a process exit when the script is dot sourced
+
+Test runner command and process boundaries.returns a no-op result from the main adapter when it is dot sourced

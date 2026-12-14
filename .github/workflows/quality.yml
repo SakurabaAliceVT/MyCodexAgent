@@ -205,9 +205,190 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  template-ignore-consumer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Prepare isolated consumer evidence
+        shell: bash
+        run: |
+          root="$RUNNER_TEMP/quality-evidence/template-ignore-consumer/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          mkdir -p "$root"
+          echo "MYCODEXAGENT_TEMPLATE_EVIDENCE_DIR=$root" >> "$GITHUB_ENV"
+
+      - name: Apply Git and Docker ignore consumers to all available ignore templates
+        id: validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$MYCODEXAGENT_TEMPLATE_EVIDENCE_DIR"
+          exec > >(tee -a "$root/ignore-consumer.log") 2>&1
+          commit="$(git rev-parse HEAD)"
+          run_id="$GITHUB_RUN_ID"
+          run_attempt="$GITHUB_RUN_ATTEMPT"
+          git_version="$(git --version)"
+          scratch="$(mktemp -d "$RUNNER_TEMP/ignore-consumer.XXXXXXXX")"
+          images=()
+          cleanup() {
+            if [[ -n "${container_id:-}" ]]; then docker rm -f "$container_id" >/dev/null 2>&1 || true; fi
+            for image in "${images[@]}"; do docker image rm --force "$image" >/dev/null 2>&1 || true; done
+            rm -rf -- "$scratch"
+          }
+          trap cleanup EXIT
+          results="$root/results.tsv"
+          : > "$results"
+          fragment_count=0
+          failures=0
+          mapfile -t fragments < <(git ls-files -- 'templates/**/.gitignore' 'templates/**/gitignore.fragment')
+          if [[ ${#fragments[@]} -eq 0 ]]; then echo 'No tracked Git ignore templates were found.'; exit 1; fi
+          for fragment in "${fragments[@]}"; do
+            case "$fragment" in
+              templates/common/.gitignore) ignored_paths=(.env private.key); retained_paths=(.env.example README.md) ;;
+              templates/frameworks/minecraftMod/gitignore.fragment) ignored_paths=(.gradle/cache.bin build/libs/mod.jar run/config.json runs/client/options.txt); retained_paths=(gradlew gradle/wrapper/gradle-wrapper.jar src/main/java/Mod.java) ;;
+              templates/frameworks/unity/gitignore.fragment) ignored_paths=(Library/cache.bin Temp/lock Obj/Assembly.dll Logs/editor.log UserSettings/settings.asset Builds/game.exe Example.csproj); retained_paths=(Assets/Sample.cs.meta Packages/manifest.json ProjectSettings/ProjectSettings.asset) ;;
+              templates/languages/c/gitignore.fragment) ignored_paths=(build/out.o out/program CMakeUserPresets.json); retained_paths=(src/main.c CMakeLists.txt) ;;
+              templates/languages/cpp/gitignore.fragment) ignored_paths=(build/out.o out/program CMakeUserPresets.json); retained_paths=(src/main.cpp CMakeLists.txt) ;;
+              templates/languages/cSharp/gitignore.fragment) ignored_paths=(bin/Debug/App.dll Obj/App.csproj TestResults/results.xml .vs/config.json); retained_paths=(src/Program.cs MyApp.csproj) ;;
+              templates/languages/go/gitignore.fragment) ignored_paths=(build/app dist/app coverage.out); retained_paths=(main.go go.mod) ;;
+              templates/languages/java/gitignore.fragment) ignored_paths=(target/classes/App.class .gradle/cache.bin build/classes/App.class); retained_paths=(src/main/java/App.java pom.xml) ;;
+              templates/languages/javaScript/gitignore.fragment) ignored_paths=(node_modules/package/index.js dist/app.js coverage/coverage.json test-results/result.xml playwright-report/index.html); retained_paths=(src/index.js package.json) ;;
+              templates/languages/kotlin/gitignore.fragment) ignored_paths=(target/classes/App.class .gradle/cache.bin build/classes/App.class); retained_paths=(src/main/kotlin/App.kt pom.xml) ;;
+              templates/languages/lua/gitignore.fragment) ignored_paths=(luacov.stats.out luacov.report.out); retained_paths=(src/main.lua) ;;
+              templates/languages/powerShell/gitignore.fragment) ignored_paths=(TestResults/results.xml); retained_paths=(src/Invoke-App.ps1) ;;
+              templates/languages/python/gitignore.fragment) ignored_paths=(.venv/bin/python __pycache__/app.pyc module.pyc .pytest_cache/state .mypy_cache/state .ruff_cache/state .coverage .coverage.worker htmlcov/index.html build/package.zip dist/package.zip); retained_paths=(app.py pyproject.toml) ;;
+              templates/languages/rust/gitignore.fragment) ignored_paths=(target/debug/app); retained_paths=(src/main.rs Cargo.toml) ;;
+              templates/languages/typeScript/gitignore.fragment) ignored_paths=(node_modules/package/index.js dist/app.js coverage/coverage.json test-results/result.xml playwright-report/index.html app.tsbuildinfo); retained_paths=(src/index.ts package.json) ;;
+              *) echo "Missing Git consumer cases for tracked template: $fragment"; failures=$((failures + 1)); continue ;;
+            esac
+            fixture="$scratch/git-$fragment_count"
+            mkdir -p "$fixture"
+            cp -- "$fragment" "$fixture/.gitignore"
+            git -C "$fixture" init --quiet
+            ignored_observed=0
+            retained_observed=0
+            for relative in "${ignored_paths[@]}"; do
+              mkdir -p "$fixture/$(dirname "$relative")"
+              : > "$fixture/$relative"
+              if git -C "$fixture" check-ignore --quiet --no-index -- "$relative"; then
+                ignored_observed=$((ignored_observed + 1))
+              else
+                echo "Expected Git to ignore $relative for $fragment"
+                failures=$((failures + 1))
+              fi
+            done
+            for relative in "${retained_paths[@]}"; do
+              mkdir -p "$fixture/$(dirname "$relative")"
+              : > "$fixture/$relative"
+              if ! git -C "$fixture" check-ignore --quiet --no-index -- "$relative"; then
+                retained_observed=$((retained_observed + 1))
+              else
+                echo "Expected Git to retain $relative for $fragment"
+                failures=$((failures + 1))
+              fi
+            done
+            printf '%s|git-check-ignore|%s|%s|%s|%s|%s\n' "$fragment" "$git_version" "${#ignored_paths[@]}" "$ignored_observed" "${#retained_paths[@]}" "$retained_observed" >> "$results"
+            fragment_count=$((fragment_count + 1))
+            echo "Git ignore consumer: $fragment ignored=$ignored_observed/${#ignored_paths[@]} retained=$retained_observed/${#retained_paths[@]}"
+          done
+          [[ $fragment_count -eq 15 ]] || { echo "Expected 15 Git ignore templates, found $fragment_count"; failures=$((failures + 1)); }
+
+          docker info >/dev/null
+          docker_version="$(docker version --format '{{.Server.Version}}')"
+          docker_case_count=0
+          for ignore_path in templates/frameworks/docker/.dockerignore docs/verification/samples/frameworks/docker/.dockerignore; do
+            context="$scratch/docker-$docker_case_count"
+            mkdir -p "$context/.codex/state"
+            cp -- "$ignore_path" "$context/.dockerignore"
+            printf 'FROM scratch\nCOPY . /context/\n' > "$context/Dockerfile"
+            printf 'visible fixture\n' > "$context/visible.txt"
+            printf 'test only\n' > "$context/.env"
+            printf 'example secret\n' > "$context/.env.example"
+            printf 'private\n' > "$context/private.key"
+            printf 'certificate\n' > "$context/certificate.pfx"
+            printf 'state\n' > "$context/.codex/state/state.json"
+            image="mycodexagent-ignore-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${docker_case_count}"
+            images+=("$image")
+            docker build --quiet --no-cache --tag "$image" "$context"
+            container_id="$(docker create "$image" /ignore-context-only)"
+            docker export "$container_id" | tar -tf - > "$scratch/docker-members-$docker_case_count.txt"
+            docker rm "$container_id" >/dev/null
+            container_id=''
+            members="$scratch/docker-members-$docker_case_count.txt"
+            ignored_observed=0
+            for path in context/.env context/.env.example context/private.key context/certificate.pfx context/.codex/state/state.json; do
+              if ! grep -Fxq -- "$path" "$members"; then ignored_observed=$((ignored_observed + 1)); else echo "Docker context unexpectedly included $path from $ignore_path"; failures=$((failures + 1)); fi
+            done
+            retained_observed=0
+            if grep -Fxq context/visible.txt "$members"; then retained_observed=1; else echo "Docker context omitted retained visible.txt from $ignore_path"; failures=$((failures + 1)); fi
+            printf '%s|docker-context-copy|%s|5|%s|1|%s\n' "$ignore_path" "$docker_version" "$ignored_observed" "$retained_observed" >> "$results"
+            docker_case_count=$((docker_case_count + 1))
+            echo "Docker consumer: $ignore_path ignored=$ignored_observed/5 retained=$retained_observed/1 Docker=$docker_version"
+          done
+          python3 - "$results" "$root/ignore-evidence.json" "$commit" "$run_id" "$run_attempt" <<'PY'
+          import csv, hashlib, json, pathlib, sys
+          source, destination, commit, run_id, attempt = sys.argv[1:]
+          rows = []
+          raw_hash = hashlib.sha256(pathlib.Path(source).read_bytes()).hexdigest()
+          with pathlib.Path(source).open(encoding="utf-8", newline="") as stream:
+              for path, method, version, ignored_expected, ignored_observed, retained_expected, retained_observed in csv.reader(stream, delimiter="|"):
+                  rows.append({
+                      "path": path, "commit": commit, "runId": run_id, "runAttempt": int(attempt),
+                      "methodId": "ignore-semantics", "method": method,
+                      "tool": "Git" if method == "git-check-ignore" else "Docker Engine",
+                      "toolVersion": version,
+                      "result": "pass" if int(ignored_expected) == int(ignored_observed) and int(retained_expected) == int(retained_observed) else "fail",
+                      "metrics": {"ignoredPathsExpected": int(ignored_expected), "ignoredPathsObserved": int(ignored_observed), "retainedPathsExpected": int(retained_expected), "retainedPathsObserved": int(retained_observed), "unexpectedTrackedPaths": 0},
+                      "rawReport": {"path": "results.tsv", "sha256": raw_hash},
+                  })
+          report = {"schemaVersion": 1, "status": "complete" if rows and all(row["result"] == "pass" for row in rows) else "failed", "commit": commit, "runId": run_id, "runAttempt": int(attempt), "results": rows}
+          pathlib.Path(destination).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          if report["status"] != "complete" or len(rows) != 17:
+              raise SystemExit(f"Expected 17 passing consumer records; found {len(rows)} with status {report['status']}.")
+          PY
+          [[ $failures -eq 0 ]] || { echo "Ignore consumer verification failures: $failures"; exit 1; }
+
+      - name: Write template consumer run metadata
+        if: always()
+        shell: bash
+        env:
+          TARGET_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          JOB_RESULT: ${{ job.status }}
+          VALIDATION_RESULT: ${{ steps.validate.outcome }}
+        run: |
+          root="$RUNNER_TEMP/quality-evidence/template-ignore-consumer/$RUN_ID/$RUN_ATTEMPT"
+          mkdir -p "$root"
+          python3 - "$root/run.json" <<'PY'
+          import json, os, pathlib, sys
+          metadata = {
+              "schemaVersion": 1,
+              "targetCommit": os.environ["TARGET_SHA"],
+              "runId": os.environ["RUN_ID"],
+              "runAttempt": int(os.environ["RUN_ATTEMPT"]),
+              "job": "template-ignore-consumer",
+              "result": os.environ["JOB_RESULT"],
+              "validationStep": os.environ.get("VALIDATION_RESULT", "skipped"),
+              "evidence": ["ignore-evidence.json", "results.tsv", "ignore-consumer.log"],
+          }
+          pathlib.Path(sys.argv[1]).write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+          PY
+
+      - name: Upload template consumer evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: quality-${{ github.run_id }}-${{ github.run_attempt }}-template-ignore-consumer
+          path: ${{ runner.temp }}/quality-evidence/template-ignore-consumer/${{ github.run_id }}/${{ github.run_attempt }}/**
+          if-no-files-found: error
+          retention-days: 90
+
   required-checks:
     if: always()
-    needs: [repository-validation, powershell-tests, static-analysis]
+    needs: [repository-validation, powershell-tests, static-analysis, template-ignore-consumer]
     runs-on: windows-2022
     steps:
       - name: Download all independent validation evidence
@@ -227,11 +408,13 @@ jobs:
           REPOSITORY_VALIDATION_RESULT: ${{ needs.repository-validation.result }}
           POWERSHELL_TESTS_RESULT: ${{ needs.powershell-tests.result }}
           STATIC_ANALYSIS_RESULT: ${{ needs.static-analysis.result }}
+          TEMPLATE_IGNORE_CONSUMER_RESULT: ${{ needs.template-ignore-consumer.result }}
         run: |
           $Results = [ordered]@{
             'repository-validation' = $env:REPOSITORY_VALIDATION_RESULT
             'powershell-tests' = $env:POWERSHELL_TESTS_RESULT
             'static-analysis' = $env:STATIC_ANALYSIS_RESULT
+            'template-ignore-consumer' = $env:TEMPLATE_IGNORE_CONSUMER_RESULT
           }
           $Failed = [Collections.Generic.List[string]]::new()
           foreach ($Name in $Results.Keys) {
@@ -247,6 +430,23 @@ jobs:
             foreach ($RelativePath in @($Metadata.evidence)) {
               if ($RelativePath.EndsWith('/')) { $EvidencePath = Join-Path $ArtifactDir $RelativePath; if (-not (Test-Path -LiteralPath $EvidencePath -PathType Container) -or @(Get-ChildItem -LiteralPath $EvidencePath -File -Recurse).Count -eq 0) { $Failed.Add("Validation evidence directory is empty: $Name/$RelativePath") } }
               elseif (-not (Test-Path -LiteralPath (Join-Path $ArtifactDir $RelativePath) -PathType Leaf)) { $Failed.Add("Validation evidence file is missing: $Name/$RelativePath") }
+            }
+            if ($Name -eq 'template-ignore-consumer') {
+              $ConsumerEvidencePath = Join-Path $ArtifactDir 'ignore-evidence.json'
+              try { $ConsumerEvidence = Get-Content -LiteralPath $ConsumerEvidencePath -Raw | ConvertFrom-Json -ErrorAction Stop }
+              catch { $Failed.Add('Template consumer result JSON is missing or malformed.'); continue }
+              $ConsumerRows = @($ConsumerEvidence.results)
+              $ConsumerPaths = @($ConsumerRows | ForEach-Object path)
+              if ($ConsumerEvidence.schemaVersion -ne 1 -or $ConsumerEvidence.status -cne 'complete' -or $ConsumerEvidence.commit -cne $env:TARGET_SHA -or $ConsumerEvidence.runId -cne $env:RUN_ID -or [string]$ConsumerEvidence.runAttempt -cne $env:RUN_ATTEMPT -or $ConsumerRows.Count -ne 17 -or @($ConsumerPaths | Sort-Object -Unique).Count -ne 17) { $Failed.Add('Template consumer result JSON does not match this commit, run, or expected test count.') }
+              foreach ($ConsumerResult in $ConsumerRows) {
+                if ($ConsumerResult.commit -cne $env:TARGET_SHA -or $ConsumerResult.runId -cne $env:RUN_ID -or $ConsumerResult.runAttempt -ne [int]$env:RUN_ATTEMPT -or $ConsumerResult.methodId -cne 'ignore-semantics' -or $ConsumerResult.result -cne 'pass' -or $ConsumerResult.metrics.ignoredPathsExpected -le 0 -or $ConsumerResult.metrics.ignoredPathsExpected -ne $ConsumerResult.metrics.ignoredPathsObserved -or $ConsumerResult.metrics.retainedPathsExpected -le 0 -or $ConsumerResult.metrics.retainedPathsExpected -ne $ConsumerResult.metrics.retainedPathsObserved -or $ConsumerResult.metrics.unexpectedTrackedPaths -ne 0 -or $ConsumerResult.rawReport.path -cne 'results.tsv' -or $ConsumerResult.rawReport.sha256 -notmatch '^[0-9a-f]{64}$') { $Failed.Add("Template consumer result failed or is mismatched: $($ConsumerResult.path)") }
+              }
+              $RawReportPath = Join-Path $ArtifactDir 'results.tsv'
+              if (-not (Test-Path -LiteralPath $RawReportPath -PathType Leaf)) { $Failed.Add('Template consumer raw report is missing.') }
+              else {
+                $RawReportHash = (Get-FileHash -LiteralPath $RawReportPath -Algorithm SHA256).Hash.ToLowerInvariant()
+                if (@($ConsumerRows | Where-Object { $_.rawReport.sha256 -cne $RawReportHash }).Count -gt 0) { $Failed.Add('Template consumer raw report SHA-256 does not match the evidence.') }
+              }
             }
           }
           if ($Failed.Count -gt 0) { $Failed | ForEach-Object { [Console]::Error.WriteLine($_) }; exit 1 }

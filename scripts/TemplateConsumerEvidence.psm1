@@ -1,5 +1,11 @@
 Set-StrictMode -Version Latest
 
+Import-Module (Join-Path $PSScriptRoot 'TemplateConfigurationEvidence.psm1') -Force
+$applicationEvidencePath = Join-Path $PSScriptRoot 'TemplateApplicationEvidence.psm1'
+if (Test-Path -LiteralPath $applicationEvidencePath -PathType Leaf) {
+    Import-Module $applicationEvidencePath -Force
+}
+
 function Invoke-TemplateConsumerProcess {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Command, [Parameter(Mandatory)][string[]]$Arguments, [hashtable]$Environment = @{})
@@ -221,7 +227,7 @@ function Invoke-TemplateConsumerEvidence {
     $rawRoot = Join-Path $EvidenceDirectory 'raw'
     $null = New-Item -ItemType Directory -Path $rawRoot -Force
     $contractPath = Join-Path $RepositoryRoot 'docs/verification/templateVerificationContracts.csv'
-    $contracts = @(Import-Csv -LiteralPath $contractPath -ErrorAction Stop | Where-Object method_id -in @('markdown-reference','ignore-semantics','fixture-consumer'))
+    $contracts = @(Import-Csv -LiteralPath $contractPath -ErrorAction Stop | Where-Object method_id -in @('markdown-reference','ignore-semantics','fixture-consumer','consumer-configuration','application-quality'))
     if ($ExpectedPaths.Count -gt 0) { $contracts = @($contracts | Where-Object path -in $ExpectedPaths) }
     $trackedSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $trackedResult = Invoke-TemplateConsumerProcess -Command 'git' -Arguments @('-C', $RepositoryRoot, 'ls-files')
@@ -239,6 +245,47 @@ function Invoke-TemplateConsumerEvidence {
             $version = $null
             $observations = @{}
             switch ([string]$contract.method_id) {
+                'consumer-configuration' {
+                    $used = Get-TemplateConfigurationEvidence -RepositoryRoot $RepositoryRoot -RelativePath $relative -ScratchRoot $scratchRoot
+                    $tool = $used.tool
+                    $version = $used.toolVersion
+                    $metrics = $used.metrics
+                    $observations = $used.observations
+                    if ($metrics.syntaxParsePassed -ne 1 -or $metrics.consumerLoadPassed -ne 1 -or $metrics.consumerAssertionsPassed -le 0 -or $metrics.consumerAssertionsFailed -ne 0) { throw 'Configuration did not pass its consumer assertions.' }
+                }
+                'application-quality' {
+                    if (-not (Get-Command Invoke-TemplateApplicationEvidence -ErrorAction SilentlyContinue)) { throw 'Application-quality consumer is not implemented.' }
+                    $kind = $null
+                    $configurationPath = $null
+                    $fixturePath = $null
+                    if ($relative.StartsWith('docs/verification/samples/frameworks/pester/', [StringComparison]::OrdinalIgnoreCase)) {
+                        $kind = 'Pester'; $configurationPath = 'docs/verification/samples/frameworks/pester/Pester.config.psd1'; $fixturePath = 'docs/verification/samples/frameworks/pester'
+                    }
+                    elseif ($relative.StartsWith('templates/frameworks/pester/', [StringComparison]::OrdinalIgnoreCase)) {
+                        $kind = 'Pester'; $configurationPath = 'templates/frameworks/pester/Pester.config.psd1'; $fixturePath = 'docs/verification/samples/frameworks/pester'
+                    }
+                    elseif ($relative.StartsWith('docs/verification/samples/languages/powerShell/', [StringComparison]::OrdinalIgnoreCase) -or $relative.StartsWith('templates/languages/powerShell/', [StringComparison]::OrdinalIgnoreCase)) {
+                        $kind = 'Pester'; $configurationPath = 'templates/frameworks/pester/Pester.config.psd1'; $fixturePath = 'docs/verification/samples/languages/powerShell'
+                    }
+                    elseif ($relative.StartsWith('docs/verification/samples/frameworks/playwright/', [StringComparison]::OrdinalIgnoreCase)) {
+                        $kind = 'Playwright'; $configurationPath = 'docs/verification/samples/frameworks/playwright/playwright.config.ts'; $fixturePath = 'docs/verification/samples/frameworks/playwright'
+                    }
+                    elseif ($relative.StartsWith('templates/frameworks/playwright/', [StringComparison]::OrdinalIgnoreCase)) {
+                        $kind = 'Playwright'; $configurationPath = 'templates/frameworks/playwright/playwright.config.ts'; $fixturePath = 'docs/verification/samples/frameworks/playwright'
+                    }
+                    else { throw "No application-quality consumer mapping exists for: $relative" }
+                    $used = Invoke-TemplateApplicationEvidence -Kind $kind -RepositoryRoot $RepositoryRoot -ConfigurationPath $configurationPath -FixturePath $fixturePath -ExpectedCommit $ExpectedCommit -ExpectedRunId $ExpectedRunId -EvidenceDirectory $EvidenceDirectory
+                    $tool = [string]$used.tool
+                    $version = [string]$used.toolVersion
+                    $observations = @{ applicationStatus=$used.status; targetFiles=@($used.targetFiles); reasons=@($used.reasons); rawReports=$used.rawReports }
+                    $metrics = @{
+                        testsDiscovered=$used.testsDiscovered; testsRun=$used.testsRun; testsPassed=$used.testsPassed; testsFailed=$used.testsFailed
+                        coverageStatementsCovered=$used.coverageStatementsCovered; coverageStatementsTotal=$used.coverageStatementsTotal
+                        coverageBranchesCovered=$used.coverageBranchesCovered; coverageBranchesTotal=$used.coverageBranchesTotal
+                        coverageFunctionsCovered=$used.coverageFunctionsCovered; coverageFunctionsTotal=$used.coverageFunctionsTotal
+                    }
+                    if ($used.status -cne 'pass' -or $metrics.testsDiscovered -le 0 -or $metrics.testsRun -le 0 -or $metrics.testsPassed -ne $metrics.testsRun -or $metrics.testsFailed -ne 0 -or $metrics.coverageStatementsTotal -le 0 -or $metrics.coverageStatementsCovered -ne $metrics.coverageStatementsTotal -or $metrics.coverageBranchesTotal -le 0 -or $metrics.coverageBranchesCovered -ne $metrics.coverageBranchesTotal -or $metrics.coverageFunctionsTotal -le 0 -or $metrics.coverageFunctionsCovered -ne $metrics.coverageFunctionsTotal) { throw "Application-quality consumer did not pass required tests and measured coverage: $($used.status); $(@($used.reasons) -join '; ')" }
+                }
                 'markdown-reference' {
                     $metrics = Get-TemplateMarkdownMeasurement -RepositoryRoot $RepositoryRoot -RelativePath $relative -TrackedPaths $trackedSet
                     $tool = 'PowerShell ConvertFrom-Markdown / Markdig'

@@ -39,3 +39,6 @@
 "templates/languages/typeScript/eslint.config.mjs","executable-template","pending","JavaScript/TypeScript","Template executable configuration must be consumed by the target TypeScript lint tool in an isolated sample.","Node/npm ESLint consumer application test"
 
 "templates/languages/typeScript/jest.config.cjs","executable-template","pending","JavaScript/TypeScript","Template executable configuration must be consumed by the target TypeScript test runner in an isolated sample.","Node/npm Jest consumer application test"
+
+"scripts/TemplateConfigurationEvidence.psm1","product-code","pending","PowerShell","","Pester consumer configuration unit tests and Pester line/instruction/method coverage"
+"scripts/TemplateApplicationEvidence.psm1","product-code","pending","PowerShell","","Pester unit tests plus isolated Pester/Playwright consumer application runs; full required template coverage metrics remain unavailable"

@@ -1,5 +1,15 @@
 # 残件（指示として適用しない）
 
+## 2026-12-15候補の追加実績と継続残件
+
+- Invoke-Tests.ps1のホスト終了アダプター、テンプレート設定consumer、Pester/Playwright適用consumerの実装と専用Pester試験を追加。部分実行の専用試験は21件成功、失敗・skip・未実行なし。これは候補全体の品質ゲート結果ではない。
+- C#/.NET、Java、Kotlinの隔離検証サンプルを追加。C/C++、C#、Javaとignoreのローカル試験結果はSub Agentから報告されたが、今回の最終候補commitに紐づくCI証拠ではない。Java JUnit、Kotlin build/test/analysis、Maven/Gradleは未検証。
+- `consumer-configuration`はCMake presets、Git attributes、npm package manifestに実consumer経路がある。その他の登録設定は未対応consumerでfail-closedのまま。
+- PesterおよびPlaywrightのサンプル適用consumer実行でテストは成功したが、証拠契約必須のstatement/branch/function coverageを両consumerの既存設定から計測できないため、application-quality証拠はblocked。pass行やカバレッジ値を作成していない。
+- Ubuntu ignore-consumer jobのArtifact形式は既存の`template-evidence.json`へ統合されておらず、CI監査で契約検証器との非接続と期待対象パス完全照合不足を確認。Docker Engine実行を含むGitHub Actionsの再実行が必要。
+- 本変更候補に対する全製品コード100%カバレッジ、全99対象証拠、自動品質ゲート合格、全T01〜T11完了、Luna High独立レビュー、Codex認証済み実機試験は未達または未検証。Windows 11ユーザー実機上のCodex認証・trust操作を要する試験はユーザー操作が必要。
+- .NET SDK初回起動時にHTTPS開発証明書導入メッセージが表示されたとの報告がある。既存証明書ストアとの比較で今回プロセスが追加した証明書か確定できず、証明書の削除・信頼・変更は行っていない。ユーザーストア状態を別途確認する必要がある。
+
 承認済み仕様・規程は `docs/finalImplementationSpec.md` と `AGENTS.md` から参照される文書に従う。本書は現在の残件を管理し、新しい規程として適用しない。
 
 ## T01〜T11の残件

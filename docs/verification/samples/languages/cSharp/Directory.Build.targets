@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup Condition="'$(IsTestProject)' == 'true'">
+    <CollectCoverage>true</CollectCoverage>
+    <CoverletOutputFormat>cobertura</CoverletOutputFormat>
+    <Threshold>100,100,100</Threshold>
+    <ThresholdType>line,branch,method</ThresholdType>
+    <ThresholdStat>Total</ThresholdStat>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsTestProject)' == 'true'">
+    <PackageReference Include="coverlet.msbuild" Version="@coverletVersion@" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
