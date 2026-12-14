@@ -117,6 +117,27 @@ function Invoke-RunnerProcess {
     return [pscustomobject]@{ Output = $output; ExitCode = $LASTEXITCODE }
 }
 
+function Get-QualityRepositoryState {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$RepositoryRoot,
+        [scriptblock]$ProcessInvoker
+    )
+
+    $invokeProcess = if ($ProcessInvoker) { $ProcessInvoker } else { { param($command, $arguments) Invoke-RunnerProcess -Command $command -Arguments $arguments } }
+    $commitResult = & $invokeProcess 'git' @('-C', $RepositoryRoot, 'rev-parse', 'HEAD')
+    if ($commitResult.ExitCode -ne 0 -or @($commitResult.Output).Count -ne 1 -or ([string]$commitResult.Output[0]) -notmatch '^[0-9a-fA-F]{40}$') {
+        return [pscustomobject]@{ IsClean = $false; Commit = $null; ChangedPaths = @(); Errors = @('Unable to identify the exact repository HEAD.') }
+    }
+
+    $statusResult = & $invokeProcess 'git' @('-C', $RepositoryRoot, 'status', '--porcelain=v1', '--untracked-files=all')
+    $changedPaths = @($statusResult.Output | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+    $errors = [Collections.Generic.List[string]]::new()
+    if ($statusResult.ExitCode -ne 0) { $errors.Add('Unable to verify the repository worktree status.') }
+    if ($changedPaths.Count -gt 0) { $errors.Add('Quality evidence requires a clean worktree at the recorded HEAD.') }
+    return [pscustomobject]@{ IsClean = $statusResult.ExitCode -eq 0 -and $changedPaths.Count -eq 0; Commit = ([string]$commitResult.Output[0]).Trim(); ChangedPaths = $changedPaths; Errors = @($errors) }
+}
+
 function Invoke-PythonQualityStage {
     [CmdletBinding()]
     param(
@@ -199,7 +220,17 @@ function Invoke-RepositoryTestRunner {
     $ErrorActionPreference = 'Stop'
     $repositoryRoot = Split-Path -Parent $ScriptsDirectory
     $evidenceDirectory = New-QualityEvidenceDirectory -Confirm:$false
-    $commit = (git -C $repositoryRoot rev-parse HEAD).Trim()
+    if ($Preflight) {
+        $commit = (git -C $repositoryRoot rev-parse HEAD).Trim()
+    }
+    else {
+        $repositoryState = Get-QualityRepositoryState -RepositoryRoot $repositoryRoot
+        if (-not $repositoryState.IsClean) {
+            $repositoryState.Errors | ForEach-Object { [Console]::Error.WriteLine($_) }
+            return 1
+        }
+        $commit = $repositoryState.Commit
+    }
     $runAttempt = if ($env:GITHUB_RUN_ATTEMPT) { $env:GITHUB_RUN_ATTEMPT } else { '1' }
     $runId = if ($env:GITHUB_RUN_ID) { "$($env:GITHUB_RUN_ID)-$runAttempt" } else { [guid]::NewGuid().ToString('N') }
     $templateInventoryPath = Join-Path $repositoryRoot 'docs/verification/templateInventory.csv'
@@ -301,7 +332,7 @@ function Invoke-RepositoryTestRunner {
         [Console]::Error.WriteLine('Required Python tests failed, were not run, or produced no passing result.')
     }
     $coverageValidation.Metrics + $pythonCoverageValidation.Metrics | ForEach-Object {
-        Write-Output ("Coverage {0} {1}: {2}/{3} ({4:N4}%)" -f $_.File, $_.Metric, $_.Covered, $_.Total, $_.Percent)
+        [Console]::Out.WriteLine(("Coverage {0} {1}: {2}/{3} ({4:N4}%)" -f $_.File, $_.Metric, $_.Covered, $_.Total, $_.Percent))
     }
 
     [Console]::Out.WriteLine("EvidenceDirectory: $evidenceDirectory")
@@ -317,4 +348,4 @@ function Invoke-RepositoryTestRunner {
     return 0
 }
 
-Export-ModuleMember -Function Assert-QualityEvidenceDirectory, Get-TemplateEvidenceReportPath, New-QualityEvidenceDirectory, Invoke-RepositoryTestRunner, Invoke-PesterQualityStage, Invoke-PythonQualityStage, Invoke-RunnerProcess
+Export-ModuleMember -Function Assert-QualityEvidenceDirectory, Get-TemplateEvidenceReportPath, New-QualityEvidenceDirectory, Get-QualityRepositoryState, Invoke-RepositoryTestRunner, Invoke-PesterQualityStage, Invoke-PythonQualityStage, Invoke-RunnerProcess

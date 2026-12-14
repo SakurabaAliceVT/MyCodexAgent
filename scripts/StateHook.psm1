@@ -1,4 +1,5 @@
 Set-StrictMode -Version Latest
+Import-Module (Join-Path $PSScriptRoot 'StateStore.psm1') -Force
 
 function ConvertTo-StateHookResponse {
     [CmdletBinding()]

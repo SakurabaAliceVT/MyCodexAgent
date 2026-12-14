@@ -2,8 +2,8 @@ BeforeAll {
     $script:ModulePath = Join-Path $PSScriptRoot '..\scripts\StateStore.psm1'
     $script:HookModulePath = Join-Path $PSScriptRoot '..\scripts\StateHook.psm1'
     $script:HookPath = (Resolve-Path (Join-Path $PSScriptRoot '..\scripts\Invoke-StateHook.ps1')).Path
-    Import-Module $script:ModulePath -Force
     Import-Module $script:HookModulePath -Force
+    Import-Module $script:ModulePath -Force
 
     function Invoke-TestHook {
         param([Parameter(Mandatory)][string]$RepositoryRoot, [Parameter(Mandatory)][string]$SessionId, [string]$Source = 'resume', [AllowNull()][string]$RawInput)
@@ -123,7 +123,6 @@ Describe 'MyCodexAgent lifecycle hook' {
             if ($eventName -eq 'SessionStart') { $hookEvent.source = 'resume' }
 
             $response = Invoke-StateHookValidation -HookEvent $hookEvent
-            if (-not $response.continue) { Write-Host ("Hook event {0} denied: {1}" -f $eventName, $response.stopReason) }
 
             $response.continue | Should -BeTrue -Because "the $eventName event uses the validated state"
             $response.stopReason | Should -Be 'Work state structure and schema are valid.'

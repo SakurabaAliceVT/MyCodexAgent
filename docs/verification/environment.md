@@ -54,6 +54,17 @@
 - 言語別・技術別テンプレートのconsumer試験を完成させる。台帳上の`notRun` 42件を合格として扱わない。
 - ユーザーは[Hook実機試験手順](manualHookTest.md)に従い、作成済みの一時test repositoryでHookの内容を確認・信頼し、実際のCodex startup/compact/end発火を確認する。
 
+## 2026-12-14 候補ブランチ部分検証
+
+作業ツリーでの候補検証（ローカルHEAD `12629d1faa4e5937f58f2a19caac3fd435a72139`。最終的なcommit済みツリーとは一致しないため、以下は候補の品質証明ではない）:
+
+- Pester 6.3.0: 96成功、0失敗、skip/inconclusive/notRun各0。
+- Python unittest: 6成功、0失敗、skip 0。coverage.py 7.18.0: `scripts/ParseFormats.py` statements 149/149、branches 92/92。結果JSONのschemaVersion/commit/識別子/件数も直接検査。
+- PowerShell Pester coverage: `Invoke-StateHook.ps1` instruction 0/8・line 0/4・method 0/1; `Invoke-Tests.ps1` 0/6・0/4・0/1; `ParserRuntime.psm1` 101/101・46/46・3/3; `QualityGate.psm1` 795/961・358/401・10/10; `StateHook.psm1` 55/97・37/65・4/4; `StateStore.psm1` 250/250・138/138・9/9; `Test-Repository.ps1` 209/257・125/142・1/2; `TestRunner.psm1` 214/294・136/181・8/8. PowerShell合計は命令1,624/1,974、行840/981、method35/38。製品コード全指標100%未達。
+- Repository validation: 481追跡ファイル、9製品コード、93テンプレート/検証sampleを照合し、Python 3.12.7/PyYAML 6.0.4でローカルpass。
+- PSScriptAnalyzer 1.25.0: `scripts/`、`tests/`、`docs/verification/`の24 PowerShellファイルを検査しWarning/Error 0。
+- 品質ランナーは終了コード1。PowerShell未カバー箇所と、全テンプレート実測証拠がないことを理由にfail-closed。CI実行はpush後に別途確認する。
+
 ## 公式仕様と範囲
 
 - [Codex hooks](https://developers.openai.com/codex/hooks/)、[Codex configuration reference](https://developers.openai.com/codex/config-reference/)、[Codex subagents](https://developers.openai.com/codex/subagents/) を構成キー・Hookイベント・Agent定義の照合資料とする。構文解析と仕様照合は実イベントの発火や全Agentの実行証拠を代替しない。

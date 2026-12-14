@@ -78,6 +78,26 @@ Describe 'Quality test-run evidence isolation' {
         [IO.Path]::GetDirectoryName($second) | Should -Be ([IO.Path]::GetFullPath($base))
     }
 
+    It 'binds quality evidence to one exact commit and rejects tracked or untracked worktree changes' {
+        $commit = 'a' * 40
+        $cleanGit = { param($command, $arguments) if ($command -cne 'git') { throw 'Expected Git.' }; if ($arguments -contains 'rev-parse') { [pscustomobject]@{ Output = @($commit); ExitCode = 0 } } else { [pscustomobject]@{ Output = @(); ExitCode = 0 } } }
+        $clean = Get-QualityRepositoryState -RepositoryRoot $TestDrive -ProcessInvoker $cleanGit
+
+        $clean.IsClean | Should -BeTrue
+        $clean.Commit | Should -Be $commit
+        $clean.ChangedPaths.Count | Should -Be 0
+
+        $dirtyGit = { param($command, $arguments) if ($command -cne 'git') { throw 'Expected Git.' }; if ($arguments -contains 'rev-parse') { [pscustomobject]@{ Output = @($commit); ExitCode = 0 } } else { [pscustomobject]@{ Output = @(' M scripts/TestRunner.psm1', '?? untracked.txt'); ExitCode = 0 } } }
+        $dirty = Get-QualityRepositoryState -RepositoryRoot $TestDrive -ProcessInvoker $dirtyGit
+
+        $dirty.IsClean | Should -BeFalse
+        $dirty.Errors | Should -Contain 'Quality evidence requires a clean worktree at the recorded HEAD.'
+        $dirty.ChangedPaths.Count | Should -Be 2
+
+        $invalidHead = { param($command, $arguments) if ($command -cne 'git' -or $arguments -notcontains 'rev-parse') { throw 'Expected the Git HEAD probe.' }; [pscustomobject]@{ Output = @('not-a-commit'); ExitCode = 0 } }
+        (Get-QualityRepositoryState -RepositoryRoot $TestDrive -ProcessInvoker $invalidHead).IsClean | Should -BeFalse
+    }
+
     It 'defaults to an invocation-specific child of the system temporary evidence root' {
         $previous = $env:MYCODEXAGENT_EVIDENCE_DIR
         $directory = $null
@@ -127,6 +147,25 @@ Describe 'Quality test-run evidence isolation' {
 
     It 'passes the combined gate when all injected quality stages pass' {
         Invoke-FakeRepositoryTestRunner | Should -Be 0
+    }
+
+    It 'returns only the scalar process exit code when coverage diagnostics are present' {
+        $pesterStage = {
+            $result = Get-FakeRunnerPesterResult
+            $result.CoverageValidation.Metrics = @([pscustomobject]@{ File = 'scripts/TestRunner.psm1'; Metric = 'LINE'; Covered = 1; Total = 1; Percent = 100 })
+            $result
+        }
+        $pythonStage = {
+            $result = Get-FakeRunnerPythonResult
+            $result.CoverageValidation.Metrics = @([pscustomobject]@{ File = 'scripts/ParseFormats.py'; Metric = 'STATEMENT'; Covered = 1; Total = 1; Percent = 100 })
+            $result
+        }
+
+        $output = @(Invoke-FakeRepositoryTestRunner -PesterStage $pesterStage -PythonStage $pythonStage)
+
+        $output.Count | Should -Be 1
+        $output[0] | Should -BeOfType ([int])
+        $output[0] | Should -Be 0
     }
 
     It 'fails the combined gate when required Pester tests fail' {

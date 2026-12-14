@@ -58,6 +58,7 @@ Quality report validation.rejects omitted targets, missed metrics, empty metrics
 Quality report validation.rejects unknown and duplicate tests and malformed or missing NUnit reports
 Quality report validation.rejects unregistered tracked code and exclusions without a reason
 Quality report validation.requires nonempty instruction, line, and method metrics for every expected source
+Quality report validation.classifies executable modules and configuration templates by their actual role
 Quality report validation.scans recognized binary data for credential-shaped ASCII without exposing values
 Template verification evidence gate.requires exact contracts, passing measured values, same-run raw reports, matching hashes, and every target
 Template verification contracts.has exactly one controlled contract for every inventory path
@@ -70,10 +71,12 @@ Cross-language product code inventory detection.rejects a PowerShell-only verifi
 Cross-language product code inventory detection.accepts a registered JavaScript source with a language-matched test and coverage route
 Isolated Hook manual-test preparation.protects the temporary Codex home, escapes emitted commands, and refuses reparse-point cleanup
 Quality test-run evidence isolation.creates a unique invocation directory below the configured evidence root
+Quality test-run evidence isolation.binds quality evidence to one exact commit and rejects tracked or untracked worktree changes
 Quality test-run evidence isolation.defaults to an invocation-specific child of the system temporary evidence root
 Quality test-run evidence isolation.fails when the configured evidence root is a file
 Quality test-run evidence isolation.honors WhatIf and does not create an evidence run directory
 Quality test-run evidence isolation.passes the combined gate when all injected quality stages pass
+Quality test-run evidence isolation.returns only the scalar process exit code when coverage diagnostics are present
 Quality test-run evidence isolation.fails the combined gate when required Pester tests fail
 Quality test-run evidence isolation.fails closed before running tests when preflight validation fails
 Quality test-run evidence isolation.fails the combined gate when Python tests or their report fail validation
