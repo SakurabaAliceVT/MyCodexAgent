@@ -3,6 +3,7 @@
 - テンプレートconsumer証拠生成にCMake preset、Git attributes、npm package manifestの実読込試験を追加し、Pester/Playwright適用試験ランナーを統合経路へ接続。Pester/Playwrightのconsumer試験は成功する一方、現行Pester/Playwright出力が契約必須のstatement/branch/function coverageを提供しない対象はblockedとして記録し、pass証拠を生成しない。
 - Invoke-Tests.ps1のプロセス終了要求をホストアダプター経由にし、dot-source境界と成功・失敗終了コードを親Pesterから直接計測する試験を追加。C#、Java、Kotlinの隔離検証サンプルを追加。新規候補での全カバレッジおよびCI品質ゲートは未確認。
 - Ubuntu ignore-consumer CI jobを追加したが、その個別TSV Artifactは既存の99対象template-evidence契約へ未統合。Docker Engineを含むGitHub Actions実行後の結果と候補全体の自動品質ゲートは未確認。
+- 追加したC#、Java、Kotlin検証サンプル21ファイルをテンプレート台帳および適用契約へ登録。初回候補の正式実行前に発覚した登録漏れを補正し、すべての新規サンプルを未実行として明示。
 ## 2026-12-14
 - 必須Pester台帳のテスト識別子を実際のDescribeへ修正し、テストランナーの既定コマンド・段階解決をテスト注入経路から分離。入口の正常・異常終了コード試験と台帳・改行検査、Docker/Go未導入consumer分岐の回帰試験を追加。
 - TestRunnerの既定Pesterコマンドと統合Pester段階の解決境界を差し替え可能にして、カバレッジスイート内の再入を防止。実Pesterは子プロセスで統合検証。品質証拠パスの子要素境界判定を独立関数化し、パス逸脱の異常系を直接検証。
