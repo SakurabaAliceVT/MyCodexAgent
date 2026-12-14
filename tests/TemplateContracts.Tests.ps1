@@ -77,4 +77,18 @@ Describe 'Template verification contracts' {
             }
         }
     }
+
+    It 'loads the Pester framework sample configuration through the Pester consumer API' {
+        $sampleConfigPath = Join-Path $PSScriptRoot '../docs/verification/samples/frameworks/pester/Pester.config.psd1'
+        $sampleConfig = Import-PowerShellDataFile -LiteralPath $sampleConfigPath
+        $consumerConfiguration = New-PesterConfiguration -Hashtable $sampleConfig
+
+        $consumerConfiguration.Run.Path.Value | Should -Contain 'tests'
+        $consumerConfiguration.Run.Exit.Value | Should -BeTrue
+        $consumerConfiguration.CodeCoverage.Enabled.Value | Should -BeTrue
+        $consumerConfiguration.CodeCoverage.Path.Value | Should -Contain 'src'
+        $consumerConfiguration.CodeCoverage.CoveragePercentTarget.Value | Should -Be 100
+        $consumerConfiguration.TestResult.OutputFormat.Value | Should -Be 'NUnitXml'
+        $consumerConfiguration.TestResult.OutputPath.Value | Should -Be 'TestResults/pester.xml'
+    }
 }

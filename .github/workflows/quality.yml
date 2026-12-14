@@ -83,10 +83,13 @@ jobs:
       - name: Prepare isolated validation evidence
         shell: pwsh
         run: |
-          $Root = Join-Path $env:GITHUB_WORKSPACE 'quality-evidence/powershell-tests'
+          $Root = Join-Path $env:RUNNER_TEMP ("quality-evidence/powershell-tests/{0}/{1}" -f $env:GITHUB_RUN_ID, $env:GITHUB_RUN_ATTEMPT)
           $ReportRoot = Join-Path $Root 'reports'
           New-Item -Path $ReportRoot -ItemType Directory -Force | Out-Null
           "MYCODEXAGENT_EVIDENCE_DIR=$ReportRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "MYCODEXAGENT_LOG_PATH=$(Join-Path $Root 'powershell-tests.log')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "MYCODEXAGENT_EXIT_PATH=$(Join-Path $Root 'exit-code.txt')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "MYCODEXAGENT_RUN_METADATA_PATH=$(Join-Path $Root 'run.json')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Set up Python parser runtime
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -110,9 +113,9 @@ jobs:
         id: validate
         shell: pwsh
         run: |
-          pwsh -NoLogo -NoProfile -File ./scripts/Invoke-Tests.ps1 *>&1 | Tee-Object -FilePath quality-evidence/powershell-tests/powershell-tests.log
+          pwsh -NoLogo -NoProfile -File ./scripts/Invoke-Tests.ps1 *>&1 | Tee-Object -FilePath $env:MYCODEXAGENT_LOG_PATH
           $RunCode = $LASTEXITCODE
-          "exitCode=$RunCode" | Out-File quality-evidence/powershell-tests/exit-code.txt -Encoding utf8
+          "exitCode=$RunCode" | Out-File $env:MYCODEXAGENT_EXIT_PATH -Encoding utf8
           exit $RunCode
 
       - name: Write PowerShell quality run metadata
@@ -126,14 +129,14 @@ jobs:
           VALIDATION_RESULT: ${{ steps.validate.outcome }}
         run: |
           $Metadata = [ordered]@{ schemaVersion = 1; targetCommit = $env:TARGET_SHA; runId = $env:RUN_ID; runAttempt = [int]$env:RUN_ATTEMPT; job = 'powershell-tests'; result = $env:JOB_RESULT; validationStep = $env:VALIDATION_RESULT; evidence = @('powershell-tests.log', 'exit-code.txt', 'reports/') }
-          $Metadata | ConvertTo-Json -Depth 5 | Set-Content quality-evidence/powershell-tests/run.json -Encoding utf8
+          $Metadata | ConvertTo-Json -Depth 5 | Set-Content $env:MYCODEXAGENT_RUN_METADATA_PATH -Encoding utf8
 
       - name: Upload PowerShell quality evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: quality-${{ github.run_id }}-${{ github.run_attempt }}-powershell-tests
-          path: quality-evidence/powershell-tests/**
+          path: ${{ runner.temp }}/quality-evidence/powershell-tests/${{ github.run_id }}/${{ github.run_attempt }}/**
           if-no-files-found: error
           retention-days: 90
 

@@ -75,6 +75,7 @@ Template verification contracts.has exactly one controlled contract for every in
 Template verification contracts.uses a controlled method and a classification-specific metric contract for every entry
 Template verification contracts.binds each contract to the inventory classification and an approved verification procedure
 Template verification contracts.requires measured coverage ratios only for executable code and consumer metrics for other classes
+Template verification contracts.loads the Pester framework sample configuration through the Pester consumer API
 Cross-language product code inventory detection.detects unregistered JavaScript module and CommonJS product files outside scripts
 Cross-language product code inventory detection.detects an extensionless shebang executable outside the scripts directory
 Cross-language product code inventory detection.rejects a PowerShell-only verification route for JavaScript product code

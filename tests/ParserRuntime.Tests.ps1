@@ -277,6 +277,9 @@ Describe 'Python parser runtime selection' {
             $env:MYCODEXAGENT_PYTHON = $UnavailableShim
             $UnavailableOutput = . $ValidatorPath -RepositoryRoot $FixtureRoot -Format Json
             $UnavailableResult = $UnavailableOutput | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
+            if ($UnavailableResult.status -ne 'notRun') {
+                throw "Expected parser unavailability to be notRun; got '$($UnavailableResult.status)'. Findings: $(ConvertTo-Json -InputObject @($UnavailableResult.findings) -Compress -Depth 8)"
+            }
             $UnavailableResult.status | Should -Be 'notRun'
             $JsonLine = $UnavailableOutput | Where-Object { $_ -is [string] -and $_.StartsWith('JSON: ') } | Select-Object -First 1
             $JsonLine | Should -Match '^JSON: \{.*"status":"notRun"'
@@ -319,6 +322,9 @@ Describe 'Python parser runtime selection' {
             $ConsoleLine = $Output | Where-Object { $_ -is [string] -and $_ -match '^Overall: pass;' } | Select-Object -First 1
             $JsonLine = $Output | Where-Object { $_ -is [string] -and $_.StartsWith('JSON: ') } | Select-Object -First 1
 
+            if ($Result.status -ne 'pass') {
+                throw "Expected parser success to pass; got '$($Result.status)'. Findings: $(ConvertTo-Json -InputObject @($Result.findings) -Compress -Depth 8)"
+            }
             $Result.status | Should -Be 'pass'
             ($Result.findings | Where-Object path -eq 'config.toml' | ForEach-Object message) -join ' ' | Should -Match 'Parsed as tomllib'
             $ConsoleLine | Should -Match '^Overall: pass;'
