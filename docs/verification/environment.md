@@ -11,7 +11,7 @@
 
 | 項目 | 確認値 | 検証範囲・制約 |
 | --- | --- | --- |
-| Windows | Windows 11 26H2 x64、build 26300.9974 | Microsoft公式リリース情報でbuild 26300系列を照合。ローカル ProductName 表示が古いため、build/DisplayVersionと公式資料を併記 |
+| Windows | Windows 11 Pro 26H2 x64、build 26300.9974 | `Get-CimInstance Win32_OperatingSystem`、`Get-ComputerInfo`、Codex doctor、レジストリ値を照合。`ProductName`単独では判定していない。根拠と不一致は下記に記録 |
 | Codex CLI | 0.156.1 | `codex --version` / `codex --help`。Agent実行・隔離Codex設定読込・MCP接続は未検証 |
 | Codex Desktop | 26.1209.4107.0 x64 | ローカルAppx package情報。Hook導入/実イベント実行は未検証 |
 | PowerShell | 7.7.0 | PowerShell AST構文解析、状態管理回帰試験、検証器を実行 |
@@ -23,6 +23,15 @@
 | Pester | 6.3.0（CurrentUser）、3.4.0（Windows PowerShell同梱） | PowerShell 7.7.0で統合61/61成功。quality runner全体はcoverage未達で不合格 |
 | PSScriptAnalyzer | 1.25.0（CurrentUser） | PowerShell 7.7.0で`scripts/`・`tests/`のWarning/Errorを解析 |
 | Go, Rust, Shell, Lua, Gradle | 対象版の実行環境を確認できず | 該当テンプレートのbuild/test/lint/coverageは未検証 |
+
+### Windows OS識別根拠（F32）
+
+- 読み取り元 `HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion`: `ProductName=Windows 10 Pro`、`DisplayVersion=26H2`、`CurrentBuild=26300`、`UBR=9974`、`EditionID=Professional`。ProductNameと他の識別値が一致しないため、ProductNameだけからWindows 10/11を判定していない。
+- `Get-CimInstance Win32_OperatingSystem`: `Caption=Microsoft Windows 11 Pro`、`Version=10.0.26300`、`BuildNumber=26300`、`OSArchitecture=64-bit`。
+- `Get-ComputerInfo`: `OsName=Microsoft Windows 11 Pro`、`OsVersion=10.0.26300`、`OsBuildNumber=26300`、`OsArchitecture=64-bit`。この取得結果では`WindowsDisplayVersion`は空だったため、DisplayVersionは上記レジストリ値から別記録した。
+- `codex doctor --json --summary`: OS詳細は`Windows 10.0.26300 (Windows 11 Professional) [64-bit]`。
+- [Microsoft Windows 11 release information](https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information) のVersion 26H2 (OS build 26300)表にはGeneral Availability Channelの2026-11 B build `26300.9974`が掲載されている。ローカルのbuild/UBRと一致する。
+- 判定: 複数のOS APIとCodex doctorがWindows 11 Pro x64を示し、DisplayVersion/build/UBRもMicrosoftの26H2公開情報に一致するため、本端末をWindows 11 Pro 26H2 x64 build 26300.9974として記録する。残る不一致はレジストリProductNameがWindows 10 Proを示す点であり、その値の由来・更新理由は本調査では確定していない。これはOS版実機検証全体の完了を意味しない。
 
 今回の統合quality runnerはPester 6.3.0で61/61、Python unittestで6/6成功。Pythonのcoverage reportは149/149 statement・92/92 branchだが、PowerShell対象指標が未達のためrunnerはexit 1。Repository validatorは作業ツリーの471追跡ファイルでpass。PSScriptAnalyzer 1.25.0は`scripts/`・`tests/`の10ファイル、および検証sampleのPowerShell 8ファイルをWarning/Error 0で解析した。coverage venvは一時領域にあり、リポジトリ管理対象外。GitHub Actionsではsetup-pythonの`pythonLocation`配下の`python.exe`を明示する。Run 49177567236は前回候補の品質ゲート未達であり、今回の変更を検証するCI実行はまだない。
 

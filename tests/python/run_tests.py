@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import subprocess
 import sys
 import unittest
 
@@ -50,6 +51,8 @@ def main() -> int:
         errors.append("Required Python test identifiers do not exactly match discovered tests.")
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     report = {
+        "schemaVersion": 1,
+        "commit": subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip(),
         "discovered": discovered,
         "testsRun": result.testsRun,
         "failures": len(result.failures),

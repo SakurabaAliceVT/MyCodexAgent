@@ -19,6 +19,9 @@ $powerShellPaths = @($inventory | Where-Object { $_.kind -eq 'product-code' -and
 $pythonPaths = @($inventory | Where-Object { $_.kind -eq 'product-code' -and $_.language -eq 'Python' } | ForEach-Object { $_.path })
 $powerShellTargets = @($powerShellPaths | ForEach-Object { Join-Path $repositoryRoot $_ })
 if ($powerShellTargets.Count -eq 0 -or $pythonPaths.Count -eq 0) { throw 'Language-specific product-code coverage targets are missing.' }
+$templateRows = @(Import-Csv -LiteralPath (Join-Path $repositoryRoot 'docs/verification/templateInventory.csv'))
+$templateEvidencePath = if ($env:MYCODEXAGENT_TEMPLATE_EVIDENCE) { $env:MYCODEXAGENT_TEMPLATE_EVIDENCE } else { Join-Path ([IO.Path]::GetTempPath()) 'MyCodexAgent-template-evidence.json' }
+$templateEvidence = Get-TemplateEvidenceValidation -ReportPath $templateEvidencePath -ExpectedPaths @($templateRows.path) -ExpectedCommit (git -C $repositoryRoot rev-parse HEAD).Trim()
 
 $configuration = New-PesterConfiguration
 $configuration.Run.Path = Join-Path $PSScriptRoot '..\tests'
@@ -42,6 +45,7 @@ $coverageValidation = Get-CoverageReportValidation -ReportPath $coveragePath -Ex
 $pythonRuntime = Resolve-ParserRuntime -PythonExecutable $env:MYCODEXAGENT_PYTHON
 $pythonReportPath = Join-Path ([IO.Path]::GetTempPath()) ("MyCodexAgent-PythonCoverage-" + [guid]::NewGuid().ToString('N') + '.json')
 $pythonTestReportPath = Join-Path ([IO.Path]::GetTempPath()) ("MyCodexAgent-PythonTests-" + [guid]::NewGuid().ToString('N') + '.json')
+$pythonTestValidation = [pscustomobject]@{ IsValid = $false; Errors = @('Python test report was not validated.'); Passed = 0; Failed = 0; Skipped = 0 }
 $pythonCoverageValidation = [pscustomobject]@{ IsValid = $false; Errors = @('Python coverage was not run.'); Metrics = @() }
 $pythonTestsPassed = $false
 if (-not $pythonRuntime.IsAvailable) {
@@ -55,7 +59,10 @@ if (-not $pythonRuntime.IsAvailable) {
         & $pythonRuntime.Command @pythonPrefix -m coverage erase
         if ($LASTEXITCODE -eq 0) {
             & $pythonRuntime.Command @pythonPrefix -m coverage run --branch --source=ParseFormats (Join-Path $repositoryRoot 'tests/python/run_tests.py') --report $pythonTestReportPath
-            $pythonTestsPassed = $LASTEXITCODE -eq 0
+            $pythonProcessPassed = $LASTEXITCODE -eq 0
+            $requiredPythonTests = @(Get-Content -LiteralPath (Join-Path $repositoryRoot 'docs/verification/requiredPythonTests.txt') | Where-Object { $_ -and -not $_.StartsWith('#') })
+            $pythonTestValidation = Get-PythonTestReportValidation -ReportPath $pythonTestReportPath -RequiredTests $requiredPythonTests -ExpectedCommit (git -C $repositoryRoot rev-parse HEAD).Trim()
+            $pythonTestsPassed = $pythonProcessPassed -and $pythonTestValidation.IsValid
             if ($pythonTestsPassed) {
                 & $pythonRuntime.Command @pythonPrefix -m coverage json --pretty-print -o $pythonReportPath
                 if ($LASTEXITCODE -eq 0) {
@@ -65,13 +72,15 @@ if (-not $pythonRuntime.IsAvailable) {
         }
     }
 }
-$gateFailed = $result.FailedCount -gt 0 -or -not $testValidation.IsValid -or -not $coverageValidation.IsValid -or -not $codeInventory.IsValid -or -not $templateInventory.IsValid -or -not $pythonCoverageValidation.IsValid -or -not $pythonTestsPassed
+$gateFailed = $result.FailedCount -gt 0 -or -not $testValidation.IsValid -or -not $coverageValidation.IsValid -or -not $codeInventory.IsValid -or -not $templateInventory.IsValid -or -not $templateEvidence.IsValid -or -not $pythonTestValidation.IsValid -or -not $pythonCoverageValidation.IsValid -or -not $pythonTestsPassed
 if (-not $testValidation.IsValid) { $testValidation.Errors | ForEach-Object { [Console]::Error.WriteLine($_) } }
+if (-not $pythonTestValidation.IsValid) { $pythonTestValidation.Errors | ForEach-Object { [Console]::Error.WriteLine($_) } }
 if (-not $coverageValidation.IsValid) { $coverageValidation.Errors | ForEach-Object { [Console]::Error.WriteLine($_) } }
 $pythonCoverageValidation.Errors | ForEach-Object { if (-not $pythonCoverageValidation.IsValid) { [Console]::Error.WriteLine($_) } }
 if (-not $pythonTestsPassed) { [Console]::Error.WriteLine('Required Python tests failed, were not run, or produced no passing result.') }
 if (-not $codeInventory.IsValid) { $codeInventory.Errors | ForEach-Object { [Console]::Error.WriteLine($_) } }
 if (-not $templateInventory.IsValid) { $templateInventory.Errors | ForEach-Object { [Console]::Error.WriteLine($_) } }
+$templateEvidence.Errors | ForEach-Object { if (-not $templateEvidence.IsValid) { [Console]::Error.WriteLine($_) } }
 $coverageValidation.Metrics | ForEach-Object { Write-Output ("Coverage {0} {1}: {2}/{3} ({4:N4}%)" -f $_.File, $_.Metric, $_.Covered, $_.Total, $_.Percent) }
 $pythonCoverageValidation.Metrics | ForEach-Object { Write-Output ("Coverage {0} {1}: {2}/{3} ({4:N4}%)" -f $_.File, $_.Metric, $_.Covered, $_.Total, $_.Percent) }
 if ($gateFailed) {

@@ -471,3 +471,6 @@
 "tests/QualityGate.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
 "tests/StateHook.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
 "tests/StateStore.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"tests/ProductCodeInventory.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"tests/TemplateEvidence.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"tests/ManualHookPreparation.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"

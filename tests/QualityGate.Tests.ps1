@@ -248,6 +248,37 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         (Get-TemplateInventoryValidation -RepositoryRoot $FixtureRoot).Errors -join ' ' | Should -Match 'empty|absent'
     }
 
+    It 'classifies executable modules and configuration templates by their actual role' {
+        $InventoryPath = Join-Path $PSScriptRoot '..\docs\verification\templateInventory.csv'
+        $Rows = @(Import-Csv -LiteralPath $InventoryPath)
+        $ExpectedClassifications = @{
+            'templates/languages/javaScript/eslint.config.mjs' = 'executable-code'
+            'templates/languages/javaScript/jest.config.cjs' = 'executable-code'
+            'templates/languages/typeScript/eslint.config.mjs' = 'executable-code'
+            'templates/languages/typeScript/jest.config.cjs' = 'executable-code'
+            'templates/languages/java/build.gradle.kts' = 'executable-code'
+            'templates/languages/kotlin/build.gradle.kts' = 'executable-code'
+            'templates/languages/c/CMakeLists.txt' = 'executable-code'
+            'templates/languages/cpp/CMakeLists.txt' = 'executable-code'
+            'templates/common/.editorconfig' = 'configuration'
+            'templates/common/.gitattributes' = 'configuration'
+            'templates/languages/cpp/.clang-format' = 'configuration'
+            'templates/languages/cpp/.clang-tidy' = 'configuration'
+            'templates/languages/lua/.luacheckrc' = 'configuration'
+            'templates/languages/shellScript/.shellcheckrc' = 'configuration'
+            'templates/languages/cSharp/editorconfig.fragment' = 'configuration'
+            'templates/languages/kotlin/editorconfig.fragment' = 'configuration'
+            'templates/languages/powerShell/editorconfig.fragment' = 'configuration'
+            'templates/languages/shellScript/editorconfig.fragment' = 'configuration'
+        }
+
+        foreach ($Path in $ExpectedClassifications.Keys) {
+            $MatchedRows = @($Rows | Where-Object { $_.path -eq $Path })
+            $MatchedRows.Count | Should -Be 1
+            $MatchedRows[0].classification | Should -Be $ExpectedClassifications[$Path]
+        }
+    }
+
     It 'distinguishes UTF-8, UTF-16, invalid text, unexpected NUL, and recognized binary files' {
         $Utf8 = Get-TrackedFileTextClassification -Path 'notes.txt' -Bytes ([Text.Encoding]::UTF8.GetBytes("sample`r`n"))
         $Utf8.IsText | Should -BeTrue

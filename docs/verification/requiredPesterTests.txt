@@ -59,3 +59,9 @@ Quality report validation.rejects unknown and duplicate tests and malformed or m
 Quality report validation.rejects unregistered tracked code and exclusions without a reason
 Quality report validation.requires nonempty instruction, line, and method metrics for every expected source
 Quality report validation.scans recognized binary data for credential-shaped ASCII without exposing values
+Template verification evidence gate.rejects missing, malformed, empty, wrong-commit, incomplete, failed, duplicate, and extra evidence
+Cross-language product code inventory.detects unregistered JavaScript module and CommonJS product files outside scripts
+Cross-language product code inventory.detects an extensionless shebang executable outside the scripts directory
+Cross-language product code inventory.rejects a PowerShell-only verification route for JavaScript product code
+Cross-language product code inventory.accepts a registered JavaScript source with a language-matched test and coverage route
+Isolated Hook manual-test preparation.protects the temporary Codex home, escapes emitted commands, and refuses reparse-point cleanup

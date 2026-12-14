@@ -253,13 +253,13 @@ function Get-CodeInventoryValidation {
         $Rows = @(Import-Csv -LiteralPath $InventoryPath -ErrorAction Stop)
         $Tracked = @(& git -C $RepositoryRoot ls-files -z) -join '' -split "`0" | Where-Object { $_ }
         if ($LASTEXITCODE -ne 0 -or $Tracked.Count -eq 0) { throw 'Git could not enumerate tracked code inventory candidates.' }
-        $SourceExtensions = @('.ps1', '.psm1', '.psd1', '.py', '.js', '.jsx', '.ts', '.tsx', '.c', '.cc', '.cpp', '.h', '.hpp', '.cs', '.java', '.kt', '.rs', '.go', '.lua', '.sh', '.bash', '.rb', '.php', '.swift', '.m', '.ex', '.exs', '.pl')
+        $SourceExtensions = @('.ps1', '.psm1', '.psd1', '.py', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts', '.c', '.cc', '.cpp', '.h', '.hpp', '.cs', '.java', '.kt', '.rs', '.go', '.lua', '.sh', '.bash', '.rb', '.php', '.swift', '.m', '.ex', '.exs', '.pl')
         $ProductFiles = @($Tracked | Where-Object {
                 $Path = $_.Replace('\', '/')
                 $Extension = [IO.Path]::GetExtension($Path).ToLowerInvariant()
                 $IsScriptRoot = $Path.StartsWith('scripts/', [StringComparison]::OrdinalIgnoreCase)
                 $IsApplicationSource = $Extension -in $SourceExtensions -and $Path -notmatch '^(templates|tests|docs)/'
-                $IsExtensionlessScript = $IsScriptRoot -and [string]::IsNullOrEmpty($Extension) -and (Test-Path -LiteralPath (Join-Path $RepositoryRoot $Path) -PathType Leaf) -and ([IO.File]::ReadLines((Join-Path $RepositoryRoot $Path)) | Select-Object -First 1) -match '^#!'
+                $IsExtensionlessScript = ($Path -match '^(scripts|bin)/') -and [string]::IsNullOrEmpty($Extension) -and (Test-Path -LiteralPath (Join-Path $RepositoryRoot $Path) -PathType Leaf) -and ([IO.File]::ReadAllLines((Join-Path $RepositoryRoot $Path)) | Select-Object -First 1) -match '^#!'
                 $IsScriptRoot -or $IsApplicationSource -or $IsExtensionlessScript
             } | ForEach-Object { $_.Replace('\', '/') } | Sort-Object -Unique)
         $TemplateFiles = @($Tracked | Where-Object { $_ -match '^templates/.*\.(ps1|psm1|psd1|py|js|jsx|ts|tsx|c|cc|cpp|h|hpp|cs|java|kt|rs|go|lua|sh|bash)$' } | ForEach-Object { $_.Replace('\', '/') } | Sort-Object)
@@ -282,7 +282,7 @@ function Get-CodeInventoryValidation {
             $ExpectedLanguage = switch ([IO.Path]::GetExtension([string]$Row.path).ToLowerInvariant()) {
                 { $_ -in @('.ps1', '.psm1', '.psd1') } { 'PowerShell' }
                 '.py' { 'Python' }
-                { $_ -in @('.js', '.jsx', '.ts', '.tsx') } { 'JavaScript/TypeScript' }
+                { $_ -in @('.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts') } { 'JavaScript/TypeScript' }
                 { $_ -in @('.c', '.cc', '.cpp', '.h', '.hpp') } { 'C/C++' }
                 '.cs' { 'C#' }
                 '.java' { 'Java' }
@@ -298,6 +298,9 @@ function Get-CodeInventoryValidation {
             if ($ExpectedLanguage -eq 'PowerShell' -and $Row.kind -eq 'configuration-template' -and $Row.language -eq 'PowerShell data') { $LanguageMatches = $true }
             if ($ExpectedLanguage -and -not $LanguageMatches) {
                 $Errors.Add("Code inventory language does not match its file extension: $($Row.path)")
+            }
+            if ($Row.kind -eq 'product-code' -and $ExpectedLanguage -eq 'JavaScript/TypeScript' -and $Row.verification_system -notmatch '(?i)(jest|istanbul|nyc|vitest|c8|coverage)') {
+                $Errors.Add("JavaScript/TypeScript product code has no compatible verification route: $($Row.path)")
             }
         }
         foreach ($Path in $ProductFiles) { if ($Path -notin $ProductPaths) { $Errors.Add("Product code is absent from inventory: $Path") } }
@@ -449,4 +452,47 @@ function Get-TrackedFileTextClassification {
     return [pscustomobject]@{ IsText = $true; Encoding = $EncodingName; Content = $Content; SecretScanContent = if ($null -ne $Content) { $Content } else { $AsciiContent }; Errors = @($Errors) }
 }
 
-Export-ModuleMember -Function Get-PesterReportValidation, Get-CoverageReportValidation, Get-PythonCoverageReportValidation, Get-CodeInventoryValidation, Get-TemplateInventoryValidation, Get-TrackedFileInventoryValidation, Get-TrackedFileTextClassification
+function Get-TemplateEvidenceValidation {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$ReportPath, [Parameter(Mandatory)][string[]]$ExpectedPaths, [Parameter(Mandatory)][string]$ExpectedCommit)
+    $Errors = [Collections.Generic.List[string]]::new()
+    if (-not (Test-Path -LiteralPath $ReportPath -PathType Leaf)) { return [pscustomobject]@{ IsValid = $false; Errors = @('Template evidence report is missing.'); VerifiedCount = 0 } }
+    try {
+        $Report = Get-Content -LiteralPath $ReportPath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+        if ($Report.schemaVersion -ne 1 -or $Report.status -ne 'complete' -or $Report.commit -ne $ExpectedCommit -or $ExpectedCommit -notmatch '^[0-9a-f]{40}$') { $Errors.Add('Template evidence schema, status, or target commit is invalid.') }
+        $Expected = @($ExpectedPaths | ForEach-Object { ([string]$_).Replace('\', '/') } | Sort-Object -Unique)
+        $Rows = @($Report.results)
+        $Paths = @($Rows | ForEach-Object { ([string]$_.path).Replace('\', '/') })
+        if ($Rows.Count -eq 0) { $Errors.Add('Template evidence contains no results.') }
+        if (@($Paths | Sort-Object -Unique).Count -ne $Paths.Count) { $Errors.Add('Template evidence contains duplicate paths.') }
+        foreach ($Row in $Rows) {
+            $Path = ([string]$Row.path).Replace('\', '/')
+            if ($Path -notin $Expected) { $Errors.Add("Unexpected template evidence path: $Path"); continue }
+            if ($Row.commit -ne $ExpectedCommit -or [string]::IsNullOrWhiteSpace($Row.method) -or [string]::IsNullOrWhiteSpace($Row.toolVersion) -or $Row.result -ne 'pass' -or $Row.metrics -isnot [System.Collections.IDictionary] -or $Row.metrics.Count -eq 0) { $Errors.Add("Missing or failed template evidence: $Path") }
+        }
+        foreach ($Path in $Expected) { if ($Path -notin $Paths) { $Errors.Add("Template evidence is missing: $Path") } }
+        return [pscustomobject]@{ IsValid = ($Errors.Count -eq 0); Errors = @($Errors); VerifiedCount = $(if ($Errors.Count -eq 0) { $Expected.Count } else { 0 }) }
+    }
+    catch { return [pscustomobject]@{ IsValid = $false; Errors = @("Template evidence is malformed: $($_.Exception.Message)"); VerifiedCount = 0 } }
+}
+
+function Get-PythonTestReportValidation {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$ReportPath, [Parameter(Mandatory)][string[]]$RequiredTests, [Parameter(Mandatory)][string]$ExpectedCommit)
+    $Errors = [Collections.Generic.List[string]]::new()
+    if (-not (Test-Path -LiteralPath $ReportPath -PathType Leaf)) { return [pscustomobject]@{ IsValid = $false; Errors = @('Python test report is missing.'); Passed = 0; Failed = 0; Skipped = 0 } }
+    try {
+        $Report = Get-Content -LiteralPath $ReportPath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+        if ($Report.schemaVersion -ne 1 -or $Report.commit -ne $ExpectedCommit -or $ExpectedCommit -notmatch '^[0-9a-f]{40}$') { $Errors.Add('Python test report schema or target commit is invalid.') }
+        $Discovered = @($Report.discovered)
+        if ($Discovered.Count -eq 0 -or @($Discovered | Sort-Object -Unique).Count -ne $Discovered.Count) { $Errors.Add('Python test report has no tests or duplicate test identifiers.') }
+        if (Compare-Object @($RequiredTests | Sort-Object) @($Discovered | Sort-Object)) { $Errors.Add('Python discovered tests do not match the required manifest.') }
+        if ([int]$Report.testsRun -ne $Discovered.Count -or [int]$Report.testsRun -le 0) { $Errors.Add('Python test report discovered and executed counts differ.') }
+        foreach ($Name in @('failures','errors','skipped','expectedFailures','unexpectedSuccesses')) { if (($Report[$Name] -isnot [int] -and $Report[$Name] -isnot [long]) -or $Report[$Name] -lt 0) { $Errors.Add("Python test counter is invalid: $Name") } }
+        if ($Report.failures -ne 0 -or $Report.errors -ne 0 -or $Report.skipped -ne 0 -or $Report.expectedFailures -ne 0 -or $Report.unexpectedSuccesses -ne 0 -or @($Report.manifestErrors).Count -ne 0) { $Errors.Add('Python test report contains failures, skips, or manifest errors.') }
+        return [pscustomobject]@{ IsValid = ($Errors.Count -eq 0); Errors = @($Errors); Passed = [int]$Report.testsRun - [int]$Report.failures - [int]$Report.errors; Failed = [int]$Report.failures + [int]$Report.errors; Skipped = [int]$Report.skipped }
+    }
+    catch { return [pscustomobject]@{ IsValid = $false; Errors = @("Python test report is malformed: $($_.Exception.Message)"); Passed = 0; Failed = 0; Skipped = 0 } }
+}
+
+Export-ModuleMember -Function Get-PesterReportValidation, Get-CoverageReportValidation, Get-PythonCoverageReportValidation, Get-PythonTestReportValidation, Get-CodeInventoryValidation, Get-TemplateInventoryValidation, Get-TemplateEvidenceValidation, Get-TrackedFileInventoryValidation, Get-TrackedFileTextClassification
