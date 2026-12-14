@@ -116,6 +116,23 @@ Describe 'Quality test-run evidence isolation' {
         $state.Errors | Should -Contain 'Unable to verify the repository worktree status.'
     }
 
+    It 'rejects a clean repository before tests when the required code inventory is missing' {
+        $repositoryRoot = Join-Path $TestDrive 'clean-missing-inventory'
+        $scriptsDirectory = Join-Path $repositoryRoot 'scripts'
+        $verificationDirectory = Join-Path $repositoryRoot 'docs/verification'
+        $null = New-Item -ItemType Directory -Path $scriptsDirectory -Force
+        $null = New-Item -ItemType Directory -Path $verificationDirectory -Force
+        & git -C $repositoryRoot init --quiet
+        & git -C $repositoryRoot config user.name 'MyCodexAgent test'
+        & git -C $repositoryRoot config user.email 'mycodexagent-test@example.invalid'
+        [IO.File]::WriteAllText((Join-Path $verificationDirectory 'templateInventory.csv'), "path,classification,verification_method,verification_status,evidence_reference`n", [Text.UTF8Encoding]::new($false))
+        & git -C $repositoryRoot add -- .
+        & git -C $repositoryRoot -c commit.gpgsign=false commit --quiet -m 'test fixture baseline'
+        if ($LASTEXITCODE -ne 0) { throw 'Could not create the clean test repository.' }
+
+        { Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory } | Should -Throw '*Code inventory is missing*'
+    }
+
     It 'distinguishes a real clean Git worktree from tracked and untracked changes' {
         $repositoryRoot = Join-Path $TestDrive 'real-git-state'
         $null = New-Item -ItemType Directory -Path $repositoryRoot
@@ -392,6 +409,21 @@ Describe 'Quality test-run evidence isolation' {
 
         $stage = Invoke-PythonQualityStage -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -PythonPaths @('scripts/ParseFormats.py') -Commit ('a' * 40) -PythonReportPath (Join-Path $TestDrive 'coverage.json') -PythonTestReportPath (Join-Path $TestDrive 'tests.json') -RuntimeResolver $runtime -ProcessInvoker $process
 
+        $stage.CoverageValidation.IsValid | Should -BeFalse
+        $stage.CoverageValidation.Errors | Should -Contain 'coverage.py 7.18.0 is required in the selected Python environment.'
+    }
+
+    It 'fails the Python stage when the coverage version probe exits unsuccessfully' {
+        $runtime = { param($configured) if (-not [string]::IsNullOrWhiteSpace($configured)) { throw 'The fake runtime expects the default interpreter selection.' }; [pscustomobject]@{ IsAvailable = $true; Command = 'python'; Prefix = @(); Error = $null } }
+        $process = {
+            param($command, $arguments)
+            if ($command -cne 'python' -or $arguments -notcontains '--version') { throw 'No later Python command should run after the failed version probe.' }
+            [pscustomobject]@{ Output = @('Coverage.py, version 7.18.0'); ExitCode = 1 }
+        }
+
+        $stage = Invoke-PythonQualityStage -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -PythonPaths @('scripts/ParseFormats.py') -Commit ('d' * 40) -PythonReportPath (Join-Path $TestDrive 'coverage.json') -PythonTestReportPath (Join-Path $TestDrive 'tests.json') -RuntimeResolver $runtime -ProcessInvoker $process
+
+        $stage.TestsPassed | Should -BeFalse
         $stage.CoverageValidation.IsValid | Should -BeFalse
         $stage.CoverageValidation.Errors | Should -Contain 'coverage.py 7.18.0 is required in the selected Python environment.'
     }

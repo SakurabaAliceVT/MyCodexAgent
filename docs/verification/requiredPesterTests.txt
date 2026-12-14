@@ -64,6 +64,9 @@ Quality report validation.rejects unregistered tracked code and exclusions witho
 Quality report validation.validates evidence for every supported template verification method and raw report integrity
 Quality report validation.rejects missing, malformed, mismatched, skipped, and incomplete Python test reports
 Quality report validation.rejects malformed required-test manifests and NUnit counters outside the tracked repository
+Quality report validation.rejects malformed Python required-test manifests and report counters at boundary values
+Quality report validation.detects invalid product classifications and JavaScript verification routes in the code inventory
+Quality report validation.reports tracked-file inventory omissions, untracked entries, and category mismatches
 Quality report validation.rejects coverage targets and sources that escape the repository or lack complete aggregates
 Quality report validation.rejects Python coverage paths, summaries, counters, and aggregate totals that are incomplete
 Quality report validation.rejects unsupported and missing template evidence records and invalid report schemas
@@ -81,6 +84,9 @@ Cross-language product code inventory detection.detects an extensionless shebang
 Cross-language product code inventory detection.rejects a PowerShell-only verification route for JavaScript product code
 Cross-language product code inventory detection.accepts a registered JavaScript source with a language-matched test and coverage route
 Isolated Hook manual-test preparation.protects the temporary Codex home, escapes emitted commands, and refuses reparse-point cleanup
+Manual Hook ACL inheritance policy.rejects an inherit-only child-directory ACE that grants a path race right
+Manual Hook ACL inheritance policy.rejects an inherit-only child-object ACE with a dangerous granted right
+Manual Hook ACL inheritance policy.ignores deny ACEs and allow ACEs without path-race rights
 Quality test-run evidence isolation.creates a unique invocation directory below the configured evidence root
 Quality test-run evidence isolation.binds quality evidence to one exact commit and rejects tracked or untracked worktree changes
 Quality test-run evidence isolation.distinguishes a real clean Git worktree from tracked and untracked changes
@@ -112,6 +118,8 @@ Quality test-run evidence isolation.uses the real CLI exit path for a failing en
 Quality test-run evidence isolation.rejects a runner result that is not a nonnegative integer
 Quality test-run evidence isolation.requires an explicit exit action when the entry point owns process termination
 Quality test-run evidence isolation.fails closed when Git cannot determine the worktree status
+Quality test-run evidence isolation.rejects a clean repository before tests when the required code inventory is missing
+Quality test-run evidence isolation.fails the Python stage when the coverage version probe exits unsuccessfully
 Quality test-run evidence isolation.fails the Python stage when the test report is invalid despite a successful process exit
 MyCodexAgent lifecycle hook.returns a structured denial for malformed event data in the in-process handler
 MyCodexAgent lifecycle hook.validates a healthy state in-process before the protocol adapter is invoked

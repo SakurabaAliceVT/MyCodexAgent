@@ -458,4 +458,55 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         Set-Content -LiteralPath $ReportPath -Value '{malformed' -Encoding utf8
         (Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId).IsValid | Should -BeFalse
     }
+
+    It 'rejects malformed Python required-test manifests and report counters at boundary values' {
+        $ReportPath = Join-Path $TestDrive 'python-test-boundaries.json'
+        $Commit = 'd' * 40
+        $Report = @{ schemaVersion=1; commit=$Commit; discovered=@('test_parser.valid'); testsRun=1; failures=0; errors=0; skipped=0; expectedFailures=0; unexpectedSuccesses=0; manifestErrors=@() }
+        $WriteReport = { $Report | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $ReportPath -Encoding utf8 }.GetNewClosure()
+        $null = & $WriteReport
+        (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @() -ExpectedCommit $Commit).Errors -join ' ' | Should -Match 'Required Python test manifest is empty'
+        (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.valid','test_parser.valid') -ExpectedCommit $Commit).Errors -join ' ' | Should -Match 'duplicated'
+        $Report.discovered = @(' ')
+        $null = & $WriteReport
+        (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.valid') -ExpectedCommit $Commit).Errors -join ' ' | Should -Match 'missing or invalid'
+        $Report.discovered = @('test_parser.valid'); $Report.failures = -1
+        $null = & $WriteReport
+        (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.valid') -ExpectedCommit $Commit).Errors -join ' ' | Should -Match 'counter is invalid'
+        $Report.failures = 0; $Report.testsRun = 0
+        $null = & $WriteReport
+        (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.valid') -ExpectedCommit $Commit).Errors -join ' ' | Should -Match 'counts differ'
+        $Report.testsRun = 1; $Report.manifestErrors = @('unregistered parameterized test')
+        $null = & $WriteReport
+        (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.valid') -ExpectedCommit $Commit).Errors -join ' ' | Should -Match 'manifest errors'
+    }
+
+    It 'detects invalid product classifications and JavaScript verification routes in the code inventory' {
+        $FixtureRoot = Join-Path $TestDrive 'code-inventory-boundaries'
+        $null = New-Item -ItemType Directory -Path (Join-Path $FixtureRoot 'scripts') -Force
+        $null = New-Item -ItemType Directory -Path (Join-Path $FixtureRoot 'docs/verification') -Force
+        [IO.File]::WriteAllText((Join-Path $FixtureRoot 'scripts/tool.ts'), 'export const tool = 1;')
+        [IO.File]::WriteAllText((Join-Path $FixtureRoot 'docs/verification/codeInventory.csv'), "path,kind,coverage_status,language,exclusion_reason,verification_system`r`nscripts/tool.ts,product-code,unknown,JavaScript/TypeScript,,none`r`n")
+        & git -C $FixtureRoot init --quiet
+        & git -C $FixtureRoot add --all -- .
+
+        $Result = Get-CodeInventoryValidation -RepositoryRoot $FixtureRoot
+
+        $Result.Errors -join ' ' | Should -Match 'unsupported coverage declaration|no compatible verification route'
+    }
+
+    It 'reports tracked-file inventory omissions, untracked entries, and category mismatches' {
+        $FixtureRoot = Join-Path $TestDrive 'tracked-inventory-boundaries'
+        $null = New-Item -ItemType Directory -Path (Join-Path $FixtureRoot 'docs') -Force
+        [IO.File]::WriteAllText((Join-Path $FixtureRoot 'README.md'), 'tracked')
+        $Inventory = "path,category,assigned_check,verification_status`r`nREADME.md,JSON,UTF-8 and links,assigned`r`nmissing.md,Markdown / policy / documentation,reference check,assigned`r`n"
+        [IO.File]::WriteAllText((Join-Path $FixtureRoot 'docs/trackedFileInventory.csv'), $Inventory)
+        & git -C $FixtureRoot init --quiet
+        & git -C $FixtureRoot add --all -- .
+
+        $Result = Get-TrackedFileInventoryValidation -RepositoryRoot $FixtureRoot
+
+        $Result.IsValid | Should -BeFalse
+        $Result.Errors -join ' ' | Should -Match 'category is inconsistent|missing from inventory|not tracked'
+    }
 }

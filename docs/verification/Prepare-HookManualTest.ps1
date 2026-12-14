@@ -6,6 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot '../../scripts/ManualHookAcl.psm1') -Force
 
 function Protect-ManualTestDirectory {
     [CmdletBinding()]
@@ -102,11 +103,10 @@ function Assert-ManualTestParentIsSafe {
         if ($ownerSid -notin $trustedSids) { throw 'A LocalAppData ancestor has an untrusted owner.' }
         $relevantRights = if ($ancestor -ieq $resolvedPath) { $baseRaceRights } else { $parentRaceRights }
         foreach ($rule in $acl.Access) {
-            if ($rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow) { continue }
-            if (($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0) { continue }
+            if ($ancestor -ine $resolvedPath -and ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0) { continue }
             try { $sid = $rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }
             catch { throw "Ancestor ACL at '$ancestor' contains an unresolvable principal; safe test creation cannot be verified." }
-            if ($sid -notin $trustedSids -and ($rule.FileSystemRights -band $relevantRights) -ne 0) {
+            if ($sid -notin $trustedSids -and (Test-ManualTestAclRuleIsUnsafe -Rule $rule -RelevantRights $relevantRights)) {
                 throw "Ancestor ACL at '$ancestor' grants a nontrusted principal rights that could replace a path component or race test creation; refusing."
             }
         }

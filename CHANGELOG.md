@@ -1,5 +1,6 @@
 # 改訂履歴
 ## 2026-12-14
+- CIのPowerShellログ・テスト結果・coverage・実行metadataをRUNNER_TEMPのrun/attempt別ディレクトリへ隔離し、Pester fixtureへの生成物混入を防止。Pester設定サンプルconsumer試験とACL継承専用ACEの安全判定を追加。最新セキュリティ再レビューで見つかった継承ACE指摘の修正を含む。検証結果と未達条件はDRAFTおよびrun artifactに記録。
 - StateHookのPester単体カバレッジを100%まで補い、unborn Git repositoryで終了コード非0でも`rev-parse HEAD`が文字列`HEAD`を返すケースで初期状態を生成しない修正を追加。テストランナーの実Git状態・実子プロセス・証拠不足統合テストと、Python/テンプレート証拠ゲート回帰テストを追加。
 - Hookと統合テストランナーのプロセス入口をテスト可能なアダプターに分離し、Pester内の検証と実CLI終了コード検証を併用。追跡済みMarkdownの作業ツリー欠損を検証器のFindingとして報告する回帰試験を追加。
 - 追跡済みテンプレートごとの検証契約と、方法・必須指標・対象commit/run・ツール版・生レポートSHA-256を照合するfail-closed証拠ゲートを追加。Hook手動試験の隔離ACL、祖先ACL検査、マーカー作成順、cleanup対象検証を強化し、securityReviewerの再レビューで必須指摘なしを確認。

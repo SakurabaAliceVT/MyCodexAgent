@@ -4,6 +4,8 @@
 
 "scripts/StateHook.psm1","product-code","pending","PowerShell","Hook event validation and response protocol extracted for same-process coverage; full indicator coverage not yet measured.","Pester line/instruction/method and child-process integration"
 
+"scripts/ManualHookAcl.psm1","product-code","pending","PowerShell","ACL inheritance classification extracted for safe Hook manual-test preparation; Codex event integration remains a separate verification.","Pester line/instruction/method and Windows ACL integration"
+
 "scripts/Invoke-Tests.ps1","product-code","pending","PowerShell","Quality-gate process entry adapter delegates to TestRunner.psm1; full indicator coverage not yet measured.","Pester module coverage plus process integration"
 
 "scripts/TestRunner.psm1","product-code","pending","PowerShell","Test orchestration and invocation evidence isolation extracted from the entry script; full indicator coverage not yet measured.","Pester line/instruction/method plus process integration"

@@ -45,3 +45,7 @@
 今回の文書記録commit 276a7d3 の初回Repository validationはDRAFT.md末尾改行欠落でV04 failとなり、統合計測は中断した。末尾CRLFを修復した本commitで再検証する。
 
 最新候補 `9182917f1a6bcea13d654ed77e9e8bd1ec05e6ba` のGitHub Actions Run `49223324875` はrepository-validationとstatic-analysisが成功、powershell-testsとrequired-checksが失敗。Pester 133件成功・2件失敗、0 skip/notRun。失敗2件はParserRuntime fixtureテストで、CIがPester実行中のログ・証拠をリポジトリ配下へ出力していたため、fixtureがそれらをGit登録しtrackedFileInventory違反となったもの。`.github/workflows/quality.yml`のPowerShellログ・結果・metadata・レポートをRUNNER_TEMPのrun/attempt別ディレクトリに移す修正と、テスト失敗finding表示を追加した。ローカルではPython 3.12.7、PyYAML 6.0.4、Pester 6.3.0で該当ParserRuntime/TemplateContractsを23/23成功。修正候補commitのCI再実行は未完了。製品PowerShellカバレッジは前回candidateで命令1789/2047、行920/1024、method43/44、テンプレート実測証拠は0/93であり、いずれも未達。Pesterサンプルconsumer試験を追加したが、93件証拠生成器は未実装。
+
+Run `49225245941`（対象 `d07203ad2a8776fbeaa47b8ea2bcc959b852585d`）では証拠ファイルのリポジトリ外隔離後、Pester136/136、skip/inconclusive/notRun各0、repository-validation/static-analysis成功を確認。統合品質ゲートはPowerShell未カバー（命令1,789/2,047、行920/1,024、method43/44）とテンプレート証拠0/93で失敗。Runの独立securityReviewer再レビューでLocalAppDataのinherit-only child ACEが作成競合を許すmedium指摘があり、修正作業中。quality workflowの対象証拠ArtifactをRUNNER_TEMPから正常保存した。修正コミット後のsecurity review/CIは未実施。
+
+Hook ACL指摘への修正: inherit-onlyなallow ACEでもContainerInherit/ObjectInheritで子へ適用され、作成・書込・削除・ACL変更等の関連権利を含む場合は安全性検査で拒否する判定を`ManualHookAcl.psm1`へ分離。ACLインテグレーションはWindows 11 LocalAppDataを直接変更せず、具体的なFileSystemAccessRuleを使った単体回帰テストで境界を検証。祖先ディレクトリでは現在有効なACLを確認し、LocalAppData自身では継承専用ACEも確認する。再レビュー結果は保留。
