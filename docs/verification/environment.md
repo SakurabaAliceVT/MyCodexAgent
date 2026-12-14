@@ -65,6 +65,16 @@
 - PSScriptAnalyzer 1.25.0: `scripts/`、`tests/`、`docs/verification/`の24 PowerShellファイルを検査しWarning/Error 0。
 - 品質ランナーは終了コード1。PowerShell未カバー箇所と、全テンプレート実測証拠がないことを理由にfail-closed。CI実行はpush後に別途確認する。
 
+## 候補commit 929bbaa の再検証
+
+`929bbaa48d33c7b4eb83814352da7d1f58e9b4a` のクリーン作業ツリーから実行。結果は一意な外部一時証拠ディレクトリに保存。
+
+- Pester 6.3.0: 97成功、0失敗、skip/inconclusive/notRun各0。Python unittest: 6成功、0失敗、skip 0。Python coverage.py 7.18.0: `scripts/ParseFormats.py` statements 149/149、branches 92/92。
+- PowerShell coverage: `Invoke-StateHook.ps1` instruction 0/8・line 0/4・method 0/1; `Invoke-Tests.ps1` 0/6・0/4・0/1; `ParserRuntime.psm1` 101/101・46/46・3/3; `QualityGate.psm1` 795/961・358/401・10/10; `StateHook.psm1` 55/97・37/65・4/4; `StateStore.psm1` 250/250・138/138・9/9; `Test-Repository.ps1` 209/257・125/142・1/2; `TestRunner.psm1` 245/335・147/197・9/9. 合計は命令1,655/2,015、行851/997、method36/39。全製品コード100%未達。
+- 統合品質ランナーはexit 1。全テンプレート実測証拠がなく、PowerShell対象にも未カバー項目があるため不合格。ファイル別・指標別診断およびraw reportを保存。
+- Python結果JSONを別途同じcommit `929bbaa48d33c7b4eb83814352da7d1f58e9b4a` で再読込し、必須試験6件、failure/error/skip 0、manifest error 0として検証pass。
+- Repository validatorは481追跡ファイルpass。PSScriptAnalyzer 1.25.0は24ファイルWarning/Error 0。GitHub Actionsで同一commitを再検証する結果は未取得。
+
 ## 公式仕様と範囲
 
 - [Codex hooks](https://developers.openai.com/codex/hooks/)、[Codex configuration reference](https://developers.openai.com/codex/config-reference/)、[Codex subagents](https://developers.openai.com/codex/subagents/) を構成キー・Hookイベント・Agent定義の照合資料とする。構文解析と仕様照合は実イベントの発火や全Agentの実行証拠を代替しない。
