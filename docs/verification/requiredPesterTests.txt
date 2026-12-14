@@ -2,7 +2,7 @@ Cross-language product code inventory detection.accepts a registered JavaScript 
 Cross-language product code inventory detection.detects an extensionless shebang executable outside the scripts directory
 Cross-language product code inventory detection.detects unregistered JavaScript module and CommonJS product files outside scripts
 Cross-language product code inventory detection.rejects a PowerShell-only verification route for JavaScript product code
-Cross-language product code inventory detection.accepts documented JavaScript aliases and PowerShell data template classification
+Quality report validation.accepts documented JavaScript aliases and PowerShell data template classification
 Isolated Hook manual-test preparation.protects the temporary Codex home, escapes emitted commands, and refuses reparse-point cleanup
 Manual Hook ACL inheritance policy.ignores deny ACEs and allow ACEs without path-race rights
 Manual Hook ACL inheritance policy.rejects an inherit-only child-directory ACE that grants a path race right
@@ -116,6 +116,14 @@ Quality report validation.validates every supported product language and rejects
 Quality report validation.validates evidence for every supported template verification method and raw report integrity
 Quality report validation.validates Python coverage JSON by normalized file path and exact statement and branch totals
 Quality test-run evidence isolation.binds quality evidence to one exact commit and rejects tracked or untracked worktree changes
+Test runner command and process boundaries.fails closed when the Pester command resolver returns no command
+Test runner command and process boundaries.fails closed when the Pester stage resolver returns no stage
+Test runner command and process boundaries.preserves a failing operating-system process exit after the real entry script invokes its runner
+Test runner command and process boundaries.resolves and invokes the configured Pester command with report collection enabled
+Test runner command and process boundaries.returns a successful operating-system process exit after the real entry script invokes its runner
+Test runner command and process boundaries.uses the installed-command lookup when no Pester command resolver is supplied
+Test runner command and process boundaries.uses the resolved Pester stage when every injected quality stage passes
+Test runner command and process boundaries.validates preflight template evidence when no evidence generator is provided
 Quality test-run evidence isolation.binds template evidence callbacks to the CI run and local fallback identifiers
 Quality test-run evidence isolation.builds the Pester run configuration and validates both generated reports through injected tools
 Quality test-run evidence isolation.captures a real child process output and zero exit status without starting Pester recursively
@@ -177,3 +185,4 @@ Template verification contracts.requires measured coverage ratios only for execu
 Template verification contracts.tests Markdown boundary links and Docker build-context consumer outcomes in isolation
 Template verification contracts.uses a controlled method and a classification-specific metric contract for every entry
 Template verification evidence gate.requires exact contracts, passing measured values, same-run raw reports, matching hashes, and every target
+Test runner command and process boundaries.confirms child-process Pester coverage cannot count the production exit statement from its grandchild
