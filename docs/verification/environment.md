@@ -12,14 +12,14 @@
 | 項目 | 確認値 | 検証範囲・制約 |
 | --- | --- | --- |
 | Windows | Windows 11 Pro 26H2 x64、build 26300.9974 | `Get-CimInstance Win32_OperatingSystem`、`Get-ComputerInfo`、Codex doctor、レジストリ値を照合。`ProductName`単独では判定していない。根拠と不一致は下記に記録 |
-| Codex CLI | 0.156.1 | `codex --version` / `codex --help`。Agent実行・隔離Codex設定読込・MCP接続は未検証 |
-| Codex Desktop | 26.1209.4107.0 x64 | ローカルAppx package情報。Hook導入/実イベント実行は未検証 |
-| PowerShell | 7.7.0 | PowerShell AST構文解析、状態管理回帰試験、検証器を実行 |
-| Python / PyYAML / coverage.py | Python 3.12.7 / PyYAML 6.0.4 / coverage.py 7.18.0 (temporary venv) | `ParseFormats.py`用 unittest 6件、149/149 statement・92/92 branch。Coverage.py全体に対する統合品質ゲートの再実行は未完 |
+| Codex CLI | 0.156.1 | 隔離CODEX_HOMEの設定読込と13 Skillのprompt-input認識を確認。Agent/MCP実行は401認証不足で未確認 |
+| Codex Desktop | 26.1209.5187.0 x64 installed; not running | Appx情報とCodex doctor。Hook導入/実イベント実行は未検証 |
+| PowerShell | 7.7.0 | Pester 6.3.0で統合174/174成功。PowerShell製品コード全計測指標100%は未達 |
+| Python / PyYAML / coverage.py | Python 3.12.7 / PyYAML 6.0.4 / coverage.py 7.18.0 (temporary venv) | 統合unittest 6/6、`ParseFormats.py` 149/149 statement・92/92 branch |
 | Node.js / npm / Playwright | 24.21.0 / 12.2.2 / @playwright/test 1.66.0 | 隔離E2Eサンプル1/1成功、Chromium 160.0.8195.19。全JavaScript/TypeScript/Webテンプレートの適用は未実施 |
-| .NET SDK | 10.0.403 | C#テンプレートのbuild/test/coverage実行は未実施 |
-| Java | 25.0.3 | JavaテンプレートはJava 21 toolchain対象。Gradle/Maven消費者による適用試験未実施 |
-| CMake | 4.2.3 | CMake最低版4.0.0以上。C/C++サンプルの実コンパイル未実施 |
+| .NET SDK | 10.0.403 | C# template settingsを一時サンプルでrestore/build/run成功。Pester等のtest・coverageとHTTPS開発証明書副作用の来歴は未確定 |
+| Java | 25.0.3 | `javac --release 21` probe compile/run成功。Gradle/Maven/Kotlin consumer適用は未実施 |
+| CMake / MSVC | CMake 4.2.3 / MSVC 19.51.36260.0 (VS 18 2026) | C/C++ sample各configure/build/CTest 1/1。VS 17 2022 presetは対象IDE未導入で失敗 |
 | Pester | 6.3.0（CurrentUser）、3.4.0（Windows PowerShell同梱） | PowerShell 7.7.0で統合61/61成功。quality runner全体はcoverage未達で不合格 |
 | PSScriptAnalyzer | 1.25.0（CurrentUser） | PowerShell 7.7.0で`scripts/`・`tests/`のWarning/Errorを解析 |
 | Go, Rust, Shell, Lua, Gradle | 対象版の実行環境を確認できず | 該当テンプレートのbuild/test/lint/coverageは未検証 |
@@ -33,7 +33,13 @@
 - [Microsoft Windows 11 release information](https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information) のVersion 26H2 (OS build 26300)表にはGeneral Availability Channelの2026-11 B build `26300.9974`が掲載されている。ローカルのbuild/UBRと一致する。
 - 判定: 複数のOS APIとCodex doctorがWindows 11 Pro x64を示し、DisplayVersion/build/UBRもMicrosoftの26H2公開情報に一致するため、本端末をWindows 11 Pro 26H2 x64 build 26300.9974として記録する。残る不一致はレジストリProductNameがWindows 10 Proを示す点であり、その値の由来・更新理由は本調査では確定していない。これはOS版実機検証全体の完了を意味しない。
 
-今回の統合quality runnerはPester 6.3.0で61/61、Python unittestで6/6成功。Pythonのcoverage reportは149/149 statement・92/92 branchだが、PowerShell対象指標が未達のためrunnerはexit 1。Repository validatorは作業ツリーの471追跡ファイルでpass。PSScriptAnalyzer 1.25.0は`scripts/`・`tests/`の10ファイル、および検証sampleのPowerShell 8ファイルをWarning/Error 0で解析した。coverage venvは一時領域にあり、リポジトリ管理対象外。GitHub Actionsではsetup-pythonの`pythonLocation`配下の`python.exe`を明示する。Run 49177567236は前回候補の品質ゲート未達であり、今回の変更を検証するCI実行はまだない。
+2026-12-14ローカル統合quality runner: Pester 6.3.0で174/174、Python unittest 6/6、ParseFormats.py statements 149/149・branches 92/92。対象commit `0d462eaba19138aa6a212df6d5a33363aa1ca230`、run `0b653185405b436eac50512859495bb9`。PowerShell全対象はinstructions 2,553/2,594、lines 1,258/1,267、methods 59/59。未カバーはInvoke-Tests.ps1 2 instructions、QualityGate.psm1 24 instructions/1 line、TemplateConsumerEvidence.psm1 2 instructions、TestRunner.psm1 13 instructions/11 lines。テンプレート証拠26/93、3失敗（Docker CLI 2、Go 1）、64未試行。統合品質ゲートはexit 1。
+
+その後、C/C++サンプル6ファイルを追加したstaged worktreeでRepository validatorを実行し、490追跡ファイル、template inventory 99件の割当整合を確認。これは新しいコミットの証拠ではない。C/C++テンプレートのconsumer trialは隔離copyでVS 18 2026により各1/1成功したが、coverageと最終commitに結び付いたraw evidenceは未作成。PSScriptAnalyzer 1.25.0はscripts/tests 21 PowerShellファイル、Warning/Error 0、AST parse error 0。
+
+coverage/PyYAML環境はPython 3.12.7のtemporary venv。Python launcherのAnaconda環境はPyYAML 6.0.1でcoverage未導入だったため、システム環境は変更せず、venv内へ要求既定版PyYAML 6.0.4とcoverage.py 7.18.0を導入して検証した。Java/.NETの一時consumer試験時に.NET HTTPS開発証明書のインストール表示が出たが、今回新規作成と確定できず、ユーザー証明書ストアはそれ以降変更・削除していない。
+
+GitHub Actionsはこの作業候補commitではまだ実行していない。既存run `49250306840` は前候補の失敗であり、本候補の品質証拠に流用しない。
 
 ## 今回の部分適用試験
 

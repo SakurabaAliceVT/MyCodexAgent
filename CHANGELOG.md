@@ -1,5 +1,6 @@
 # 改訂履歴
 ## 2026-12-14
+- Markdown template consumerで実構文解析と見出し構造を必須化し、ローカルリンクが0件の正当な文書も成功可能にした（存在するローカルリンクの欠損は引き続き失敗）。Invoke-Testsのプロセス入口を同一プロセスから検証できるアダプターへ整理し、回帰テストと必須テスト台帳を同期。C/C++の隔離適用サンプルを追加し、VS 2026 generatorで各CTest 1/1を実測。
 - テンプレートconsumer証拠生成をTestRunnerへ接続し、実測に成功したMarkdown・Git ignore・Docker/Compose・fixture項目だけをrun/commit付きで記録。未成功・未実施項目は証拠を出さず、93件完全一致のゲートを維持。JavaScriptの`.mjs`/`.cjs`設定を実行可能テンプレート台帳と追跡ファイル分類へ追加。
 - Repository validatorの既定ルートと失敗終了処理を計測可能な関数へ分離し、CLI子プロセスでexit codeを検証。PowerShell品質ゲートで単一追跡ファイル配列を正しく扱い、重複する`.mjs`/`.cjs`分類caseを除去。CIログ・結果・metadataをrun/attempt単位のRUNNER_TEMPへ隔離。
 - 品質ゲートの境界・未生成レポート失敗ケースを追加し、Pesterの必須テスト台帳を更新。template evidence検証とTestRunnerの異常系を補強。測定結果と品質ゲートの未達はDRAFTおよび同一runのArtifactへ記録。

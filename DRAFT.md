@@ -1,40 +1,30 @@
 # 残件（指示として適用しない）
 
-承認済み仕様・規程は `docs/finalImplementationSpec.md` と `AGENTS.md` から参照される文書に従う。本書は未完了事項と検証実績を管理し、新しい規程として適用しない。
+承認済み仕様・規程は `docs/finalImplementationSpec.md` と `AGENTS.md` から参照される文書に従う。本書は現在の残件を管理し、新しい規程として適用しない。
 
-## 現候補の検証実績
+## T01〜T11の残件
 
-対象commit: `cab5a0dd3ba8fae5a520592be7556d5ab42d0af0`。下記の証拠はこのcommitを対象とする。ローカル品質ランナー実行識別子は `0acf6e41913e4b359b4b12d77b4df690`。GitHub Actions Run `49249512700`、試行1、Artifact ID: Repository `16733415733`、Static analysis `16732602816`、PowerShell tests `16732264612`。
+- T01: Codex CLI/Desktop・認証付きMCP・全consumer環境の実動作と正式版範囲が未確定。
+- T02: 13 SkillのCodex prompt-input認識は確認したが、13 Agentと13 Skill全ての実動作、CLI/Desktopでの適用、MCP実接続は未確認。
+- T03/T04: C/C++の隔離サンプルは作成し、CMake 4.2.3・MSVC 19.51.36260.0で各CTest 1/1成功。既定のVS 17 2022 presetはこの端末にVS 2022がなく実行不能。その他の全言語・技術テンプレートconsumer試験と証拠生成は未完了。
+- T05/T06: 状態管理・Hookの単体および子プロセス試験は存在する。Codexの実イベント、trust操作、手動隔離試験は未完了。
+- T07/T08: 全製品コードの計測可能指標100%と統合自動品質ゲートは未達。直近の全体Pester実行では174/174成功、skip/inconclusive/notRun各0。PowerShellは2,553/2,594命令、1,258/1,267行、59/59 method。`Invoke-Tests.ps1` 24/26命令、`QualityGate.psm1` 948/972命令・402/403行、`TemplateConsumerEvidence.psm1` 492/494命令、`TestRunner.psm1` 342/355命令・197/208行が未達。Pythonは6/6成功、`ParseFormats.py` statements 149/149・branches 92/92。
+- T09: README、導入・更新手順、対応版、CHANGELOGの候補最終整合確認が残る。
+- T10: Repository validatorで追跡490ファイル、code inventory 11製品コード/9実行可能または設定テンプレート、template inventory 99件を照合しpass。全99件のconsumer適用試験、Codex正式consumer/実スキーマ検証は未完了。
+- T11: Windows 11 Pro 26H2 x64 build 26300.9974の複数情報源による確認は記録済み。Windows 11上での全機能、CLI/Desktop、全Agent/Skill/MCP/Hookの正式実機試験は未完了。
 
-- ローカルWindows 11 Pro x64、PowerShell 7.7.0、Pester 6.3.0、Python 3.12.7、PyYAML 6.0.4、coverage.py 7.18.0。
-- Pester: 170成功、失敗0、skip0、inconclusive0、未実行0。Pester/NUnit結果と170件の必須台帳が一致。
-- Python unittest: 6成功、失敗0、error0、skip0。`ParseFormats.py`: statements 149/149、branches 92/92 (100%)。
-- ローカルPowerShell総計: instructions 2,518/2,582 (97.52%)、lines 1,245/1,267 (98.26%)、methods 58/58 (100%)。未達ファイルはInvoke-Tests.ps1 instructions15/20,lines11/13; QualityGate.psm1 926/972,394/403; TestRunner.psm1 342/355,197/208。各10ファイルのPowerShell製品コードのファイル別実測は品質Artifactに保存。
-- CI PowerShell: Invoke-Tests.ps1 instructions15/20,lines11/13,methods3/3; QualityGate.psm1 926/972,394/403,10/10; TemplateConsumerEvidence.psm1 486/488,220/220,10/10; TestRunner.psm1 342/355,197/208,9/9。他の測定対象は全指標100%。計測差があるためCI値を独立の証拠として扱う。
-- テンプレートconsumer証拠はローカル19/93件(pass evidence)、失敗10、未試行64。CIは20/93、失敗9、未試行64。全件揃わず品質ゲート不合格。Docker CLI/Go consumer不足と一部Markdown測定条件未充足が主な阻害。
-- ローカルPSScriptAnalyzer: scripts/tests 21ファイル、Warning/Error 0（Information 44）。CI Static analysis success。Repository validationは484追跡ファイル、76通常テンプレート、93証拠契約を確認してsuccess。
-- CI Run `49249512700`: repository-validation success、static-analysis success、powershell-tests failure、required-checks failure。失敗原因はPowerShell coverage未達とtemplate evidence未完了。Artifactを含むRun URL: https://github.com/SakurabaAliceVT/MyCodexAgent/actions/runs/49249512700
+## 品質証拠と阻害事項
 
-## T01〜T11残件
+- PowerShell static analysis: scripts/tests 21ファイル、Warning/Error 0。AST parse error 0。
+- 最新ローカル統合実行の対象commitは `0d462eaba19138aa6a212df6d5a33363aa1ca230`（C/C++サンプル6件を台帳に加える前）。その実行でテンプレート証拠は93件中26件生成、3件失敗、64件未試行。失敗はDocker CLI consumerが2件、Go consumerが1件。新しいC/C++サンプル6件の試験は一時作業環境での実測であり、最終候補commitに結び付いた証拠ではない。
+- 実行環境はPython 3.12.7の一時venvでPyYAML 6.0.4、coverage.py 7.18.0。既存Anaconda環境は変更していない。Java/C# consumer試験時に.NET HTTPS開発証明書のインストール表示があったが、証明書の今回新規作成は確認できず、削除・変更していない。
+- CIは本候補commitで未実行。GitHub Actions最新結果・Artifactを取得するまでCI合格として扱わない。
+- Codex隔離homeには認証がなく、Agent実行とMCP接続試行が401で生成開始前に停止。通常CODEX_HOMEは変更していない。一時Codex probe削除はツールポリシーに拒否され、`C:\Users\sakurahaarisu\AppData\Local\Temp\MyCodexAgent-CodexProbe-b2fd3300ede542788fa69fba50719fd0` が残存。
 
-| タスク | 状態 | 未完了・未検証事項 |
-| --- | --- | --- |
-| T01 | 部分完了 | Windows/Codex/ツール版と追跡台帳を確認。Codex全形態と全公式consumerの実動作は未確認。 |
-| T02 | 未完了 | 13 Agent・13 Skillの定義を確認。全実動作、Desktop、認証付きMCPを未確認。 |
-| T03 | 部分完了 | 言語・技術台帳と`.mjs`/`.cjs`分類を更新。残テンプレート補完およびconsumer適用試験がある。 |
-| T04 | 部分完了 | Markdown、Git ignore、Docker/Compose、fixtureの証拠生成を実装。93対象全件の証拠は未完。 |
-| T05 | 部分完了 | 状態保存・復元・競合・破損等の単体/子プロセス試験あり。実機での中断・権限境界試験は未完。 |
-| T06 | 部分完了 | Hook ACL隔離は従前securityReviewer承認対象。入口・処理の単体/子プロセス試験あり。Codex実イベント・trust操作は未検証。 |
-| T07 | 部分完了 | Repository validation pass。全製品コード100% coverageは未達。 |
-| T08 | 未完了 | Pester/Pythonは成功。PowerShell命令・行coverage未達、テンプレート証拠未完、CI品質ゲート失敗。 |
-| T09 | 部分完了 | CHANGELOG・DRAFTを実績に合わせ更新。README・全導入/更新手順の最終整合確認が残る。 |
-| T10 | 部分完了 | 正式形式parser検査済み。全93 consumer試験・Codex正式schema/consumer検証は未完。 |
-| T11 | 未完了 | Windows 11 x64上の一部ツールを検証。Codex CLI/Desktop、Hook実イベント、全テンプレートの隔離実機試験は未完。 |
+## 独立レビュー・次ゲート
 
-## T12〜T14
-
-- T12 Sol High全規程整合性検証: 未実施。
+- Luna High通常独立レビュー: 自動品質ゲート未達のため未実施。
+- T12 Sol High全規程整合性検証: 未実施、未移行。
 - T13 Astra High最終独立レビュー: 未実施。
-- T14 正式リリース: 未実施。
-
-全製品コードの全計測可能coverage 100%、自動品質ゲート、全93対象の証拠、Windows/Codex実機試験、指定独立レビューが揃うまでリリース不可。未実施項目をpassとして記録しない。最終候補外のArtifactに対象commit/runと実測結果を保持し、証拠記録だけを目的に候補commitを循環更新しない。
+- T14正式リリース: 未実施。全自動品質条件、全テンプレート実証、Windows/Codex実機試験および指定レビュー完了前はリリース不可。
+- ユーザー手動操作: 隔離CODEX_HOMEでCodexにログインし、Docs MCPのみを承認してAgent/Skill/MCP実動作を試験する。Hook試験は最新候補に対応した隔離fixture上でCodexのHook trustを確認し、startup/compact/endと異常系の証拠を取得する。通常CODEX_HOMEや既存案件の設定・認証情報はコピーしない。
