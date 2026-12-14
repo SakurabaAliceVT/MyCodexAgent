@@ -1,5 +1,6 @@
 "path","category","assigned_check","verification_status"
 ".github/workflows/quality.yml","YAML","PyYAML safe parser; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
+".gitattributes","Other tracked","Git line-ending attribute for Docker verification sample","assigned; assignment is not a semantic/runtime pass"
 ".gitignore","Other tracked","Template/sample inventory and assigned consumer-specific check","assigned; assignment is not a semantic/runtime pass"
 "AGENTS.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
 "agents/architect.toml","TOML","Python tomllib syntax parse; consumer schema/semantics pending","assigned; assignment is not a semantic/runtime pass"
