@@ -17,7 +17,7 @@ Describe 'Template verification contracts' {
             }
             documentation = @{
                 Method = 'markdown-reference'
-                Metrics = @('markdownParsed','localLinksChecked','localLinksBroken')
+                Metrics = @('markdownParsed','markdownHeadingsFound','localLinksChecked','localLinksBroken')
             }
             'ignore-fragment' = @{
                 Method = 'ignore-semantics'
@@ -137,7 +137,7 @@ Describe 'Template verification contracts' {
         $markdownRows.Count | Should -BeGreaterThan 0
         $ignoreRows.Count | Should -BeGreaterThan 0
         $fixtureRows.Count | Should -BeGreaterThan 0
-        $evidence.Results | Where-Object methodId -eq 'markdown-reference' | ForEach-Object { $_.metrics.localLinksChecked | Should -BeGreaterThan 0; $_.metrics.localLinksBroken | Should -Be 0 }
+        $evidence.Results | Where-Object methodId -eq 'markdown-reference' | ForEach-Object { $_.metrics.markdownParsed | Should -Be 1; $_.metrics.markdownHeadingsFound | Should -BeGreaterThan 0; $_.metrics.localLinksChecked | Should -BeGreaterOrEqual 0; $_.metrics.localLinksBroken | Should -Be 0 }
         $evidence.Results | Where-Object methodId -eq 'ignore-semantics' | ForEach-Object { $_.metrics.ignoredPathsObserved | Should -Be $_.metrics.ignoredPathsExpected; $_.metrics.retainedPathsObserved | Should -Be $_.metrics.retainedPathsExpected; $_.metrics.unexpectedTrackedPaths | Should -Be 0 }
         $dotenvRow = $fixtureRows | Where-Object path -eq 'docs/verification/samples/frameworks/docker/.env'
         if ($dotenvRow) {
@@ -332,11 +332,11 @@ Describe 'Template verification contracts' {
         $fixtureRoot = Join-Path $TestDrive 'consumer-clean-repository'
         $null = New-Item -ItemType Directory -Path (Join-Path $fixtureRoot 'docs/verification') -Force
         $null = New-Item -ItemType Directory -Path (Join-Path $fixtureRoot 'templates') -Force
-        [IO.File]::WriteAllText((Join-Path $fixtureRoot 'templates/index.md'), '[target](target.md)')
+        [IO.File]::WriteAllText((Join-Path $fixtureRoot 'templates/index.md'), '# consumer index')
         [IO.File]::WriteAllText((Join-Path $fixtureRoot 'templates/target.md'), '# consumer target')
         $contracts = @(
-            [pscustomobject]@{ path='templates/index.md'; classification='documentation'; method_id='markdown-reference'; required_metrics='markdownParsed;localLinksChecked;localLinksBroken' },
-            [pscustomobject]@{ path='templates/untracked.md'; classification='documentation'; method_id='markdown-reference'; required_metrics='markdownParsed;localLinksChecked;localLinksBroken' }
+            [pscustomobject]@{ path='templates/index.md'; classification='documentation'; method_id='markdown-reference'; required_metrics='markdownParsed;markdownHeadingsFound;localLinksChecked;localLinksBroken' },
+            [pscustomobject]@{ path='templates/untracked.md'; classification='documentation'; method_id='markdown-reference'; required_metrics='markdownParsed;markdownHeadingsFound;localLinksChecked;localLinksBroken' }
         )
         $contracts | Export-Csv -LiteralPath (Join-Path $fixtureRoot 'docs/verification/templateVerificationContracts.csv')
         & git -C $fixtureRoot init --quiet
@@ -353,8 +353,16 @@ Describe 'Template verification contracts' {
         $evidence.Report.worktreeClean | Should -BeTrue
         $evidence.Report.worktreeHead | Should -Be $commit
         $evidence.VerifiedCount | Should -Be 1
+        $evidence.Results[0].metrics.markdownHeadingsFound | Should -BeGreaterThan 0
+        $evidence.Results[0].metrics.localLinksChecked | Should -Be 0
         $evidence.Failures.Count | Should -Be 1
         $evidence.Failures[0].Path | Should -Be 'templates/untracked.md'
+        $completeReportPath = Join-Path $TestDrive 'zero-link-markdown-complete.json'
+        @{ schemaVersion=1; status='complete'; commit=$commit; runId=$runId; results=@($evidence.Results) } | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $completeReportPath -Encoding utf8
+        $passingContractPath = Join-Path $TestDrive 'zero-link-markdown-contract.csv'
+        @($contracts[0]) | Export-Csv -LiteralPath $passingContractPath
+        $gate = Get-TemplateEvidenceValidation -ReportPath $completeReportPath -ExpectedPaths @('templates/index.md') -ExpectedCommit $commit -ContractPath $passingContractPath -EvidenceRoot $evidenceDirectory -ExpectedRunId $runId
+        $gate.IsValid | Should -BeTrue -Because ($gate.Errors -join '; ')
         { Invoke-TemplateConsumerEvidence -RepositoryRoot $fixtureRoot -EvidenceDirectory (Join-Path $TestDrive 'stale-evidence') -ExpectedCommit ('0' * 40) -ExpectedRunId $runId -ExpectedPaths @('templates/index.md') } | Should -Throw '*does not match*'
         { Invoke-TemplateConsumerEvidence -RepositoryRoot $fixtureRoot -EvidenceDirectory (Join-Path $TestDrive 'bad-run-evidence') -ExpectedCommit $commit -ExpectedRunId ' ' -ExpectedPaths @('templates/index.md') } | Should -Throw '*full lowercase commit and nonempty run*'
         [IO.File]::WriteAllText((Join-Path $fixtureRoot 'untracked.txt'), 'dirty')

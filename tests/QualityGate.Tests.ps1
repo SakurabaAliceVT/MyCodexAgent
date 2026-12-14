@@ -150,6 +150,37 @@ Describe 'Quality report validation' {
         (Get-PythonCoverageReportValidation -ReportPath $PythonReport -ExpectedFiles @() -RepositoryRoot $TestDrive -RequiredVersion '7.18.0').IsValid | Should -BeFalse
     }
 
+    It 'rejects Python coverage documents with missing top-level objects and source summaries' {
+        $ReportPath = Join-Path $TestDrive 'python-coverage-missing-objects.json'
+        $ValidParts = @{
+            meta = @{ version = '7.18.0' }
+            files = @{ 'scripts/ParseFormats.py' = @{ summary = @{ num_statements=1; covered_lines=1; missing_lines=0; num_branches=1; covered_branches=1; missing_branches=0 } } }
+            totals = @{ num_statements=1; covered_lines=1; missing_lines=0; num_branches=1; covered_branches=1; missing_branches=0 }
+        }
+        $NonObjectRoot = '["unexpected"]'
+        [IO.File]::WriteAllText($ReportPath, $NonObjectRoot)
+        $InvalidRoot = Get-PythonCoverageReportValidation -ReportPath $ReportPath -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $TestDrive -RequiredVersion '7.18.0'
+        $InvalidRoot.IsValid | Should -BeFalse
+        $InvalidRoot.Errors -join ' ' | Should -Match 'missing required meta, files, or totals objects'
+
+        foreach ($InvalidShape in @(
+            @{ meta = $null; files = $ValidParts.files; totals = $ValidParts.totals },
+            @{ meta = $ValidParts.meta; files = $null; totals = $ValidParts.totals },
+            @{ meta = $ValidParts.meta; files = $ValidParts.files; totals = $null }
+        )) {
+            $InvalidShape | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+            $Result = Get-PythonCoverageReportValidation -ReportPath $ReportPath -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $TestDrive -RequiredVersion '7.18.0'
+            $Result.IsValid | Should -BeFalse
+            $Result.Errors -join ' ' | Should -Match 'malformed|missing required meta, files, or totals objects'
+        }
+
+        $ValidParts.files['scripts/ParseFormats.py'] = @{ summary = $null }
+        $ValidParts | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        $MissingSummary = Get-PythonCoverageReportValidation -ReportPath $ReportPath -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $TestDrive -RequiredVersion '7.18.0'
+        $MissingSummary.IsValid | Should -BeFalse
+        $MissingSummary.Errors -join ' ' | Should -Match 'source summary is missing'
+    }
+
     It 'matches tracked product code and executable templates to the code inventory' {
         $FixtureRoot = Join-Path $TestDrive 'code-inventory-fixture'
         $null = New-Item -ItemType Directory -Path (Join-Path $FixtureRoot 'scripts') -Force
@@ -223,6 +254,18 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $EmptyInventoryRoot = Join-Path $TestDrive 'missing-tracked-inventory'
         $null = New-Item -ItemType Directory -Path $EmptyInventoryRoot
         (Get-TrackedFileInventoryValidation -RepositoryRoot $EmptyInventoryRoot).Errors -join ' ' | Should -Match 'missing'
+
+        [IO.File]::WriteAllText($InventoryPath, "path,category,assigned_check,verification_status`r`nREADME.md,,,`r`n")
+        & git -C $FixtureRoot add -- docs/trackedFileInventory.csv
+        $Incomplete = Get-TrackedFileInventoryValidation -RepositoryRoot $FixtureRoot
+        $Incomplete.IsValid | Should -BeFalse
+        $Incomplete.Errors -join ' ' | Should -Match 'missing path, category, check assignment, or status'
+
+        [IO.File]::WriteAllText($InventoryPath, "path,path,category,assigned_check,verification_status`r`nREADME.md,README.md,Markdown / policy / documentation,UTF-8 and links,assigned`r`n")
+        & git -C $FixtureRoot add -- docs/trackedFileInventory.csv
+        $Malformed = Get-TrackedFileInventoryValidation -RepositoryRoot $FixtureRoot
+        $Malformed.IsValid | Should -BeFalse
+        $Malformed.Errors -join ' ' | Should -Match 'malformed'
     }
 
     It 'classifies tracked configuration, script, Gradle, and JavaScript module extensions' {
@@ -295,6 +338,20 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         [IO.File]::WriteAllText((Join-Path $EmptyGitRoot 'docs/verification/templateInventory.csv'), "path,classification,verification_method,verification_status,evidence_reference`n")
         & git -C $EmptyGitRoot add --all -- .
         (Get-TemplateInventoryValidation -RepositoryRoot $EmptyGitRoot).Errors -join ' ' | Should -Match 'empty|could not enumerate'
+
+        $NoGitRoot = Join-Path $TestDrive 'template-inventory-without-git'
+        $null = New-Item -ItemType Directory -Path (Join-Path $NoGitRoot 'docs/verification') -Force
+        [IO.File]::WriteAllText((Join-Path $NoGitRoot 'docs/verification/templateInventory.csv'), "path,classification,verification_method,verification_status,evidence_reference`r`n")
+        $NoGitResult = Get-TemplateInventoryValidation -RepositoryRoot $NoGitRoot
+        $NoGitResult.IsValid | Should -BeFalse
+        $NoGitResult.Errors -join ' ' | Should -Match 'malformed|could not enumerate'
+
+        $MalformedRoot = Join-Path $TestDrive 'template-inventory-malformed-csv'
+        $null = New-Item -ItemType Directory -Path (Join-Path $MalformedRoot 'docs/verification') -Force
+        [IO.File]::WriteAllText((Join-Path $MalformedRoot 'docs/verification/templateInventory.csv'), "path,path,classification,verification_method,verification_status,evidence_reference`r`nitem,item,configuration,consumer,notRun,ref`r`n")
+        $Malformed = Get-TemplateInventoryValidation -RepositoryRoot $MalformedRoot
+        $Malformed.IsValid | Should -BeFalse
+        $Malformed.Errors -join ' ' | Should -Match 'malformed'
 
         $Root = Join-Path $TestDrive 'template-inventory-invalid-rows'
         $null = New-Item -ItemType Directory -Path (Join-Path $Root 'templates/sample') -Force
@@ -377,13 +434,14 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
 
     It 'validates evidence for every supported template verification method and raw report integrity' {
         $Root = Join-Path $TestDrive 'template-evidence'
-        $null = New-Item -ItemType Directory -Path $Root
+        $RawRoot = Join-Path $Root 'raw'
+        $null = New-Item -ItemType Directory -Path $RawRoot -Force
         $Commit = 'a' * 40
         $RunId = 'run-123'
         $Definitions = @(
             @{ path='templates/app'; method='application-quality'; metrics=@{ testsDiscovered=1; testsRun=1; testsPassed=1; testsFailed=0; coverageStatementsCovered=2; coverageStatementsTotal=2; coverageBranchesCovered=1; coverageBranchesTotal=1; coverageFunctionsCovered=1; coverageFunctionsTotal=1 } },
             @{ path='templates/config'; method='consumer-configuration'; metrics=@{ syntaxParsePassed=1; consumerLoadPassed=1; consumerAssertionsPassed=1; consumerAssertionsFailed=0 } },
-            @{ path='templates/docs'; method='markdown-reference'; metrics=@{ markdownParsed=1; localLinksChecked=1; localLinksBroken=0 } },
+            @{ path='templates/docs'; method='markdown-reference'; metrics=@{ markdownParsed=1; markdownHeadingsFound=1; localLinksChecked=1; localLinksBroken=0 } },
             @{ path='templates/ignore'; method='ignore-semantics'; metrics=@{ ignoredPathsExpected=1; ignoredPathsObserved=1; retainedPathsExpected=1; retainedPathsObserved=1; unexpectedTrackedPaths=0 } },
             @{ path='templates/fixture'; method='fixture-consumer'; metrics=@{ consumerLoaded=1; consumerAssertionsPassed=1; consumerAssertionsFailed=0 } }
         )
@@ -392,10 +450,11 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $Contracts | Export-Csv -LiteralPath $ContractPath
         $Rows = foreach ($Definition in $Definitions) {
             $Raw = [ordered]@{ path=$Definition.path; commit=$Commit; runId=$RunId; methodId=$Definition.method; tool='validator'; toolVersion='1.0.0'; result='pass'; metrics=$Definition.metrics }
-            $RawPath = Join-Path $Root ($Definition.path.Replace('/', '_') + '.json')
+            $RawName = $Definition.path.Replace('/', '_') + '.json'
+            $RawPath = Join-Path $RawRoot $RawName
             $RawJson = ConvertTo-Json -InputObject $Raw -Compress -Depth 8
             [IO.File]::WriteAllText($RawPath, $RawJson, [Text.UTF8Encoding]::new($false))
-            [pscustomobject]@{ path=$Definition.path; commit=$Commit; runId=$RunId; methodId=$Definition.method; tool='validator'; toolVersion='1.0.0'; result='pass'; metrics=$Definition.metrics; rawReport=@{ path=[IO.Path]::GetFileName($RawPath); sha256=(Get-FileHash $RawPath -Algorithm SHA256).Hash.ToLowerInvariant() } }
+            [pscustomobject]@{ path=$Definition.path; commit=$Commit; runId=$RunId; methodId=$Definition.method; tool='validator'; toolVersion='1.0.0'; result='pass'; metrics=$Definition.metrics; rawReport=@{ path="raw/$RawName"; sha256=(Get-FileHash $RawPath -Algorithm SHA256).Hash.ToLowerInvariant() } }
         }
         $ReportPath = Join-Path $Root 'report.json'
         $Report = @{ schemaVersion=1; status='complete'; commit=$Commit; runId=$RunId; results=@($Rows) }
@@ -587,6 +646,17 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
         $UnknownMethod = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
         $UnknownMethod.Errors -join ' ' | Should -Match 'mismatched|unknown verification method'
+
+        $UnknownContractPath = Join-Path $Root 'contract-unknown.csv'
+        [pscustomobject]@{ path=$Path; method_id='unknown-method'; required_metrics='syntaxParsePassed;consumerLoadPassed;consumerAssertionsPassed;consumerAssertionsFailed' } | Export-Csv -LiteralPath $UnknownContractPath
+        $Report.results[0].methodId = 'unknown-method'
+        $Raw.methodId = 'unknown-method'
+        $Raw | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $RawPath -Encoding utf8
+        $Report.results[0].rawReport.sha256 = (Get-FileHash $RawPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        $UnknownMethodId = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $UnknownContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
+        $UnknownMethodId.Errors -join ' ' | Should -Match 'unknown verification method'
+
         $Report.results = @()
         $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
         $MissingResult = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
@@ -683,6 +753,23 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $Rows | Export-Csv -LiteralPath (Join-Path $Root 'docs/verification/codeInventory.csv') -NoTypeInformation
         & git -C $Root add -- docs/verification/codeInventory.csv
         (Get-CodeInventoryValidation -RepositoryRoot $Root).Errors -join ' ' | Should -Match 'unsupported kind'
+    }
+
+    It 'rejects incomplete code classifications and language declarations that disagree with the file extension' {
+        $Root = Join-Path $TestDrive 'code-inventory-invalid-classifications'
+        $null = New-Item -ItemType Directory -Path (Join-Path $Root 'scripts') -Force
+        $null = New-Item -ItemType Directory -Path (Join-Path $Root 'docs/verification') -Force
+        [IO.File]::WriteAllText((Join-Path $Root 'scripts/incomplete.ps1'), 'Write-Output 1')
+        [IO.File]::WriteAllText((Join-Path $Root 'scripts/wrong-language.py'), 'print(1)')
+        $Inventory = "path,kind,coverage_status,language,exclusion_reason,verification_system`r`nscripts/incomplete.ps1,product-code,pending,PowerShell,,Pester`r`nscripts/wrong-language.py,product-code,pending,PowerShell,,Pester`r`n"
+        [IO.File]::WriteAllText((Join-Path $Root 'docs/verification/codeInventory.csv'), $Inventory)
+        & git -C $Root init --quiet
+        & git -C $Root add --all -- .
+
+        $Result = Get-CodeInventoryValidation -RepositoryRoot $Root
+
+        $Result.IsValid | Should -BeFalse
+        $Result.Errors -join ' ' | Should -Match 'language does not match|incomplete classification'
     }
 
     It 'registers executable JavaScript module templates by their relative paths' {

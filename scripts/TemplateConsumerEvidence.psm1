@@ -27,6 +27,7 @@ function Get-TemplateMarkdownMeasurement {
     $document = ConvertFrom-Markdown -Path $source
     $localChecked = 0
     $broken = [Collections.Generic.List[string]]::new()
+    $headingsFound = @([Markdig.Syntax.MarkdownObjectExtensions]::Descendants($document.Tokens) | Where-Object { $_ -is [Markdig.Syntax.HeadingBlock] }).Count
     $root = [IO.Path]::GetFullPath($RepositoryRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
     $parent = Split-Path -Parent $source
     $links = @([Markdig.Syntax.MarkdownObjectExtensions]::Descendants($document.Tokens) | Where-Object { $_ -is [Markdig.Syntax.Inlines.LinkInline] })
@@ -47,7 +48,7 @@ function Get-TemplateMarkdownMeasurement {
         $resolvedRelative = [IO.Path]::GetRelativePath($RepositoryRoot, $resolved).Replace('\', '/')
         if (-not (Test-Path -LiteralPath $resolved -PathType Leaf) -or -not $TrackedPaths.Contains($resolvedRelative)) { $broken.Add($url) }
     }
-    return [pscustomobject]@{ MarkdownParsed = 1; LocalLinksChecked = $localChecked; LocalLinksBroken = $broken.Count; BrokenTargets = @($broken) }
+    return [pscustomobject]@{ MarkdownParsed = 1; MarkdownHeadingsFound = $headingsFound; LocalLinksChecked = $localChecked; LocalLinksBroken = $broken.Count; BrokenTargets = @($broken) }
 }
 
 function Get-IgnorePatternProbePath {
@@ -243,8 +244,8 @@ function Invoke-TemplateConsumerEvidence {
                     $tool = 'PowerShell ConvertFrom-Markdown / Markdig'
                     $version = "$($PSVersionTable.PSVersion);$([Markdig.Markdown].Assembly.GetName().Version)"
                     $observations = @{ brokenTargets = @($metrics.BrokenTargets) }
-                    $metrics = @{ markdownParsed=$metrics.MarkdownParsed; localLinksChecked=$metrics.LocalLinksChecked; localLinksBroken=$metrics.LocalLinksBroken }
-                    if ($metrics.localLinksChecked -le 0 -or $metrics.localLinksBroken -ne 0) { throw 'Markdown did not provide passing local-reference measurements.' }
+                    $metrics = @{ markdownParsed=$metrics.MarkdownParsed; markdownHeadingsFound=$metrics.MarkdownHeadingsFound; localLinksChecked=$metrics.LocalLinksChecked; localLinksBroken=$metrics.LocalLinksBroken }
+                    if ($metrics.markdownHeadingsFound -le 0 -or $metrics.localLinksBroken -ne 0) { throw 'Markdown did not pass parser, structure, and local-reference measurements.' }
                 }
                 'ignore-semantics' {
                     if ([IO.Path]::GetFileName($relative) -ceq '.dockerignore') {
