@@ -107,7 +107,7 @@ Describe 'Template verification contracts' {
         $evidence.ExpectedCount | Should -Be 29
         ($evidence.VerifiedCount + $evidence.Failures.Count) | Should -Be $expectedPaths.Count
         $evidence.ReportPath | Should -Exist
-        $evidence.Report.status | Should -Be 'partial'
+        $evidence.Report.status | Should -Be $(if ($evidence.Failures.Count -eq 0) { 'complete' } else { 'partial' })
         $evidence.Report.commit | Should -Be $commit
         $evidence.Report.runId | Should -Be $runId
         $evidence.Report.worktreeHead | Should -Be $commit
@@ -156,6 +156,20 @@ Describe 'Template verification contracts' {
         $qualityGate = Get-TemplateEvidenceValidation -ReportPath $completeReportPath -ExpectedPaths $passingPaths -ExpectedCommit $commit -ContractPath $passingContractPath -EvidenceRoot $evidenceDirectory -ExpectedRunId $runId
         $qualityGate.IsValid | Should -BeTrue -Because ($qualityGate.Errors -join '; ')
         $qualityGate.VerifiedCount | Should -Be $evidence.VerifiedCount
+
+        $selectedPath = 'templates/common/.gitignore'
+        $selectedEvidenceDirectory = Join-Path $TestDrive 'selected-consumer-evidence'
+        $null = New-Item -ItemType Directory -Path $selectedEvidenceDirectory -Force
+        $selectedContractPath = Join-Path $selectedEvidenceDirectory 'selected-contracts.csv'
+        $selectedContracts = @($script:Contracts | Where-Object path -CEQ $selectedPath)
+        $selectedContracts | Export-Csv -LiteralPath $selectedContractPath -NoTypeInformation
+        $selectedEvidence = Invoke-TemplateConsumerEvidence -RepositoryRoot $repositoryRoot -EvidenceDirectory $selectedEvidenceDirectory -ExpectedCommit $commit -ExpectedRunId $runId -ExpectedPaths @($selectedPath) -RepositoryStateProvider $cleanState
+        $selectedEvidence.Report.status | Should -Be 'complete'
+        $selectedGate = Get-TemplateEvidenceValidation -ReportPath $selectedEvidence.ReportPath -ExpectedPaths @($selectedPath) -ExpectedCommit $commit -ContractPath $selectedContractPath -EvidenceRoot $selectedEvidenceDirectory -ExpectedRunId $runId
+        $selectedGate.IsValid | Should -BeTrue -Because ($selectedGate.Errors -join '; ')
+        $incompleteGlobalGate = Get-TemplateEvidenceValidation -ReportPath $selectedEvidence.ReportPath -ExpectedPaths @($script:Contracts | ForEach-Object path) -ExpectedCommit $commit -ContractPath (Join-Path $repositoryRoot 'docs/verification/templateVerificationContracts.csv') -EvidenceRoot $selectedEvidenceDirectory -ExpectedRunId $runId
+        $incompleteGlobalGate.IsValid | Should -BeFalse
+
         $dirtyState = { param($Root) [pscustomobject]@{ IsClean=$false; Commit=(& git -C $Root rev-parse HEAD).Trim(); ChangedPaths=@(' M tests/TemplateContracts.Tests.ps1') } }.GetNewClosure()
         { Invoke-TemplateConsumerEvidence -RepositoryRoot $repositoryRoot -EvidenceDirectory (Join-Path $TestDrive 'dirty-evidence') -ExpectedCommit $commit -ExpectedRunId $runId -ExpectedPaths $expectedPaths -RepositoryStateProvider $dirtyState } | Should -Throw '*clean worktree*'
     }

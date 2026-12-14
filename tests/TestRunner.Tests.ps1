@@ -193,6 +193,19 @@ Describe 'Quality test-run evidence isolation' {
         }
     }
 
+    It 'rejects a report-path provider result that escapes the isolated evidence directory' {
+        $runDirectory = New-QualityEvidenceDirectory -BaseDirectory $TestDrive -Confirm:$false
+        Mock Join-Path -ModuleName TestRunner -MockWith {
+            param($Path, $ChildPath)
+            if ($ChildPath -eq 'template-evidence.json') {
+                return [IO.Path]::GetFullPath([IO.Path]::Combine($Path, '..', 'escaped-template-evidence.json'))
+            }
+            return [IO.Path]::Combine($Path, $ChildPath)
+        }
+
+        { Get-TemplateEvidenceReportPath -EvidenceDirectory $runDirectory } | Should -Throw '*escaped its isolated run directory*'
+    }
+
     It 'fails when the configured evidence root is a file' {
         $filePath = Join-Path $TestDrive 'not-a-directory'
         [IO.File]::WriteAllText($filePath, 'fixture')
@@ -412,6 +425,26 @@ Describe 'Quality test-run evidence isolation' {
         $stage.CoveragePath | Should -Be (Join-Path $runDirectory 'powershell-coverage.xml')
     }
 
+    It 'invokes the installed Pester command when no test invoker is injected' {
+        Mock Invoke-Pester -ModuleName TestRunner -MockWith {
+            param($Configuration)
+            if (-not $Configuration.Run.PassThru -or -not $Configuration.CodeCoverage.Enabled -or -not $Configuration.TestResult.Enabled) {
+                throw 'Default Pester invocation received an incomplete quality configuration.'
+            }
+            [pscustomobject]@{ FailedCount = 0; PassedCount = 7 }
+        }
+        $validReport = { param($path, $requiredPath, $repository) [pscustomobject]@{ IsValid = [bool]$path -and [bool]$requiredPath -and [bool]$repository; Errors = @() } }
+        $validCoverage = { param($path, $files, $repository) [pscustomobject]@{ IsValid = [bool]$path -and $files.Count -gt 0 -and [bool]$repository; Errors = @(); Metrics = @() } }
+        $runDirectory = New-QualityEvidenceDirectory -BaseDirectory $TestDrive -Confirm:$false
+
+        $stage = Invoke-PesterQualityStage -ScriptsDirectory (Join-Path $PSScriptRoot '..\scripts') -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -EvidenceDirectory $runDirectory -PowerShellPaths @('scripts/TestRunner.psm1') -PowerShellTargets @((Join-Path (Split-Path -Parent $PSScriptRoot) 'scripts/TestRunner.psm1')) -TestReportValidator $validReport -CoverageReportValidator $validCoverage
+
+        $stage.Result.PassedCount | Should -Be 7
+        $stage.TestValidation.IsValid | Should -BeTrue
+        $stage.CoverageValidation.IsValid | Should -BeTrue
+        Should -Invoke Invoke-Pester -ModuleName TestRunner -Times 1 -Exactly
+    }
+
     It 'fails the Pester stage when the default report validators find missing reports' {
         $runDirectory = New-QualityEvidenceDirectory -BaseDirectory $TestDrive -Confirm:$false
         $invoker = {
@@ -447,6 +480,58 @@ Describe 'Quality test-run evidence isolation' {
         $stage = Invoke-PesterQualityStage -ScriptsDirectory $scriptsDirectory -RepositoryRoot $fixtureRoot -EvidenceDirectory $runDirectory -PowerShellPaths @('scripts/fixture.psm1') -PowerShellTargets @((Join-Path $scriptsDirectory 'fixture.psm1')) -TestInvoker $testInvoker -TestReportValidator $validReport -CoverageReportValidator $validCoverage
 
         $stage.Result.PassedCount | Should -Be 3
+    }
+
+    It 'routes the integrated runner through the default Pester quality stage when no stage is injected' {
+        Mock Invoke-PesterQualityStage -ModuleName TestRunner -MockWith {
+            param($ScriptsDirectory, $RepositoryRoot, $EvidenceDirectory, $PowerShellPaths, $PowerShellTargets)
+            if (-not (Test-Path -LiteralPath $ScriptsDirectory -PathType Container) -or [string]::IsNullOrWhiteSpace($RepositoryRoot) -or
+                -not (Test-Path -LiteralPath $EvidenceDirectory -PathType Container) -or $PowerShellPaths.Count -eq 0 -or $PowerShellTargets.Count -eq 0) {
+                throw 'Integrated default Pester stage received incomplete inventory or evidence inputs.'
+            }
+            Get-FakeRunnerPesterResult
+        }
+        $pythonStage = { Get-FakeRunnerPythonResult }
+        $evidenceStage = { [pscustomobject]@{ IsValid = $true; Errors = @() } }
+
+        $result = Invoke-RepositoryTestRunner -ScriptsDirectory (Join-Path $PSScriptRoot '..\scripts') -Preflight { Get-FakeRunnerPreflight } -PythonStage $pythonStage -EvidenceStage $evidenceStage
+
+        $result | Should -Be 0
+        Should -Invoke Invoke-PesterQualityStage -ModuleName TestRunner -Times 1 -Exactly
+    }
+
+    It 'generates and copies consumer evidence on the default integrated runner path' {
+        $fixtureRoot = Join-Path $TestDrive 'default-consumer-evidence-runner'
+        $scriptsDirectory = Join-Path $fixtureRoot 'scripts'
+        $verificationDirectory = Join-Path $fixtureRoot 'docs/verification'
+        $null = New-Item -ItemType Directory -Path $scriptsDirectory,$verificationDirectory -Force
+        [IO.File]::WriteAllText((Join-Path $scriptsDirectory 'fixture.ps1'), 'Write-Output fixture', [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $scriptsDirectory 'fixture.py'), 'print("fixture")', [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $verificationDirectory 'codeInventory.csv'), "path,kind,language,verification_system,coverage_status,exclusion_reason`nscripts/fixture.ps1,product-code,PowerShell,Pester,measured,`nscripts/fixture.py,product-code,Python,unittest,measured,`n", [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $verificationDirectory 'templateInventory.csv'), "path,classification,verification_method,verification_status,evidence_reference`ndocs/verification/samples/frameworks/docker/.env,fixture-data,fixture consumer,notRun,not-run`n", [Text.UTF8Encoding]::new($false))
+        Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'docs/verification/templateVerificationContracts.csv') -Destination $verificationDirectory
+        & git -C $fixtureRoot init --quiet
+        & git -C $fixtureRoot config user.name 'MyCodexAgent test'
+        & git -C $fixtureRoot config user.email 'mycodexagent-test@example.invalid'
+        & git -C $fixtureRoot add -- .
+        & git -C $fixtureRoot -c commit.gpgsign=false commit --quiet -m 'default consumer evidence fixture'
+        $LASTEXITCODE | Should -Be 0
+
+        Mock Get-CodeInventoryValidation -ModuleName TestRunner -MockWith { [pscustomobject]@{ IsValid = $true; Errors = @() } }
+        Mock Get-TemplateInventoryValidation -ModuleName TestRunner -MockWith { [pscustomobject]@{ IsValid = $true; Errors = @() } }
+        Mock Invoke-PesterQualityStage -ModuleName TestRunner -MockWith { Get-FakeRunnerPesterResult }
+        Mock Invoke-PythonQualityStage -ModuleName TestRunner -MockWith { Get-FakeRunnerPythonResult }
+
+        $result = Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory -PesterModuleResolver { Get-Module Pester -ListAvailable | Sort-Object Version -Descending | Select-Object -First 1 }
+
+        $result | Should -Be 1 -Because 'the fixture contract intentionally points to a path absent from the tracked fixture repository'
+        $runDirectories = @(Get-ChildItem -LiteralPath $env:MYCODEXAGENT_EVIDENCE_DIR -Directory)
+        $runDirectories.Count | Should -Be 1
+        $evidencePath = Join-Path $runDirectories[0].FullName 'template-evidence.json'
+        (Test-Path -LiteralPath $evidencePath -PathType Leaf) | Should -BeTrue
+        $evidence = Get-Content -LiteralPath $evidencePath -Raw | ConvertFrom-Json
+        $evidence.failures.Count | Should -BeGreaterThan 0
+        Should -Invoke Invoke-PesterQualityStage -ModuleName TestRunner -Times 1 -Exactly
     }
 
     It 'runs the Python coverage stage and validates test and coverage reports through injected tools' {

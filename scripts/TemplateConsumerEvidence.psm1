@@ -304,7 +304,16 @@ function Invoke-TemplateConsumerEvidence {
         catch { $failures.Add([pscustomobject]@{ Path=$relative; Reason=$_.Exception.Message }) }
         finally { if (Test-Path -LiteralPath $scratchRoot) { Remove-Item -LiteralPath $scratchRoot -Recurse -Force -ErrorAction SilentlyContinue } }
     }
-    $report = [ordered]@{ schemaVersion=1; status='partial'; commit=$ExpectedCommit; runId=$ExpectedRunId; worktreeHead=$head; worktreeClean=$true; startedAtUtc=$startedAtUtc; completedAtUtc=[DateTime]::UtcNow.ToString('O'); results=@($results); failures=@($failures) }
+    $normalizedExpectedPaths = @($ExpectedPaths | ForEach-Object { ([string]$_).Replace('\', '/') })
+    $uniqueExpectedPaths = @($normalizedExpectedPaths | Sort-Object -Unique)
+    $contractPaths = @($contracts | ForEach-Object { ([string]$_.path).Replace('\', '/') })
+    $selectionIsExact = $normalizedExpectedPaths.Count -gt 0 -and
+        $normalizedExpectedPaths.Count -eq $uniqueExpectedPaths.Count -and
+        $contractPaths.Count -eq $uniqueExpectedPaths.Count -and
+        @(Compare-Object $uniqueExpectedPaths @($contractPaths | Sort-Object -Unique)).Count -eq 0
+    $selectionCompleted = $selectionIsExact -and $failures.Count -eq 0 -and $results.Count -eq $contracts.Count
+    $reportStatus = if ($selectionCompleted) { 'complete' } else { 'partial' }
+    $report = [ordered]@{ schemaVersion=1; status=$reportStatus; commit=$ExpectedCommit; runId=$ExpectedRunId; worktreeHead=$head; worktreeClean=$true; startedAtUtc=$startedAtUtc; completedAtUtc=[DateTime]::UtcNow.ToString('O'); results=@($results); failures=@($failures) }
     $reportPath = Join-Path $EvidenceDirectory 'template-consumer-evidence.json'
     [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $report -Depth 14), [Text.UTF8Encoding]::new($false))
     return [pscustomobject]@{ ReportPath=$reportPath; Report=$report; Results=@($results); Failures=@($failures); ExpectedCount=$contracts.Count; VerifiedCount=$results.Count }

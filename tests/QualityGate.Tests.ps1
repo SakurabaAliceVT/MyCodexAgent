@@ -339,6 +339,12 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         & git -C $EmptyGitRoot add --all -- .
         (Get-TemplateInventoryValidation -RepositoryRoot $EmptyGitRoot).Errors -join ' ' | Should -Match 'empty|could not enumerate'
 
+        $NoTrackedRoot = Join-Path $TestDrive 'template-inventory-no-tracked-files'
+        $null = New-Item -ItemType Directory -Path (Join-Path $NoTrackedRoot 'docs/verification') -Force
+        [IO.File]::WriteAllText((Join-Path $NoTrackedRoot 'docs/verification/templateInventory.csv'), "path,classification,verification_method,verification_status,evidence_reference`r`n")
+        & git -C $NoTrackedRoot init --quiet
+        (Get-TemplateInventoryValidation -RepositoryRoot $NoTrackedRoot).Errors -join ' ' | Should -Match 'could not enumerate'
+
         $NoGitRoot = Join-Path $TestDrive 'template-inventory-without-git'
         $null = New-Item -ItemType Directory -Path (Join-Path $NoGitRoot 'docs/verification') -Force
         [IO.File]::WriteAllText((Join-Path $NoGitRoot 'docs/verification/templateInventory.csv'), "path,classification,verification_method,verification_status,evidence_reference`r`n")
@@ -358,13 +364,13 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $null = New-Item -ItemType Directory -Path (Join-Path $Root 'docs/verification') -Force
         [IO.File]::WriteAllText((Join-Path $Root 'templates/sample/item.json'), '{}')
         $InventoryPath = Join-Path $Root 'docs/verification/templateInventory.csv'
-        $Inventory = "path,classification,verification_method,verification_status,evidence_reference`r`ntemplates/sample/item.json,unknown,,unknown,`r`ntemplates/sample/item.json,configuration,TBD,consumer-tested,missing.md`r`n"
+        $Inventory = "path,classification,verification_method,verification_status,evidence_reference`r`ntemplates/sample/item.json,unknown,,unknown,`r`ntemplates/sample/item.json,configuration,TBD,consumer-tested,missing.md`r`ntemplates/sample/untracked.json,configuration,JSON consumer,notRun,docs/verification/environment.md`r`n"
         [IO.File]::WriteAllText($InventoryPath, $Inventory)
         & git -C $Root init --quiet
         & git -C $Root add --all -- .
         $Result = Get-TemplateInventoryValidation -RepositoryRoot $Root
         $Result.IsValid | Should -BeFalse
-        $Result.Errors -join ' ' | Should -Match 'incomplete row|unknown|without a concrete method|duplicate'
+        $Result.Errors -join ' ' | Should -Match 'incomplete row|unknown|without a concrete method|duplicate|not tracked'
     }
 
     It 'classifies executable modules and configuration templates by their actual role' {
@@ -471,19 +477,29 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $Tampered.Errors -join ' ' | Should -Match 'SHA-256'
 
         $FailureScenarios = @(
+            @{ Index=0; Metric='testsDiscovered'; Value=0 },
+            @{ Index=0; Metric='testsRun'; Value=0 },
+            @{ Index=0; Metric='testsPassed'; Value=0 },
             @{ Index=0; Metric='testsFailed'; Value=1 },
             @{ Index=0; Metric='coverageStatementsCovered'; Value=1 },
+            @{ Index=0; Metric='coverageStatementsTotal'; Value=0 },
             @{ Index=0; Metric='coverageBranchesTotal'; Value=0 },
             @{ Index=0; Metric='coverageFunctionsCovered'; Value=0 },
+            @{ Index=0; Metric='coverageFunctionsTotal'; Value=0 },
             @{ Index=1; Metric='consumerLoadPassed'; Value=0 },
             @{ Index=1; Metric='syntaxParsePassed'; Value=0 },
+            @{ Index=1; Metric='consumerAssertionsPassed'; Value=0 },
             @{ Index=1; Metric='consumerAssertionsFailed'; Value=1 },
             @{ Index=2; Metric='localLinksBroken'; Value=1 },
             @{ Index=2; Metric='markdownParsed'; Value=0 },
+            @{ Index=2; Metric='markdownHeadingsFound'; Value=0 },
             @{ Index=3; Metric='unexpectedTrackedPaths'; Value=1 },
             @{ Index=3; Metric='ignoredPathsExpected'; Value=0 },
+            @{ Index=3; Metric='ignoredPathsObserved'; Value=0 },
+            @{ Index=3; Metric='retainedPathsExpected'; Value=0 },
             @{ Index=3; Metric='retainedPathsObserved'; Value=0 },
             @{ Index=4; Metric='consumerAssertionsFailed'; Value=1 },
+            @{ Index=4; Metric='consumerAssertionsPassed'; Value=0 },
             @{ Index=4; Metric='consumerLoaded'; Value=0 }
         )
         foreach ($Scenario in $FailureScenarios) {
@@ -500,6 +516,28 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
             $Rejected = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Definitions.path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
             $Rejected.IsValid | Should -BeFalse -Because "$($Scenario.Metric) must reject a failed consumer result"
         }
+
+        $Rows[0].metrics = $Definitions[0].metrics
+        $Rows[0].rawReport.path = '../outside.json'
+        $Report.results = @($Rows)
+        $Report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        $UnsafeReference = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Definitions.path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
+        $UnsafeReference.Errors -join ' ' | Should -Match 'Raw report reference is missing or unsafe'
+
+        $Rows[0].rawReport.path = 'raw/missing.json'
+        $Rows[0].rawReport.sha256 = '0' * 64
+        $Report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        $MissingRaw = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Definitions.path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
+        $MissingRaw.Errors -join ' ' | Should -Match 'Raw report is missing or escapes'
+
+        $Rows[0].rawReport.path = 'raw/templates_app.json'
+        $RawPath = Join-Path $RawRoot 'templates_app.json'
+        $Raw = [ordered]@{ path='templates/different'; commit=$Commit; runId=$RunId; methodId='application-quality'; tool='validator'; toolVersion='1.0.0'; result='pass'; metrics=$Definitions[0].metrics }
+        [IO.File]::WriteAllText($RawPath, (ConvertTo-Json -InputObject $Raw -Compress -Depth 8), [Text.UTF8Encoding]::new($false))
+        $Rows[0].rawReport.sha256 = (Get-FileHash -LiteralPath $RawPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $Report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        $MismatchedRaw = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Definitions.path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
+        $MismatchedRaw.Errors -join ' ' | Should -Match 'Raw report content does not correspond'
     }
 
     It 'rejects missing, malformed, mismatched, skipped, and incomplete Python test reports' {
@@ -597,6 +635,20 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $Base.totals.num_branches = 99
         $Base | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
         (Get-PythonCoverageReportValidation -ReportPath $ReportPath -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $Root -RequiredVersion '7.18.0').Errors -join ' ' | Should -Match 'inconsistent with file reports'
+
+        $Base.totals.num_branches = 1
+        $Base.files['scripts/ParseFormats.py'].summary.num_statements = 2
+        $Base.files['scripts/ParseFormats.py'].summary.num_branches = 2
+        $Base | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        $InconsistentFile = Get-PythonCoverageReportValidation -ReportPath $ReportPath -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $Root -RequiredVersion '7.18.0'
+        $InconsistentFile.Errors -join ' ' | Should -Match 'statement totals are inconsistent|branch totals are inconsistent'
+
+        $Base.files['scripts/ParseFormats.py'].summary.num_statements = 1
+        $Base.files['scripts/ParseFormats.py'].summary.num_branches = 1
+        $Base.totals.Remove('missing_lines')
+        $Base | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        $InvalidAggregate = Get-PythonCoverageReportValidation -ReportPath $ReportPath -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $Root -RequiredVersion '7.18.0'
+        $InvalidAggregate.Errors -join ' ' | Should -Match 'aggregate coverage counter missing_lines is missing or invalid'
     }
 
     It 'rejects malformed Python coverage structures, duplicate paths, overflow, and zero measurements' {
@@ -641,11 +693,80 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $Row = @{ path=$Path; commit=$Commit; runId=$RunId; methodId='consumer-configuration'; tool='consumer'; toolVersion='1'; result='pass'; metrics=$Metrics; rawReport=@{ path='raw.json'; sha256=(Get-FileHash $RawPath -Algorithm SHA256).Hash.ToLowerInvariant() } }
         $ReportPath = Join-Path $Root 'report.json'
         $Report = @{ schemaVersion=1; status='complete'; commit=$Commit; runId=$RunId; results=@($Row) }
+        $GoodRow = $Row.Clone()
+        $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+
+        (Get-TemplateEvidenceValidation -ReportPath (Join-Path $Root 'absent.json') -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId).Errors -join ' ' | Should -Match 'evidence, contract, or isolated evidence directory is missing'
+        (Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath (Join-Path $Root 'absent.csv') -EvidenceRoot $Root -ExpectedRunId $RunId).Errors -join ' ' | Should -Match 'evidence, contract, or isolated evidence directory is missing'
+        (Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot (Join-Path $Root 'absent-root') -ExpectedRunId $RunId).Errors -join ' ' | Should -Match 'evidence, contract, or isolated evidence directory is missing'
+
+        $DuplicateContractPath = Join-Path $Root 'contract-duplicate.csv'
+        @(
+            [pscustomobject]@{ path=$Path; method_id='consumer-configuration'; required_metrics='syntaxParsePassed;consumerLoadPassed;consumerAssertionsPassed;consumerAssertionsFailed' },
+            [pscustomobject]@{ path=$Path; method_id='consumer-configuration'; required_metrics='syntaxParsePassed;consumerLoadPassed;consumerAssertionsPassed;consumerAssertionsFailed' }
+        ) | Export-Csv -LiteralPath $DuplicateContractPath
+        (Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $DuplicateContractPath -EvidenceRoot $Root -ExpectedRunId $RunId).Errors -join ' ' | Should -Match 'contract is empty, duplicated, or does not match'
+
+        $UnexpectedRow = $GoodRow.Clone(); $UnexpectedRow.path = 'templates/unexpected.json'
+        $Report.results = @($UnexpectedRow)
+        $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        (Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId).Errors -join ' ' | Should -Match 'Unexpected template evidence path'
+
+        $Report.results = @($GoodRow.Clone(), $GoodRow.Clone())
+        $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        (Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId).Errors -join ' ' | Should -Match 'duplicate paths'
+
+        $Report.results = @($GoodRow.Clone())
         $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
         $Report.results[0].methodId = 'unknown-method'
         $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
         $UnknownMethod = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
         $UnknownMethod.Errors -join ' ' | Should -Match 'mismatched|unknown verification method'
+
+        foreach ($RootMutation in @(
+            @{ Property='schemaVersion'; Value=2 },
+            @{ Property='status'; Value='incomplete' },
+            @{ Property='commit'; Value=('e' * 40) },
+            @{ Property='runId'; Value='different-run' }
+        )) {
+            $Report[$RootMutation.Property] = $RootMutation.Value
+            $Report.results = @($GoodRow.Clone())
+            $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+            $InvalidRoot = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
+            $InvalidRoot.Errors -join ' ' | Should -Match 'schema, status, target commit, or execution identifier is invalid'
+        }
+        $Report.schemaVersion = 1; $Report.status = 'complete'; $Report.commit = $Commit; $Report.runId = $RunId
+
+        foreach ($RowMutation in @(
+            @{ Property='commit'; Value=('e' * 40) },
+            @{ Property='runId'; Value='different-run' },
+            @{ Property='methodId'; Value='unknown-method' },
+            @{ Property='tool'; Value='' },
+            @{ Property='toolVersion'; Value='' },
+            @{ Property='result'; Value='failed' }
+        )) {
+            $InvalidRow = $GoodRow.Clone()
+            $InvalidRow[$RowMutation.Property] = $RowMutation.Value
+            $Report.results = @($InvalidRow)
+            $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+            $RejectedRow = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
+            $RejectedRow.Errors -join ' ' | Should -Match 'Missing, mismatched, or failed template evidence'
+        }
+
+        $InvalidMetrics = $GoodRow.Clone(); $InvalidMetrics.metrics = @{ unexpected=1 }
+        $Report.results = @($InvalidMetrics)
+        $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        (Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId).Errors -join ' ' | Should -Match 'metrics do not exactly match'
+
+        $InvalidMetrics = $GoodRow.Clone(); $InvalidMetrics.metrics = @{ syntaxParsePassed=-1; consumerLoadPassed=1; consumerAssertionsPassed=1; consumerAssertionsFailed=0 }
+        $Report.results = @($InvalidMetrics)
+        $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        (Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId).Errors -join ' ' | Should -Match 'nonnegative integer'
+
+        $UnsafeRawRow = $GoodRow.Clone(); $UnsafeRawRow.rawReport = @{ path='../outside.json'; sha256='0' * 64 }
+        $Report.results = @($UnsafeRawRow)
+        $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        (Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId).Errors -join ' ' | Should -Match 'Raw report reference is missing or unsafe'
 
         $UnknownContractPath = Join-Path $Root 'contract-unknown.csv'
         [pscustomobject]@{ path=$Path; method_id='unknown-method'; required_metrics='syntaxParsePassed;consumerLoadPassed;consumerAssertionsPassed;consumerAssertionsFailed' } | Export-Csv -LiteralPath $UnknownContractPath
@@ -663,6 +784,63 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $MissingResult.Errors -join ' ' | Should -Match 'no results|missing'
         Set-Content -LiteralPath $ReportPath -Value '{malformed' -Encoding utf8
         (Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId).IsValid | Should -BeFalse
+
+        $TestDrivePath = [IO.Path]::GetFullPath($TestDrive).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+        $RootTarget = Join-Path $TestDrive 'template-evidence-junction-target'
+        $RootJunction = Join-Path $TestDrive 'template-evidence-root-junction'
+        foreach ($Candidate in @($RootTarget, $RootJunction)) {
+            if (-not [IO.Path]::GetFullPath($Candidate).StartsWith($TestDrivePath, [StringComparison]::OrdinalIgnoreCase)) { throw 'Junction fixture path escaped Pester TestDrive.' }
+        }
+        $null = New-Item -ItemType Directory -Path $RootTarget -Force
+        $JunctionContractPath = Join-Path $RootTarget 'contract.csv'
+        $JunctionRawPath = Join-Path $RootTarget 'raw.json'
+        $JunctionReportPath = Join-Path $RootTarget 'report.json'
+        [pscustomobject]@{ path=$Path; method_id='consumer-configuration'; required_metrics='syntaxParsePassed;consumerLoadPassed;consumerAssertionsPassed;consumerAssertionsFailed' } | Export-Csv -LiteralPath $JunctionContractPath
+        $JunctionRaw = @{ path=$Path; commit=$Commit; runId=$RunId; methodId='consumer-configuration'; tool='consumer'; toolVersion='1'; result='pass'; metrics=$Metrics }
+        $JunctionRaw | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $JunctionRawPath -Encoding utf8
+        $JunctionRow = @{ path=$Path; commit=$Commit; runId=$RunId; methodId='consumer-configuration'; tool='consumer'; toolVersion='1'; result='pass'; metrics=$Metrics; rawReport=@{ path='raw.json'; sha256=(Get-FileHash $JunctionRawPath -Algorithm SHA256).Hash.ToLowerInvariant() } }
+        @{ schemaVersion=1; status='complete'; commit=$Commit; runId=$RunId; results=@($JunctionRow) } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $JunctionReportPath -Encoding utf8
+        $RootJunctionCreated = $false
+        try {
+            $null = New-Item -ItemType Junction -Path $RootJunction -Target $RootTarget -ErrorAction Stop
+            $RootJunctionCreated = $true
+            ((Get-Item -LiteralPath $RootJunction -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) | Should -Not -Be 0
+            $ReparseRoot = Get-TemplateEvidenceValidation -ReportPath $JunctionReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $JunctionContractPath -EvidenceRoot $RootJunction -ExpectedRunId $RunId
+            $ReparseRoot.Errors -join ' ' | Should -Match 'Isolated template evidence root must be a plain directory'
+        }
+        finally {
+            if ($RootJunctionCreated) {
+                if (-not [IO.Path]::GetFullPath($RootJunction).StartsWith($TestDrivePath, [StringComparison]::OrdinalIgnoreCase) -or -not [IO.Path]::GetFullPath($RootTarget).StartsWith($TestDrivePath, [StringComparison]::OrdinalIgnoreCase)) { throw 'Refusing to remove a junction whose link or target escaped Pester TestDrive.' }
+                Remove-Item -LiteralPath $RootJunction -ErrorAction Stop
+                (Test-Path -LiteralPath $RootTarget -PathType Container) | Should -BeTrue
+            }
+        }
+
+        $RawTarget = Join-Path $Root 'raw-target'
+        $RawJunction = Join-Path $Root 'raw-link'
+        foreach ($Candidate in @($RawTarget, $RawJunction)) {
+            if (-not [IO.Path]::GetFullPath($Candidate).StartsWith($TestDrivePath, [StringComparison]::OrdinalIgnoreCase)) { throw 'Raw-report junction fixture path escaped Pester TestDrive.' }
+        }
+        $null = New-Item -ItemType Directory -Path $RawTarget -Force
+        $RawJunctionFile = Join-Path $RawTarget 'raw.json'
+        [IO.File]::WriteAllText($RawJunctionFile, (ConvertTo-Json -InputObject $JunctionRaw -Compress -Depth 8), [Text.UTF8Encoding]::new($false))
+        $JunctionRow.rawReport = @{ path='raw-link/raw.json'; sha256=(Get-FileHash -LiteralPath $RawJunctionFile -Algorithm SHA256).Hash.ToLowerInvariant() }
+        @{ schemaVersion=1; status='complete'; commit=$Commit; runId=$RunId; results=@($JunctionRow) } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $JunctionReportPath -Encoding utf8
+        $RawJunctionCreated = $false
+        try {
+            $null = New-Item -ItemType Junction -Path $RawJunction -Target $RawTarget -ErrorAction Stop
+            $RawJunctionCreated = $true
+            ((Get-Item -LiteralPath $RawJunction -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) | Should -Not -Be 0
+            $ReparseRaw = Get-TemplateEvidenceValidation -ReportPath $JunctionReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $JunctionContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
+            $ReparseRaw.Errors -join ' ' | Should -Match 'Raw report path contains a reparse point'
+        }
+        finally {
+            if ($RawJunctionCreated) {
+                if (-not [IO.Path]::GetFullPath($RawJunction).StartsWith($TestDrivePath, [StringComparison]::OrdinalIgnoreCase) -or -not [IO.Path]::GetFullPath($RawTarget).StartsWith($TestDrivePath, [StringComparison]::OrdinalIgnoreCase)) { throw 'Refusing to remove a junction whose link or target escaped Pester TestDrive.' }
+                Remove-Item -LiteralPath $RawJunction -ErrorAction Stop
+                (Test-Path -LiteralPath $RawTarget -PathType Container) | Should -BeTrue
+            }
+        }
     }
 
     It 'rejects malformed Python required-test manifests and report counters at boundary values' {
@@ -670,6 +848,9 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $Commit = 'd' * 40
         $Report = @{ schemaVersion=1; commit=$Commit; discovered=@('test_parser.valid'); testsRun=1; failures=0; errors=0; skipped=0; expectedFailures=0; unexpectedSuccesses=0; manifestErrors=@() }
         $WriteReport = { $Report | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $ReportPath -Encoding utf8 }.GetNewClosure()
+        Set-Content -LiteralPath $ReportPath -Value '["not-an-object"]' -Encoding utf8
+        (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.valid') -ExpectedCommit $Commit).Errors -join ' ' | Should -Match 'root must be a JSON object'
+
         $null = & $WriteReport
         (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @() -ExpectedCommit $Commit).Errors -join ' ' | Should -Match 'Required Python test manifest is empty'
         (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.valid','test_parser.valid') -ExpectedCommit $Commit).Errors -join ' ' | Should -Match 'duplicated'
@@ -685,6 +866,39 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $Report.testsRun = 1; $Report.manifestErrors = @('unregistered parameterized test')
         $null = & $WriteReport
         (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.valid') -ExpectedCommit $Commit).Errors -join ' ' | Should -Match 'manifest errors'
+
+        $Report.manifestErrors = @()
+        $Report.discovered = @('test_parser.extra')
+        $null = & $WriteReport
+        (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.valid') -ExpectedCommit $Commit).Errors -join ' ' | Should -Match 'do not match the required manifest'
+
+        $Report.discovered = @('test_parser.valid')
+        $Report.manifestErrors = 'not-an-array'
+        $null = & $WriteReport
+        (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.valid') -ExpectedCommit $Commit).Errors -join ' ' | Should -Match 'manifest errors are missing or malformed'
+
+        $Report.manifestErrors = @()
+        $Report.testsRun = '1'
+        $null = & $WriteReport
+        $StringCounter = Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.valid') -ExpectedCommit $Commit
+        $StringCounter.Errors -join ' ' | Should -Match 'counter is invalid: testsRun'
+        $StringCounter.Passed | Should -Be 0
+
+        $Report.testsRun = 1; $Report.failures = '0'
+        $null = & $WriteReport
+        $InvalidFailureCounter = Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.valid') -ExpectedCommit $Commit
+        $InvalidFailureCounter.IsValid | Should -BeFalse
+        $InvalidFailureCounter.Failed | Should -Be 0
+
+        $Report.failures = 0; $Report.skipped = '0'
+        $null = & $WriteReport
+        $InvalidSkippedCounter = Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.valid') -ExpectedCommit $Commit
+        $InvalidSkippedCounter.IsValid | Should -BeFalse
+        $InvalidSkippedCounter.Skipped | Should -Be 0
+
+        $Report.failures = 0; $Report.commit = 'not-a-commit'
+        $null = & $WriteReport
+        (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.valid') -ExpectedCommit $Commit).Errors -join ' ' | Should -Match 'schema or target commit is invalid'
     }
 
     It 'detects invalid product classifications and JavaScript verification routes in the code inventory' {
@@ -761,7 +975,7 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $null = New-Item -ItemType Directory -Path (Join-Path $Root 'docs/verification') -Force
         [IO.File]::WriteAllText((Join-Path $Root 'scripts/incomplete.ps1'), 'Write-Output 1')
         [IO.File]::WriteAllText((Join-Path $Root 'scripts/wrong-language.py'), 'print(1)')
-        $Inventory = "path,kind,coverage_status,language,exclusion_reason,verification_system`r`nscripts/incomplete.ps1,product-code,pending,PowerShell,,Pester`r`nscripts/wrong-language.py,product-code,pending,PowerShell,,Pester`r`n"
+        $Inventory = "path,kind,coverage_status,language,exclusion_reason,verification_system`r`nscripts/incomplete.ps1,product-code,pending,PowerShell,,`r`nscripts/wrong-language.py,product-code,pending,PowerShell,,Pester`r`n"
         [IO.File]::WriteAllText((Join-Path $Root 'docs/verification/codeInventory.csv'), $Inventory)
         & git -C $Root init --quiet
         & git -C $Root add --all -- .
@@ -790,11 +1004,53 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $Result.TemplateCodeCount | Should -Be 2
     }
 
+    It 'accepts documented JavaScript aliases and PowerShell data template classification' {
+        $Root = Join-Path $TestDrive 'code-inventory-language-aliases'
+        $null = New-Item -ItemType Directory -Path (Join-Path $Root 'docs/verification') -Force
+        $null = New-Item -ItemType Directory -Path (Join-Path $Root 'templates') -Force
+        [IO.File]::WriteAllText((Join-Path $Root 'templates/module.cjs'), 'module.exports = 1')
+        [IO.File]::WriteAllText((Join-Path $Root 'templates/settings.psd1'), '@{ Name = ''example'' }')
+        $Inventory = "path,kind,coverage_status,language,exclusion_reason,verification_system`r`ntemplates/module.cjs,configuration-template,pending,JavaScript,,Node consumer`r`ntemplates/settings.psd1,configuration-template,pending,PowerShell data,,PowerShell data parser`r`n"
+        [IO.File]::WriteAllText((Join-Path $Root 'docs/verification/codeInventory.csv'), $Inventory)
+        & git -C $Root init --quiet
+        & git -C $Root add --all -- .
+
+        $Result = Get-CodeInventoryValidation -RepositoryRoot $Root
+
+        $Result.IsValid | Should -BeTrue -Because ($Result.Errors -join '; ')
+        $Result.TemplateCodeCount | Should -Be 2
+    }
+
     It 'rejects malformed code inventories and overflow coverage counters' {
         $Root = Join-Path $TestDrive 'malformed-inventory'
         $null = New-Item -ItemType Directory -Path (Join-Path $Root 'docs/verification') -Force
         [IO.File]::WriteAllText((Join-Path $Root 'docs/verification/codeInventory.csv'), "path,kind,coverage_status,language,exclusion_reason,verification_system`n")
         (Get-CodeInventoryValidation -RepositoryRoot $Root).Errors -join ' ' | Should -Match 'malformed'
+
+        $MalformedCsvRoot = Join-Path $TestDrive 'malformed-code-inventory-csv'
+        $null = New-Item -ItemType Directory -Path (Join-Path $MalformedCsvRoot 'docs/verification') -Force
+        $null = New-Item -ItemType Directory -Path (Join-Path $MalformedCsvRoot 'scripts') -Force
+        [IO.File]::WriteAllText((Join-Path $MalformedCsvRoot 'scripts/source.ps1'), 'Write-Output 1')
+        [IO.File]::WriteAllText((Join-Path $MalformedCsvRoot 'docs/verification/codeInventory.csv'), "path,path,kind,coverage_status,language,exclusion_reason,verification_system`r`nscripts/source.ps1,scripts/source.ps1,product-code,pending,PowerShell,,Pester`r`n")
+        & git -C $MalformedCsvRoot init --quiet
+        & git -C $MalformedCsvRoot add --all -- .
+        $MalformedCsv = Get-CodeInventoryValidation -RepositoryRoot $MalformedCsvRoot
+        $MalformedCsv.IsValid | Should -BeFalse
+        $MalformedCsv.Errors -join ' ' | Should -Match 'malformed|duplicate'
+
+        $MismatchRoot = Join-Path $TestDrive 'code-inventory-path-mismatches'
+        $null = New-Item -ItemType Directory -Path (Join-Path $MismatchRoot 'docs/verification') -Force
+        $null = New-Item -ItemType Directory -Path (Join-Path $MismatchRoot 'scripts') -Force
+        $null = New-Item -ItemType Directory -Path (Join-Path $MismatchRoot 'templates') -Force
+        [IO.File]::WriteAllText((Join-Path $MismatchRoot 'scripts/tracked.ps1'), 'Write-Output 1')
+        [IO.File]::WriteAllText((Join-Path $MismatchRoot 'templates/tracked.ps1'), 'Write-Output 1')
+        $MismatchInventory = "path,kind,coverage_status,language,exclusion_reason,verification_system`r`nscripts/missing.ps1,product-code,pending,PowerShell,,Pester`r`ntemplates/missing.ps1,executable-template,pending,PowerShell,,Pester`r`n"
+        [IO.File]::WriteAllText((Join-Path $MismatchRoot 'docs/verification/codeInventory.csv'), $MismatchInventory)
+        & git -C $MismatchRoot init --quiet
+        & git -C $MismatchRoot add --all -- .
+        $Mismatches = Get-CodeInventoryValidation -RepositoryRoot $MismatchRoot
+        $Mismatches.IsValid | Should -BeFalse
+        $Mismatches.Errors -join ' ' | Should -Match 'Product code is absent from inventory|Inventory product code is not tracked|Executable or configuration template is absent from inventory|Inventory template is not tracked'
 
         $CoveragePath = Join-Path $TestDrive 'rooted-overflow-coverage.xml'
         $Rooted = New-CoverageFixture -Package 'scripts' -File ([IO.Path]::GetFullPath((Join-Path $TestDrive 'scripts/StateStore.psm1')))

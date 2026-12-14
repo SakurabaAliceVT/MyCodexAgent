@@ -2,6 +2,7 @@ Cross-language product code inventory detection.accepts a registered JavaScript 
 Cross-language product code inventory detection.detects an extensionless shebang executable outside the scripts directory
 Cross-language product code inventory detection.detects unregistered JavaScript module and CommonJS product files outside scripts
 Cross-language product code inventory detection.rejects a PowerShell-only verification route for JavaScript product code
+Cross-language product code inventory detection.accepts documented JavaScript aliases and PowerShell data template classification
 Isolated Hook manual-test preparation.protects the temporary Codex home, escapes emitted commands, and refuses reparse-point cleanup
 Manual Hook ACL inheritance policy.ignores deny ACEs and allow ACEs without path-race rights
 Manual Hook ACL inheritance policy.rejects an inherit-only child-directory ACE that grants a path race right
@@ -138,7 +139,9 @@ Quality test-run evidence isolation.fails the Python stage when the selected cov
 Quality test-run evidence isolation.fails the Python stage when the test process fails even if its report validator passes
 Quality test-run evidence isolation.fails the Python stage when the test report is invalid despite a successful process exit
 Quality test-run evidence isolation.fails when the configured evidence root is a file
+Quality test-run evidence isolation.generates and copies consumer evidence on the default integrated runner path
 Quality test-run evidence isolation.honors WhatIf and does not create an evidence run directory
+Quality test-run evidence isolation.invokes the installed Pester command when no test invoker is injected
 Quality test-run evidence isolation.keeps template evidence output inside the isolated run even if a shared override is set
 Quality test-run evidence isolation.passes the combined gate when all injected quality stages pass
 Quality test-run evidence isolation.passes the runner result to the injected exit action when the entry is dot-sourced
@@ -147,6 +150,7 @@ Quality test-run evidence isolation.rejects a nonexistent evidence directory bef
 Quality test-run evidence isolation.rejects a runner result that is not a nonnegative integer
 Quality test-run evidence isolation.rejects an evidence directory whose parent is a junction
 Quality test-run evidence isolation.rejects an inventory that has no Python product-code targets
+Quality test-run evidence isolation.rejects a report-path provider result that escapes the isolated evidence directory
 Quality test-run evidence isolation.requires an explicit exit action when the entry point owns process termination
 Quality test-run evidence isolation.returns a failing runner result from the entry script without exiting the Pester process
 Quality test-run evidence isolation.tests the production entry adapter with an in-process runner and exit-code return
@@ -154,6 +158,7 @@ Quality test-run evidence isolation.requires an explicit exit action when the ma
 Quality test-run evidence isolation.returns a failing status for missing inventory and dirty repository preflight
 Quality test-run evidence isolation.returns a successful runner result from the entry script without exiting the Pester process
 Quality test-run evidence isolation.returns only the scalar process exit code when coverage diagnostics are present
+Quality test-run evidence isolation.routes the integrated runner through the default Pester quality stage when no stage is injected
 Quality test-run evidence isolation.routes the default Pester stage through the injectable invocation boundary
 Quality test-run evidence isolation.runs the default inventory and stage orchestration against a clean isolated repository
 Quality test-run evidence isolation.runs the Python coverage stage and validates test and coverage reports through injected tools
