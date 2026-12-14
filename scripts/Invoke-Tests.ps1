@@ -34,7 +34,19 @@ function Invoke-TestsCli {
     Invoke-TestsEntryPoint -Runner $Runner -ReturnExitCode:$ReturnExitCode -ExitAction $ExitAction
 }
 
-if ($MyInvocation.InvocationName -ne '.') {
-    $runner = { param($scriptsDirectory) Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory }
-    Invoke-TestsCli -Runner $runner -ExitAction { param($code) exit $code }
+function Invoke-TestsMain {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$InvocationName,
+        [scriptblock]$Runner,
+        [switch]$ReturnExitCode,
+        [scriptblock]$ExitAction
+    )
+
+    if ($InvocationName -eq '.') { return 0 }
+    if (-not $Runner) { $Runner = { param($scriptsDirectory) Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory } }
+    if (-not $ExitAction -and -not $ReturnExitCode) { throw 'An exit action is required when the entry point controls process termination.' }
+    Invoke-TestsCli -Runner $Runner -ReturnExitCode:$ReturnExitCode -ExitAction $ExitAction
 }
+
+$null = Invoke-TestsMain -InvocationName $MyInvocation.InvocationName -ExitAction { param($code) exit $code }

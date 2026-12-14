@@ -149,6 +149,8 @@ Quality test-run evidence isolation.rejects an evidence directory whose parent i
 Quality test-run evidence isolation.rejects an inventory that has no Python product-code targets
 Quality test-run evidence isolation.requires an explicit exit action when the entry point owns process termination
 Quality test-run evidence isolation.returns a failing runner result from the entry script without exiting the Pester process
+Quality test-run evidence isolation.tests the production entry adapter with an in-process runner and exit-code return
+Quality test-run evidence isolation.requires an explicit exit action when the main adapter owns process termination
 Quality test-run evidence isolation.returns a failing status for missing inventory and dirty repository preflight
 Quality test-run evidence isolation.returns a successful runner result from the entry script without exiting the Pester process
 Quality test-run evidence isolation.returns only the scalar process exit code when coverage diagnostics are present

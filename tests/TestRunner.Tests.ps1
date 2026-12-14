@@ -547,6 +547,24 @@ exit 12
         $exitCode | Should -Be 9
     }
 
+    It 'tests the production entry adapter with an in-process runner and exit-code return' {
+        $entryPath = (Resolve-Path (Join-Path $PSScriptRoot '..\scripts\Invoke-Tests.ps1')).Path
+        . $entryPath
+        Mock Invoke-RepositoryTestRunner { return 0 }
+
+        $exitCode = Invoke-TestsMain -InvocationName 'process' -ReturnExitCode
+
+        $exitCode | Should -Be 0
+        Should -Invoke Invoke-RepositoryTestRunner -Times 1 -Exactly
+    }
+
+    It 'requires an explicit exit action when the main adapter owns process termination' {
+        $entryPath = (Resolve-Path (Join-Path $PSScriptRoot '..\scripts\Invoke-Tests.ps1')).Path
+        . $entryPath
+
+        { Invoke-TestsMain -InvocationName 'process' -Runner { return 0 } } | Should -Throw '*An exit action is required*'
+    }
+
     It 'passes the runner result to the injected exit action when the entry is dot-sourced' {
         $entryPath = (Resolve-Path (Join-Path $PSScriptRoot '..\scripts\Invoke-Tests.ps1')).Path
         $runner = { param($scriptsDirectory) if ([string]::IsNullOrWhiteSpace($scriptsDirectory)) { throw 'The entry point omitted its scripts directory.' }; return 9 }
