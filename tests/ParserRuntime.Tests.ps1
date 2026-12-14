@@ -217,7 +217,10 @@ Describe 'Python parser runtime selection' {
         $AllFindings | Should -Match 'Markdown reference is missing or escapes the repository'
         $AllFindings | Should -Match 'Expected 13 agents'
         $AllFindings | Should -Match 'Expected 13 skills'
+        $AllFindings | Should -Match 'Required approved agent fields are missing or invalid'
+        $AllFindings | Should -Match 'Main-agent model or reasoning must remain user-selected'
         $AllFindings | Should -Match 'Template variable is not declared'
+        $AllFindings | Should -Match 'expected LF'
         $AllFindings | Should -Match 'credential pattern found'
         ($Output -join "`n") | Should -Not -Match $Secret
     }
@@ -238,6 +241,69 @@ Describe 'Python parser runtime selection' {
         $OutsideGit = Join-Path $TestDrive 'not-git-repository'
         $null = New-Item -ItemType Directory -Path $OutsideGit
         { . (Join-Path $PSScriptRoot '..\scripts\Test-Repository.ps1') -RepositoryRoot $OutsideGit -Format Console } | Should -Throw -ExpectedMessage '*Git working tree*'
+    }
+
+    It 'detects a required policy that remains tracked but is missing from the working tree' {
+        $FixtureRoot = New-RepositoryFixture -Name 'tracked-policy-missing-from-worktree-fixture' -Confirm:$false
+        Remove-Item -LiteralPath (Join-Path $FixtureRoot 'policies/authority.md') -Force
+
+        $Output = . (Join-Path $FixtureRoot 'scripts/Test-Repository.ps1') -RepositoryRoot $FixtureRoot -Format Console
+        $Result = $Output | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
+
+        $Result.status | Should -Be 'fail'
+        ($Result.findings | Where-Object path -eq 'AGENTS.md' | ForEach-Object message) -join ' ' | Should -Match 'Required common policy is missing or not tracked: policies/authority.md'
+        ($Result.findings | Where-Object path -eq 'policies/authority.md' | ForEach-Object message) -join ' ' | Should -Match 'Tracked Markdown file is missing from the working tree'
+    }
+
+    It 'rejects template variables when their catalog is absent' {
+        $FixtureRoot = New-RepositoryFixture -Name 'missing-variable-catalog-fixture' -Confirm:$false
+        & git -C $FixtureRoot rm --force --quiet templates/variables.json
+        [IO.File]::WriteAllText((Join-Path $FixtureRoot 'templates/common/missing-catalog-variable.txt'), '@FixtureVariable@' + "`r`n", [Text.UTF8Encoding]::new($false))
+        & git -C $FixtureRoot add -- templates/common/missing-catalog-variable.txt
+
+        $Output = . (Join-Path $FixtureRoot 'scripts/Test-Repository.ps1') -RepositoryRoot $FixtureRoot -Format Console
+        $Result = $Output | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
+
+        $Result.status | Should -Be 'fail'
+        ($Result.findings | ForEach-Object message) -join ' ' | Should -Match 'Template variables exist but templates/variables.json is missing'
+    }
+
+    It 'distinguishes unavailable parser results, malformed output, rejected files, and unexplained nonzero exits' {
+        $FixtureRoot = New-RepositoryFixture -Name 'parser-output-status-fixture' -Confirm:$false
+        $ValidatorPath = Join-Path $FixtureRoot 'scripts/Test-Repository.ps1'
+        $PreviousPython = $env:MYCODEXAGENT_PYTHON
+        try {
+            $UnavailableShim = New-PythonShim -Name 'parser-unavailable.cmd' -VersionOutput 'Python 3.12.7' -ProbeOutput '{"executable":"fixture-python","pythonVersion":"3.12.7","yamlVersion":"6.0.4"}' -ParserOutput '{"available":false,"error":"fixture parser unavailable"}' -ParserExitCode 2 -Confirm:$false
+            $env:MYCODEXAGENT_PYTHON = $UnavailableShim
+            $UnavailableOutput = . $ValidatorPath -RepositoryRoot $FixtureRoot -Format Json
+            $UnavailableResult = $UnavailableOutput | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
+            $UnavailableResult.status | Should -Be 'notRun'
+            $JsonLine = $UnavailableOutput | Where-Object { $_ -is [string] -and $_.StartsWith('JSON: ') } | Select-Object -First 1
+            $JsonLine | Should -Match '^JSON: \{.*"status":"notRun"'
+            ($UnavailableResult.findings | ForEach-Object message) -join ' ' | Should -Match 'fixture parser unavailable'
+
+            $MalformedShim = New-PythonShim -Name 'parser-malformed-json.cmd' -VersionOutput 'Python 3.12.7' -ProbeOutput '{"executable":"fixture-python","pythonVersion":"3.12.7","yamlVersion":"6.0.4"}' -ParserOutput 'not JSON' -ParserExitCode 1 -Confirm:$false
+            $env:MYCODEXAGENT_PYTHON = $MalformedShim
+            $MalformedOutput = . $ValidatorPath -RepositoryRoot $FixtureRoot -Format Console
+            $MalformedResult = $MalformedOutput | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
+            $MalformedResult.status | Should -Be 'fail'
+            ($MalformedResult.findings | ForEach-Object message) -join ' ' | Should -Match 'Format parser returned invalid JSON'
+
+            $RejectedShim = New-PythonShim -Name 'parser-rejected-item.cmd' -VersionOutput 'Python 3.12.7' -ProbeOutput '{"executable":"fixture-python","pythonVersion":"3.12.7","yamlVersion":"6.0.4"}' -ParserOutput '{"available":true,"results":[{"path":"config.toml","parser":"toml","status":"fail","error":"invalid TOML fixture"}]}' -ParserExitCode 1 -Confirm:$false
+            $env:MYCODEXAGENT_PYTHON = $RejectedShim
+            $RejectedOutput = . $ValidatorPath -RepositoryRoot $FixtureRoot -Format Console
+            $RejectedResult = $RejectedOutput | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
+            $RejectedResult.status | Should -Be 'fail'
+            ($RejectedResult.findings | ForEach-Object message) -join ' ' | Should -Match 'Parser rejected input: invalid TOML fixture'
+
+            $UnexpectedExitShim = New-PythonShim -Name 'parser-unexplained-exit.cmd' -VersionOutput 'Python 3.12.7' -ProbeOutput '{"executable":"fixture-python","pythonVersion":"3.12.7","yamlVersion":"6.0.4"}' -ParserOutput '{"available":true,"results":[]}' -ParserExitCode 1 -Confirm:$false
+            $env:MYCODEXAGENT_PYTHON = $UnexpectedExitShim
+            $ExitOutput = . $ValidatorPath -RepositoryRoot $FixtureRoot -Format Console
+            $ExitResult = $ExitOutput | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
+            $ExitResult.status | Should -Be 'fail'
+            ($ExitResult.findings | ForEach-Object message) -join ' ' | Should -Match 'Format parser exited unsuccessfully'
+        }
+        finally { $env:MYCODEXAGENT_PYTHON = $PreviousPython }
     }
 
     It 'uses real TOML and JSON parsers to reject consumer-semantic configuration errors' {

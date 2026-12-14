@@ -1,8 +1,30 @@
 [CmdletBinding()]
 param()
 
-$ErrorActionPreference = 'Stop'
-Import-Module -Name (Join-Path $PSScriptRoot 'StateHook.psm1') -Force
+function Invoke-StateHookConsole {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][scriptblock]$ReadInput,
+        [Parameter(Mandatory)][scriptblock]$WriteOutput
+    )
 
-$null = Invoke-StateHookProtocol -ReadInput { [Console]::In.ReadToEnd() } -WriteOutput { param($line) [Console]::Out.WriteLine($line) }
-exit 0
+    Import-Module -Name (Join-Path $PSScriptRoot 'StateHook.psm1') -ErrorAction Stop
+    $null = Invoke-StateHookProtocol -ReadInput $ReadInput -WriteOutput $WriteOutput
+    return 0
+}
+
+function Invoke-StateHookEntry {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$InvocationName,
+        [Parameter()][scriptblock]$ReadInput = { [Console]::In.ReadToEnd() },
+        [Parameter()][scriptblock]$WriteOutput = { param($line) [Console]::Out.WriteLine($line) }
+    )
+
+    if ($InvocationName -eq '.') { return 0 }
+    $ErrorActionPreference = 'Stop'
+    $exitCode = Invoke-StateHookConsole -ReadInput $ReadInput -WriteOutput $WriteOutput
+    return $exitCode
+}
+
+$null = Invoke-StateHookEntry -InvocationName $MyInvocation.InvocationName

@@ -2,6 +2,7 @@ BeforeAll {
     $script:ModulePath = Join-Path $PSScriptRoot '..\scripts\StateStore.psm1'
     $script:HookModulePath = Join-Path $PSScriptRoot '..\scripts\StateHook.psm1'
     $script:HookPath = (Resolve-Path (Join-Path $PSScriptRoot '..\scripts\Invoke-StateHook.ps1')).Path
+    . $script:HookPath
     Import-Module $script:HookModulePath -Force
     Import-Module $script:ModulePath -Force
 
@@ -277,6 +278,66 @@ Describe 'MyCodexAgent lifecycle hook' {
         $exitCode | Should -Be 0
         $outputLines.Count | Should -Be 1
         ($outputLines[0] | ConvertFrom-Json).continue | Should -BeTrue
+    }
+
+    It 'console adapter emits one success response and returns zero in-process' {
+        $state = [ordered]@{ workId = 'session_console'; branch = 'codex/test'; commit = 'abc'; policyRevision = 'v1'; phase = 'test'; tasks = @(); nextAction = 'continue'; approvals = @() }
+        Save-WorkState -StateRoot $StateRoot -WorkId 'session_console' -State $state -Confirm:$false
+        $payload = ConvertTo-Json -InputObject ([ordered]@{ session_id = 'session_console'; cwd = $ProjectRoot; hook_event_name = 'PreCompact' }) -Compress
+        $lines = [Collections.Generic.List[string]]::new()
+
+        $exitCode = Invoke-StateHookConsole -ReadInput { $payload } -WriteOutput { param($line) $lines.Add($line) }
+
+        $exitCode | Should -Be 0
+        $lines.Count | Should -Be 1
+        ($lines[0] | ConvertFrom-Json).continue | Should -BeTrue
+    }
+
+    It 'console adapter emits a denial for malformed input and returns zero in-process' {
+        $lines = [Collections.Generic.List[string]]::new()
+
+        $exitCode = Invoke-StateHookConsole -ReadInput { '{' } -WriteOutput { param($line) $lines.Add($line) }
+
+        $exitCode | Should -Be 0
+        $lines.Count | Should -Be 1
+        $response = $lines[0] | ConvertFrom-Json
+        $response.continue | Should -BeFalse
+        $response.stopReason | Should -Match 'JSON'
+    }
+
+    It 'console adapter preserves writer exceptions for the process boundary' {
+        { Invoke-StateHookConsole -ReadInput { '{' } -WriteOutput { throw 'console writer failed' } } | Should -Throw '*console writer failed*'
+    }
+
+    It 'entry adapter invokes console protocol and returns its zero exit code' {
+        $lines = [Collections.Generic.List[string]]::new()
+        $code = Invoke-StateHookEntry -InvocationName 'process' -ReadInput { '{' } -WriteOutput { param($line) $lines.Add($line) }
+
+        $code | Should -Be 0
+        $lines.Count | Should -Be 1
+        ($lines[0] | ConvertFrom-Json).continue | Should -BeFalse
+    }
+
+    It 'console defaults use the process standard input and output streams' {
+        $state = [ordered]@{ workId = 'session_console_streams'; branch = 'codex/test'; commit = 'abc'; policyRevision = 'v1'; phase = 'test'; tasks = @(); nextAction = 'continue'; approvals = @() }
+        Save-WorkState -StateRoot $StateRoot -WorkId 'session_console_streams' -State $state -Confirm:$false
+        $payload = ConvertTo-Json -InputObject ([ordered]@{ session_id = 'session_console_streams'; cwd = $ProjectRoot; hook_event_name = 'PreCompact' }) -Compress
+        $oldIn = [Console]::In
+        $oldOut = [Console]::Out
+        $writer = [IO.StringWriter]::new()
+        try {
+            [Console]::SetIn([IO.StringReader]::new($payload))
+            [Console]::SetOut($writer)
+            $exitCode = Invoke-StateHookEntry -InvocationName 'process'
+        }
+        finally {
+            [Console]::SetIn($oldIn)
+            [Console]::SetOut($oldOut)
+            $writer.Dispose()
+        }
+
+        $exitCode | Should -Be 0
+        ($writer.ToString() | ConvertFrom-Json).continue | Should -BeTrue
     }
 
     It 'does not fabricate an initial state when startup has no committed Git revision' {

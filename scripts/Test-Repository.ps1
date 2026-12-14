@@ -86,7 +86,12 @@ if ($trackedSet.Contains('DRAFT.md')) { Add-Finding -Status 'pass' -TestId 'V03'
 
 $markdown = $trackedPaths | Where-Object { $_ -match '\.md$' }
 foreach ($relative in $markdown) {
-    $content = [IO.File]::ReadAllText((Join-Path $root $relative), [Text.UTF8Encoding]::new($false, $true))
+    $markdownPath = Join-Path $root $relative
+    if (-not (Test-Path -LiteralPath $markdownPath -PathType Leaf)) {
+        Add-Finding -Status 'fail' -TestId 'V03' -Path $relative -Message 'Tracked Markdown file is missing from the working tree.'
+        continue
+    }
+    $content = [IO.File]::ReadAllText($markdownPath, [Text.UTF8Encoding]::new($false, $true))
     foreach ($match in [regex]::Matches($content, '(?<!\!)\[[^\]]*\]\(([^)#]+\.md)(?:#[^)]*)?\)')) {
         $target = [uri]::UnescapeDataString($match.Groups[1].Value).Replace('/', [IO.Path]::DirectorySeparatorChar)
         if ([IO.Path]::IsPathRooted($target)) { continue }
@@ -126,6 +131,10 @@ $textFileCount = 0
 $binaryFileCount = 0
 foreach ($relative in $trackedPaths) {
     $path = Join-Path $root $relative
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        Add-Finding -Status 'fail' -TestId 'V04' -Path $relative -Message 'Tracked file is missing from the working tree; content checks could not run.'
+        continue
+    }
     $bytes = [IO.File]::ReadAllBytes($path)
     $classification = Get-TrackedFileTextClassification -Path $relative -Bytes $bytes
     foreach ($classificationError in $classification.Errors) { Add-Finding -Status 'fail' -TestId 'V04' -Path $relative -Message $classificationError }

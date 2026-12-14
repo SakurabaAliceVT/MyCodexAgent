@@ -45,6 +45,9 @@ Python parser runtime selection.rejects repository policy, path, metadata, encod
 Python parser runtime selection.reports when no Python command is available
 Python parser runtime selection.selects only an interpreter whose parser dependency is available
 Python parser runtime selection.uses real TOML and JSON parsers to reject consumer-semantic configuration errors
+Python parser runtime selection.detects a required policy that remains tracked but is missing from the working tree
+Python parser runtime selection.rejects template variables when their catalog is absent
+Python parser runtime selection.distinguishes unavailable parser results, malformed output, rejected files, and unexplained nonzero exits
 Quality report validation.accepts only the exact registered set of executed passing tests
 Quality report validation.checks tracked-file inventory presence, uniqueness, categorization, and complete assignment
 Quality report validation.distinguishes UTF-8, UTF-16, invalid text, unexpected NUL, and recognized binary files
@@ -95,6 +98,12 @@ Quality test-run evidence isolation.fails the Python stage when the selected cov
 Quality test-run evidence isolation.fails the Python stage when stale coverage data cannot be erased
 Quality test-run evidence isolation.fails the Python stage when the test process fails even if its report validator passes
 Quality test-run evidence isolation.fails the Python stage when the coverage command cannot write its report
+Quality test-run evidence isolation.returns a successful runner result from the entry script without exiting the Pester process
+Quality test-run evidence isolation.returns a failing runner result from the entry script without exiting the Pester process
+Quality test-run evidence isolation.passes the runner result to the injected exit action when the entry is dot-sourced
+Quality test-run evidence isolation.uses the real CLI exit path for a successful entry result in pwsh
+Quality test-run evidence isolation.uses the real CLI exit path for a failing entry result in pwsh
+Quality test-run evidence isolation.rejects a runner result that is not a nonnegative integer
 MyCodexAgent lifecycle hook.returns a structured denial for malformed event data in the in-process handler
 MyCodexAgent lifecycle hook.validates a healthy state in-process before the protocol adapter is invoked
 MyCodexAgent lifecycle hook.uses injected protocol streams and returns a failure-safe JSON response
@@ -110,4 +119,9 @@ MyCodexAgent lifecycle hook.converts a non-object protocol payload and input-rea
 MyCodexAgent lifecycle hook.propagates output-writer failures because no protocol response can be delivered
 MyCodexAgent lifecycle hook.writes a positive protocol response after validating a healthy lifecycle event
 MyCodexAgent lifecycle hook.does not fabricate an initial state when startup has no committed Git revision
+MyCodexAgent lifecycle hook.console adapter emits one success response and returns zero in-process
+MyCodexAgent lifecycle hook.console adapter emits a denial for malformed input and returns zero in-process
+MyCodexAgent lifecycle hook.console adapter preserves writer exceptions for the process boundary
+MyCodexAgent lifecycle hook.entry adapter invokes console protocol and returns its zero exit code
+MyCodexAgent lifecycle hook.console defaults use the process standard input and output streams
 Python test report strict validation.rejects missing attributes, noninteger and negative counters, duplicate or missing identifiers, invalid manifests, and commit mismatch

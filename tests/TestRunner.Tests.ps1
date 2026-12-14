@@ -281,6 +281,75 @@ Describe 'Quality test-run evidence isolation' {
         $process.ExitCode | Should -Be 7
     }
 
+    It 'returns a successful runner result from the entry script without exiting the Pester process' {
+        $entryPath = (Resolve-Path (Join-Path $PSScriptRoot '..\scripts\Invoke-Tests.ps1')).Path
+        $expectedScriptsDirectory = (Resolve-Path (Join-Path $PSScriptRoot '..\scripts')).Path
+        $runner = { param($scriptsDirectory) if ($scriptsDirectory -ne $expectedScriptsDirectory) { throw 'The entry point passed an unexpected scripts directory.' }; return 0 }
+        . $entryPath
+
+        $exitCode = Invoke-TestsEntryPoint -Runner $runner -ReturnExitCode
+
+        $exitCode | Should -BeOfType ([int])
+        $exitCode | Should -Be 0
+    }
+
+    It 'returns a failing runner result from the entry script without exiting the Pester process' {
+        $entryPath = (Resolve-Path (Join-Path $PSScriptRoot '..\scripts\Invoke-Tests.ps1')).Path
+        $runner = { param($scriptsDirectory) if ([string]::IsNullOrWhiteSpace($scriptsDirectory)) { throw 'The entry point omitted its scripts directory.' }; return 9 }
+        . $entryPath
+
+        $exitCode = Invoke-TestsEntryPoint -Runner $runner -ReturnExitCode
+
+        $exitCode | Should -Be 9
+    }
+
+    It 'passes the runner result to the injected exit action when the entry is dot-sourced' {
+        $entryPath = (Resolve-Path (Join-Path $PSScriptRoot '..\scripts\Invoke-Tests.ps1')).Path
+        $runner = { param($scriptsDirectory) if ([string]::IsNullOrWhiteSpace($scriptsDirectory)) { throw 'The entry point omitted its scripts directory.' }; return 9 }
+        $receivedExitCodes = [Collections.Generic.List[int]]::new()
+        $exitAction = { param($code) $receivedExitCodes.Add($code) }
+        . $entryPath
+
+        Invoke-TestsEntryPoint -Runner $runner -ExitAction $exitAction
+
+        $receivedExitCodes.Count | Should -Be 1
+        $receivedExitCodes[0] | Should -Be 9
+    }
+
+    It 'uses the real CLI exit path for a successful entry result in pwsh' {
+        $fixtureRoot = Join-Path $TestDrive 'entry-success'
+        $fixtureScripts = Join-Path $fixtureRoot 'scripts'
+        $null = New-Item -ItemType Directory -Path $fixtureScripts -Force
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\scripts\Invoke-Tests.ps1') -Destination (Join-Path $fixtureScripts 'Invoke-Tests.ps1')
+        $fakeRunner = "function Invoke-RepositoryTestRunner { param([string]`$ScriptsDirectory) if ([string]::IsNullOrWhiteSpace(`$ScriptsDirectory)) { throw 'Missing scripts path.' }; return 0 }`nExport-ModuleMember -Function Invoke-RepositoryTestRunner"
+        [IO.File]::WriteAllText((Join-Path $fixtureScripts 'TestRunner.psm1'), $fakeRunner, [Text.UTF8Encoding]::new($false))
+        $powershell = (Get-Command pwsh -ErrorAction Stop).Source
+        $process = Invoke-RunnerProcess -Command $powershell -Arguments @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', (Join-Path $fixtureScripts 'Invoke-Tests.ps1'))
+
+        $process.ExitCode | Should -Be 0
+    }
+
+    It 'uses the real CLI exit path for a failing entry result in pwsh' {
+        $fixtureRoot = Join-Path $TestDrive 'entry-failure'
+        $fixtureScripts = Join-Path $fixtureRoot 'scripts'
+        $null = New-Item -ItemType Directory -Path $fixtureScripts -Force
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\scripts\Invoke-Tests.ps1') -Destination (Join-Path $fixtureScripts 'Invoke-Tests.ps1')
+        $fakeRunner = "function Invoke-RepositoryTestRunner { param([string]`$ScriptsDirectory) if ([string]::IsNullOrWhiteSpace(`$ScriptsDirectory)) { throw 'Missing scripts path.' }; return 9 }`nExport-ModuleMember -Function Invoke-RepositoryTestRunner"
+        [IO.File]::WriteAllText((Join-Path $fixtureScripts 'TestRunner.psm1'), $fakeRunner, [Text.UTF8Encoding]::new($false))
+        $powershell = (Get-Command pwsh -ErrorAction Stop).Source
+        $process = Invoke-RunnerProcess -Command $powershell -Arguments @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', (Join-Path $fixtureScripts 'Invoke-Tests.ps1'))
+
+        $process.ExitCode | Should -Be 9
+    }
+
+    It 'rejects a runner result that is not a nonnegative integer' {
+        $entryPath = (Resolve-Path (Join-Path $PSScriptRoot '..\scripts\Invoke-Tests.ps1')).Path
+        $runner = { param($scriptsDirectory) if ([string]::IsNullOrWhiteSpace($scriptsDirectory)) { throw 'The entry point omitted its scripts directory.' }; return 'pass' }
+        . $entryPath
+
+        { Invoke-TestsEntryPoint -Runner $runner -ReturnExitCode } | Should -Throw '*nonnegative integer exit code*'
+    }
+
     It 'fails the Python stage when its runtime is unavailable' {
         $runtime = { param($configured) if (-not [string]::IsNullOrWhiteSpace($configured)) { throw 'The fake runtime expects the default interpreter selection.' }; [pscustomobject]@{ IsAvailable = $false; Command = $null; Prefix = @(); Error = 'runtime missing' } }
         $unexpectedProcess = { throw 'Python process must not run without a validated runtime.' }
