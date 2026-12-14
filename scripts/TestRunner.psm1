@@ -98,12 +98,12 @@ function Invoke-PesterQualityStage {
     $configuration.TestResult.OutputPath = $testResultPath
     $configuration.TestResult.OutputFormat = 'NUnitXml'
 
+    $pesterCommand = if ($PesterCommandResolver) { & $PesterCommandResolver } else { Get-Command -Name Invoke-Pester -ErrorAction Stop }
+    if ($null -eq $pesterCommand) { throw 'The installed Pester command could not be resolved.' }
     if ($TestInvoker) {
         $result = & $TestInvoker $configuration
     }
     else {
-        $pesterCommand = if ($PesterCommandResolver) { & $PesterCommandResolver } else { Get-Command -Name Invoke-Pester -ErrorAction Stop }
-        if ($null -eq $pesterCommand) { throw 'The installed Pester command could not be resolved.' }
         $result = & $pesterCommand -Configuration $configuration
     }
 

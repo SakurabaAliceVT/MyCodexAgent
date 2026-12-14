@@ -89,22 +89,26 @@ Describe 'Test runner command and process boundaries' {
         $scriptsDirectory = Join-Path $fixtureRoot 'scripts'
         $null = New-Item -ItemType Directory -Path $scriptsDirectory -Force
         $evidenceDirectory = New-QualityEvidenceDirectory -BaseDirectory $TestDrive -Confirm:$false
-        $script:pesterCommand = {
+        $executed = [Collections.Generic.List[bool]]::new()
+        $testInvoker = {
             param($Configuration)
+            [IO.Path]::GetFullPath($Configuration.Run.Path.Value) | Should -Be ([IO.Path]::GetFullPath((Join-Path $fixtureRoot 'tests')))
+            $Configuration.CodeCoverage.Enabled.Value | Should -BeTrue
+            $Configuration.TestResult.Enabled.Value | Should -BeTrue
             [IO.File]::WriteAllText($Configuration.CodeCoverage.OutputPath.Value, '<coverage />', [Text.UTF8Encoding]::new($false))
             [IO.File]::WriteAllText($Configuration.TestResult.OutputPath.Value, '<test-results />', [Text.UTF8Encoding]::new($false))
+            $executed.Add($true)
             [pscustomobject]@{ PassedCount = 2; FailedCount = 0 }
         }
-        Mock Get-Command -ModuleName TestRunner -ParameterFilter { $Name -eq 'Invoke-Pester' } -MockWith { return $script:pesterCommand }
         $testValidator = { param($path, $requiredPath, $repository) [pscustomobject]@{ IsValid = (Test-Path -LiteralPath $path -PathType Leaf) -and -not [string]::IsNullOrWhiteSpace($requiredPath) -and $repository -eq $fixtureRoot; Errors = @() } }
         $coverageValidator = { param($path, $files, $repository) [pscustomobject]@{ IsValid = (Test-Path -LiteralPath $path -PathType Leaf) -and $files.Count -eq 1 -and $repository -eq $fixtureRoot; Errors = @(); Metrics = @() } }
 
-        $stage = Invoke-PesterQualityStage -ScriptsDirectory $scriptsDirectory -RepositoryRoot $fixtureRoot -EvidenceDirectory $evidenceDirectory -PowerShellPaths @('scripts/fixture.psm1') -PowerShellTargets @((Join-Path $scriptsDirectory 'fixture.psm1')) -TestReportValidator $testValidator -CoverageReportValidator $coverageValidator
+        $stage = Invoke-PesterQualityStage -ScriptsDirectory $scriptsDirectory -RepositoryRoot $fixtureRoot -EvidenceDirectory $evidenceDirectory -PowerShellPaths @('scripts/fixture.psm1') -PowerShellTargets @((Join-Path $scriptsDirectory 'fixture.psm1')) -TestReportValidator $testValidator -CoverageReportValidator $coverageValidator -TestInvoker $testInvoker
 
         $stage.Result.PassedCount | Should -Be 2
+        $executed.Count | Should -Be 1
         $stage.TestValidation.IsValid | Should -BeTrue
         $stage.CoverageValidation.IsValid | Should -BeTrue
-        Should -Invoke Get-Command -ModuleName TestRunner -Times 1 -Exactly -ParameterFilter { $Name -eq 'Invoke-Pester' }
     }
 
     It 'uses the resolved Pester stage when every injected quality stage passes' {
