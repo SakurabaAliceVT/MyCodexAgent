@@ -235,6 +235,7 @@ function Invoke-TemplateConsumerEvidence {
     foreach ($path in ($trackedResult.Output -split "`r?`n" | Where-Object { $_ })) { $null = $trackedSet.Add($path.Replace('\', '/')) }
     $results = [Collections.Generic.List[object]]::new()
     $failures = [Collections.Generic.List[object]]::new()
+    $applicationEvidenceCache = @{}
     foreach ($contract in $contracts) {
         $relative = ([string]$contract.path).Replace('\', '/')
         if (-not $trackedSet.Contains($relative)) { $failures.Add([pscustomobject]@{ Path=$relative; Reason='Target is not in the Git index.' }); continue }
@@ -243,6 +244,7 @@ function Invoke-TemplateConsumerEvidence {
             $metrics = $null
             $tool = $null
             $version = $null
+            $used = $null
             $observations = @{}
             switch ([string]$contract.method_id) {
                 'consumer-configuration' {
@@ -274,7 +276,12 @@ function Invoke-TemplateConsumerEvidence {
                         $kind = 'Playwright'; $configurationPath = 'templates/frameworks/playwright/playwright.config.ts'; $fixturePath = 'docs/verification/samples/frameworks/playwright'
                     }
                     else { throw "No application-quality consumer mapping exists for: $relative" }
-                    $used = Invoke-TemplateApplicationEvidence -Kind $kind -RepositoryRoot $RepositoryRoot -ConfigurationPath $configurationPath -FixturePath $fixturePath -ExpectedCommit $ExpectedCommit -ExpectedRunId $ExpectedRunId -EvidenceDirectory $EvidenceDirectory
+                    $cacheKey = "$kind|$configurationPath|$fixturePath"
+                    if ($applicationEvidenceCache.ContainsKey($cacheKey)) { $used = $applicationEvidenceCache[$cacheKey] }
+                    else {
+                        $used = Invoke-TemplateApplicationEvidence -Kind $kind -RepositoryRoot $RepositoryRoot -ConfigurationPath $configurationPath -FixturePath $fixturePath -ExpectedCommit $ExpectedCommit -ExpectedRunId $ExpectedRunId -EvidenceDirectory $EvidenceDirectory
+                        $applicationEvidenceCache[$cacheKey] = $used
+                    }
                     $tool = [string]$used.tool
                     $version = [string]$used.toolVersion
                     $observations = @{ applicationStatus=$used.status; targetFiles=@($used.targetFiles); reasons=@($used.reasons); rawReports=$used.rawReports }
@@ -348,7 +355,21 @@ function Invoke-TemplateConsumerEvidence {
             $row = [ordered]@{ path=$relative; commit=$ExpectedCommit; runId=$ExpectedRunId; generatedAtUtc=$generatedAtUtc; methodId=$contract.method_id; tool=$tool; toolVersion=$version; result='pass'; metrics=$metrics; rawReport=@{ path=$rawName.Replace('\','/'); sha256=(Get-FileHash -LiteralPath $rawPath -Algorithm SHA256).Hash.ToLowerInvariant() } }
             $results.Add($row)
         }
-        catch { $failures.Add([pscustomobject]@{ Path=$relative; Reason=$_.Exception.Message }) }
+        catch {
+            $failure = [ordered]@{ Path=$relative; Reason=$_.Exception.Message }
+            if ($null -ne $used -and $null -ne $used.PSObject.Properties['status']) {
+                $failure.applicationStatus = $used.status
+                $failure.applicationReport = $used.reportPath
+                $failure.rawReports = $used.rawReports
+                $failure.metrics = @{
+                    testsDiscovered=$used.testsDiscovered; testsRun=$used.testsRun; testsPassed=$used.testsPassed; testsFailed=$used.testsFailed
+                    coverageStatementsCovered=$used.coverageStatementsCovered; coverageStatementsTotal=$used.coverageStatementsTotal
+                    coverageBranchesCovered=$used.coverageBranchesCovered; coverageBranchesTotal=$used.coverageBranchesTotal
+                    coverageFunctionsCovered=$used.coverageFunctionsCovered; coverageFunctionsTotal=$used.coverageFunctionsTotal
+                }
+            }
+            $failures.Add([pscustomobject]$failure)
+        }
         finally { if (Test-Path -LiteralPath $scratchRoot) { Remove-Item -LiteralPath $scratchRoot -Recurse -Force -ErrorAction SilentlyContinue } }
     }
     $normalizedExpectedPaths = @($ExpectedPaths | ForEach-Object { ([string]$_).Replace('\', '/') })

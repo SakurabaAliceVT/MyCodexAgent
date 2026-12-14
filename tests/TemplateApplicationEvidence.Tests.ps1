@@ -46,6 +46,10 @@ Describe 'Template application evidence consumers' {
             (Test-Path -LiteralPath $rawNUnitPath) | Should -BeTrue
             (Get-FileHash -LiteralPath $rawNUnitPath -Algorithm SHA256).Hash.ToLowerInvariant() | Should -Be $result.failures[0].rawReports.pesterNUnit.sha256
             $result.reportPath | Should -Exist
+            $nextResult = Invoke-TemplateApplicationEvidence -Kind Pester -RepositoryRoot $repoRoot -ConfigurationPath 'pester/Pester.config.psd1' -FixturePath 'sample' -ExpectedCommit ('a' * 40) -ExpectedRunId 'pester-unit-test' -EvidenceDirectory $evidence -ProcessInvoker $invoker
+            $nextResult.reportPath | Should -Not -Be $result.reportPath
+            $result.reportPath | Should -Exist
+            $nextResult.reportPath | Should -Exist
         }
         finally { Remove-Item -LiteralPath $repo,$evidence -Recurse -Force -ErrorAction SilentlyContinue }
     }

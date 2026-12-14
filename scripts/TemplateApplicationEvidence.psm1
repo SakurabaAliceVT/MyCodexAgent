@@ -324,7 +324,8 @@ Invoke-Pester -Configuration $configuration
     if ($evidenceRoot -and (Test-Path -LiteralPath $evidenceRoot -PathType Container)) {
         $safeRunId = [regex]::Replace($ExpectedRunId, '[^A-Za-z0-9._-]', '_')
         if ([string]::IsNullOrWhiteSpace($safeRunId)) { $safeRunId = [guid]::NewGuid().ToString('N') }
-        $reportPath = Join-Path $evidenceRoot ("application-quality-$safeRunId.json")
+        $safeKind = $Kind.ToLowerInvariant()
+        $reportPath = Join-Path $evidenceRoot ("application-quality-$safeRunId-$safeKind-$([guid]::NewGuid().ToString('N')).json")
         [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject ([ordered]@{ schemaVersion=1; status=$(if($result.status -eq 'pass'){'complete'}else{'partial'}); commit=$ExpectedCommit; runId=$ExpectedRunId; startedAtUtc=$started; completedAtUtc=$result.completedAtUtc; results=@($result.results); failures=@($result.failures) }) -Depth 14), [Text.UTF8Encoding]::new($false))
         $result.reportPath = $reportPath
     }
