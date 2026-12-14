@@ -77,6 +77,8 @@
 
 GitHub Actions Run 49214280421 (`4a69cc56d2ac9c47ae67d715b5556420090d752a`): `repository-validation` と `static-analysis` はsuccess。`powershell-tests` はHook manual-test preparationの新規ディレクトリownerがcurrent-user SIDと異なることを理由にfailし、`required-checks` とworkflow全体もfail。Windows hosted runnerの昇格実行ではownerがAdministrators SIDになるため、owner許容をcurrent userまたはbuilt-in Administratorsに限定する修正を入れた。securityReviewer再レビューapproved。修正commitのCI検証は未実施。
 
+GitHub Actions Run 49214917365 (`ac60b6d935843fb57f3d84835607e4c6ad89d967`): `repository-validation` success、`static-analysis` success、`powershell-tests` failure、`required-checks` failure、workflow failure。Pester 97/97（skip/inconclusive/notRun各0）、Python unittest 6/6、ParseFormats.py statement 149/149・branch 92/92。Hook owner修正後、該当manual preparation testを含むPester全件は成功。品質ゲートはPowerShell未カバー項目と全テンプレート実測証拠欠損を正しく拒否。Artifact metadataは各jobのtargetCommit/runID/attemptに一致。
+
 ## 公式仕様と範囲
 
 - [Codex hooks](https://developers.openai.com/codex/hooks/)、[Codex configuration reference](https://developers.openai.com/codex/config-reference/)、[Codex subagents](https://developers.openai.com/codex/subagents/) を構成キー・Hookイベント・Agent定義の照合資料とする。構文解析と仕様照合は実イベントの発火や全Agentの実行証拠を代替しない。

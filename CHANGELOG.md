@@ -2,7 +2,7 @@
 ## 2026-12-14
 - 追跡済みテンプレートごとの検証契約と、方法・必須指標・対象commit/run・ツール版・生レポートSHA-256を照合するfail-closed証拠ゲートを追加。Hook手動試験の隔離ACL、祖先ACL検査、マーカー作成順、cleanup対象検証を強化し、securityReviewerの再レビューで必須指摘なしを確認。
 - Hookと品質テストランナーの業務処理をモジュールへ分離し、Python unittest結果JSONの属性・型・件数・識別子検査を追加。品質ランナーの診断出力がプロセス終了コードを汚染する不具合を修正。全93テンプレートの実測証拠とPowerShell製品コード全指標100%は未達。
-- GitHub-hosted Windows runnerで作成ディレクトリのownerが昇格実行時にAdministrators SIDとなるCI失敗を受け、owner許容を現在ユーザーまたは組み込みAdministratorsに限定。隔離ACL・Cleanup許可条件は維持し、securityReviewer再レビューで承認。CI再実行待ち。
+- GitHub-hosted Windows runnerで作成ディレクトリのownerが昇格実行時にAdministrators SIDとなるCI失敗を受け、owner許容を現在ユーザーまたは組み込みAdministratorsに限定。隔離ACL・Cleanup許可条件は維持し、securityReviewer再レビューで承認。Run 49214917365では該当Pester試験を通過したが、全体ゲートはcoverage未達・テンプレート証拠欠損で失敗。
 - Python検証器が依存関係導入先と異なる実行環境を選ぶCI不具合を修正し、Python/PyYAMLの同一環境確認と回帰テストを追加。Pester・カバレッジゲートを拡張し、未達のため品質ゲートは未合格。
 - 作業状態の世代置換を独立処理に分け、置換方式の回帰検証を追加。リリース前検証と実機確認は継続中。
 - Python構造化ファイル検証器を関数化し、Python専用の必須unittest台帳とcoverage.py分岐計測を追加。品質依存のPyYAML/coverage.py版を固定。
