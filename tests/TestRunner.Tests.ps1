@@ -195,13 +195,8 @@ Describe 'Quality test-run evidence isolation' {
 
     It 'rejects a report-path provider result that escapes the isolated evidence directory' {
         $runDirectory = New-QualityEvidenceDirectory -BaseDirectory $TestDrive -Confirm:$false
-        Mock Join-Path -ModuleName TestRunner -MockWith {
-            param($Path, $ChildPath)
-            if ($ChildPath -eq 'template-evidence.json') {
-                return [IO.Path]::GetFullPath([IO.Path]::Combine($Path, '..', 'escaped-template-evidence.json'))
-            }
-            return [IO.Path]::Combine($Path, $ChildPath)
-        }
+        $maliciousRoot = [IO.Path]::Combine($runDirectory, 'child', '..', '..')
+        Mock Assert-QualityEvidenceDirectory -ModuleName TestRunner -MockWith { $maliciousRoot }
 
         { Get-TemplateEvidenceReportPath -EvidenceDirectory $runDirectory } | Should -Throw '*escaped its isolated run directory*'
     }
