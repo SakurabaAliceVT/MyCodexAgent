@@ -327,7 +327,7 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         )
         $Contracts = foreach ($Definition in $Definitions) { [pscustomobject]@{ path=$Definition.path; method_id=$Definition.method; required_metrics=(@($Definition.metrics.Keys | Sort-Object) -join ';') } }
         $ContractPath = Join-Path $Root 'contract.csv'
-        $Contracts | Export-Csv -LiteralPath $ContractPath -NoTypeInformation
+        $Contracts | Export-Csv -LiteralPath $ContractPath
         $Rows = foreach ($Definition in $Definitions) {
             $Raw = [ordered]@{ path=$Definition.path; commit=$Commit; runId=$RunId; methodId=$Definition.method; tool='validator'; toolVersion='1.0.0'; result='pass'; metrics=$Definition.metrics }
             $RawPath = Join-Path $Root ($Definition.path.Replace('/', '_') + '.json')
@@ -369,5 +369,93 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.a','test_parser.b') -ExpectedCommit $Commit).Errors -join ' ' | Should -Match 'duplicate|match'
         Set-Content -LiteralPath $ReportPath -Value '{broken' -Encoding utf8
         (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.a') -ExpectedCommit $Commit).IsValid | Should -BeFalse
+    }
+
+    It 'rejects malformed required-test manifests and NUnit counters outside the tracked repository' {
+        $Root = Join-Path $TestDrive 'pester-boundaries'
+        $null = New-Item -ItemType Directory -Path $Root
+        $null = & git -C $Root init --quiet
+        $Manifest = Join-Path $Root 'required.txt'
+        $ReportPath = Join-Path $Root 'results.xml'
+        [IO.File]::WriteAllText($Manifest, "case.alpha`n")
+        [IO.File]::WriteAllText($ReportPath, '<test-results total="1" errors="0" failures="0" not-run="0" inconclusive="0" ignored="0" skipped="0" invalid="0"><results><test-case name="case.alpha" executed="True" success="True" result="Success"/></results></test-results>')
+        $Outside = Get-PesterReportValidation -ReportPath $ReportPath -RequiredTestsPath $Manifest -RepositoryRoot $Root
+        $Outside.Errors -join ' ' | Should -Match 'not Git tracked'
+        $null = & git -C $Root add required.txt
+        $Valid = Get-PesterReportValidation -ReportPath $ReportPath -RequiredTestsPath $Manifest -RepositoryRoot $Root
+        $Valid.IsValid | Should -BeTrue
+        [IO.File]::WriteAllText($Manifest, " case.alpha `ncase.alpha`n")
+        $MalformedManifest = Get-PesterReportValidation -ReportPath $ReportPath -RequiredTestsPath $Manifest
+        $MalformedManifest.Errors -join ' ' | Should -Match 'malformed identifier|duplicate'
+        [IO.File]::WriteAllText($Manifest, "`n# comment`n")
+        (Get-PesterReportValidation -ReportPath $ReportPath -RequiredTestsPath $Manifest).Errors -join ' ' | Should -Match 'empty'
+        [IO.File]::WriteAllText($Manifest, "case.alpha`n")
+        [IO.File]::WriteAllText($ReportPath, '<test-results total="1" errors="bad"><results><test-case name="" executed="False" success="False" result="Ignored"/></results></test-results>')
+        $BadCounters = Get-PesterReportValidation -ReportPath $ReportPath -RequiredTestsPath $Manifest
+        $BadCounters.Errors -join ' ' | Should -Match 'counter errors|without an identifier|successfully'
+    }
+
+    It 'rejects coverage targets and sources that escape the repository or lack complete aggregates' {
+        $CoveragePath = Join-Path $TestDrive 'coverage-path-boundaries.xml'
+        [IO.File]::WriteAllText($CoveragePath, (New-CoverageFixture -Package 'scripts' -File 'StateStore.psm1'))
+        $EscapingTarget = Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('../outside.psm1') -RepositoryRoot $TestDrive
+        $EscapingTarget.Errors -join ' ' | Should -Match 'escapes repository'
+        $OutsideSource = New-CoverageFixture -Package 'scripts' -File ([IO.Path]::GetFullPath((Join-Path $TestDrive '..\outside.psm1')))
+        [IO.File]::WriteAllText($CoveragePath, $OutsideSource)
+        $EscapingSource = Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive
+        $EscapingSource.Errors -join ' ' | Should -Match 'escapes repository'
+        [IO.File]::WriteAllText($CoveragePath, '<report><package name="scripts"><class name="x" sourcefilename="StateStore.psm1"/></package></report>')
+        $MissingMethodCounters = Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive
+        $MissingMethodCounters.Errors -join ' ' | Should -Match 'no method entries|must have exactly one|inconsistent'
+        [IO.File]::WriteAllText($CoveragePath, '<coverage/>')
+        (Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive).Errors -join ' ' | Should -Match 'root element'
+    }
+
+    It 'rejects Python coverage paths, summaries, counters, and aggregate totals that are incomplete' {
+        $ReportPath = Join-Path $TestDrive 'python-coverage-boundaries.json'
+        $Root = $TestDrive
+        $Base = @{ meta=@{ version='7.18.0' }; files=@{ 'scripts/ParseFormats.py'=@{ summary=@{ num_statements=1; covered_lines=1; missing_lines=0; num_branches=1; covered_branches=1; missing_branches=0 } } }; totals=@{ num_statements=1; covered_lines=1; missing_lines=0; num_branches=1; covered_branches=1; missing_branches=0 } }
+        $Base | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        (Get-PythonCoverageReportValidation -ReportPath $ReportPath -ExpectedFiles @('../outside.py') -RepositoryRoot $Root -RequiredVersion '7.18.0').Errors -join ' ' | Should -Match 'escapes repository'
+        $Base.files = @{ '../outside.py'=@{ summary=@{ num_statements=1; covered_lines=1; missing_lines=0; num_branches=1; covered_branches=1; missing_branches=0 } } }
+        $Base | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        $Escaping = Get-PythonCoverageReportValidation -ReportPath $ReportPath -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $Root -RequiredVersion '7.18.0'
+        $Escaping.Errors -join ' ' | Should -Match 'escapes repository'
+        $Base.files = @{ 'scripts/ParseFormats.py'=@{ summary=@{ num_statements=1; covered_lines=1; missing_lines=0; num_branches=1; covered_branches=1; missing_branches=0 } } }
+        $Base.files['scripts/ParseFormats.py'].summary.Remove('covered_lines')
+        $Base | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        (Get-PythonCoverageReportValidation -ReportPath $ReportPath -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $Root -RequiredVersion '7.18.0').Errors -join ' ' | Should -Match 'missing or invalid'
+        $Base.files['scripts/ParseFormats.py'].summary['covered_lines'] = 1
+        $Base.totals.num_branches = 99
+        $Base | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        (Get-PythonCoverageReportValidation -ReportPath $ReportPath -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $Root -RequiredVersion '7.18.0').Errors -join ' ' | Should -Match 'inconsistent with file reports'
+    }
+
+    It 'rejects unsupported and missing template evidence records and invalid report schemas' {
+        $Root = Join-Path $TestDrive 'template-evidence-invalid'
+        $null = New-Item -ItemType Directory -Path $Root
+        $Commit = 'c' * 40
+        $RunId = 'run-invalid-cases'
+        $Path = 'templates/config'
+        $ContractPath = Join-Path $Root 'contract.csv'
+        [pscustomobject]@{ path=$Path; method_id='consumer-configuration'; required_metrics='syntaxParsePassed;consumerLoadPassed;consumerAssertionsPassed;consumerAssertionsFailed' } | Export-Csv -LiteralPath $ContractPath
+        $Metrics = @{ syntaxParsePassed=1; consumerLoadPassed=1; consumerAssertionsPassed=1; consumerAssertionsFailed=0 }
+        $RawPath = Join-Path $Root 'raw.json'
+        $Raw = @{ path=$Path; commit=$Commit; runId=$RunId; methodId='consumer-configuration'; tool='consumer'; toolVersion='1'; result='pass'; metrics=$Metrics }
+        $Raw | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $RawPath -Encoding utf8
+        $Row = @{ path=$Path; commit=$Commit; runId=$RunId; methodId='consumer-configuration'; tool='consumer'; toolVersion='1'; result='pass'; metrics=$Metrics; rawReport=@{ path='raw.json'; sha256=(Get-FileHash $RawPath -Algorithm SHA256).Hash.ToLowerInvariant() } }
+        $ReportPath = Join-Path $Root 'report.json'
+        $Report = @{ schemaVersion=1; status='complete'; commit=$Commit; runId=$RunId; results=@($Row) }
+        $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        $Report.results[0].methodId = 'unknown-method'
+        $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        $UnknownMethod = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
+        $UnknownMethod.Errors -join ' ' | Should -Match 'mismatched|unknown verification method'
+        $Report.results = @()
+        $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        $MissingResult = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
+        $MissingResult.Errors -join ' ' | Should -Match 'no results|missing'
+        Set-Content -LiteralPath $ReportPath -Value '{malformed' -Encoding utf8
+        (Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId).IsValid | Should -BeFalse
     }
 }

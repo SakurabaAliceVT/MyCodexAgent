@@ -48,6 +48,7 @@ Python parser runtime selection.uses real TOML and JSON parsers to reject consum
 Python parser runtime selection.detects a required policy that remains tracked but is missing from the working tree
 Python parser runtime selection.rejects template variables when their catalog is absent
 Python parser runtime selection.distinguishes unavailable parser results, malformed output, rejected files, and unexplained nonzero exits
+Python parser runtime selection.reports successful parser results and emits both console and JSON output
 Quality report validation.accepts only the exact registered set of executed passing tests
 Quality report validation.checks tracked-file inventory presence, uniqueness, categorization, and complete assignment
 Quality report validation.distinguishes UTF-8, UTF-16, invalid text, unexpected NUL, and recognized binary files
@@ -62,6 +63,10 @@ Quality report validation.rejects unknown and duplicate tests and malformed or m
 Quality report validation.rejects unregistered tracked code and exclusions without a reason
 Quality report validation.validates evidence for every supported template verification method and raw report integrity
 Quality report validation.rejects missing, malformed, mismatched, skipped, and incomplete Python test reports
+Quality report validation.rejects malformed required-test manifests and NUnit counters outside the tracked repository
+Quality report validation.rejects coverage targets and sources that escape the repository or lack complete aggregates
+Quality report validation.rejects Python coverage paths, summaries, counters, and aggregate totals that are incomplete
+Quality report validation.rejects unsupported and missing template evidence records and invalid report schemas
 Quality report validation.requires nonempty instruction, line, and method metrics for every expected source
 Quality report validation.classifies executable modules and configuration templates by their actual role
 Quality report validation.scans recognized binary data for credential-shaped ASCII without exposing values
@@ -105,6 +110,8 @@ Quality test-run evidence isolation.uses the real CLI exit path for a successful
 Quality test-run evidence isolation.uses the real CLI exit path for a failing entry result in pwsh
 Quality test-run evidence isolation.rejects a runner result that is not a nonnegative integer
 Quality test-run evidence isolation.requires an explicit exit action when the entry point owns process termination
+Quality test-run evidence isolation.fails closed when Git cannot determine the worktree status
+Quality test-run evidence isolation.fails the Python stage when the test report is invalid despite a successful process exit
 MyCodexAgent lifecycle hook.returns a structured denial for malformed event data in the in-process handler
 MyCodexAgent lifecycle hook.validates a healthy state in-process before the protocol adapter is invoked
 MyCodexAgent lifecycle hook.uses injected protocol streams and returns a failure-safe JSON response

@@ -306,6 +306,27 @@ Describe 'Python parser runtime selection' {
         finally { $env:MYCODEXAGENT_PYTHON = $PreviousPython }
     }
 
+    It 'reports successful parser results and emits both console and JSON output' {
+        $FixtureRoot = New-RepositoryFixture -Name 'parser-success-result-fixture' -Confirm:$false
+        $ValidatorPath = Join-Path $FixtureRoot 'scripts/Test-Repository.ps1'
+        $PreviousPython = $env:MYCODEXAGENT_PYTHON
+        try {
+            $PassingShim = New-PythonShim -Name 'parser-passing-item.cmd' -VersionOutput 'Python 3.12.7' -ProbeOutput '{"executable":"fixture-python","pythonVersion":"3.12.7","yamlVersion":"6.0.4"}' -ParserOutput '{"available":true,"results":[{"path":"config.toml","parser":"tomllib","status":"pass","error":""}]}' -Confirm:$false
+            $env:MYCODEXAGENT_PYTHON = $PassingShim
+
+            $Output = . $ValidatorPath -RepositoryRoot $FixtureRoot -Format Both
+            $Result = $Output | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
+            $ConsoleLine = $Output | Where-Object { $_ -is [string] -and $_ -match '^Overall: pass;' } | Select-Object -First 1
+            $JsonLine = $Output | Where-Object { $_ -is [string] -and $_.StartsWith('JSON: ') } | Select-Object -First 1
+
+            $Result.status | Should -Be 'pass'
+            ($Result.findings | Where-Object path -eq 'config.toml' | ForEach-Object message) -join ' ' | Should -Match 'Parsed as tomllib'
+            $ConsoleLine | Should -Match '^Overall: pass;'
+            $JsonLine | Should -Match '^JSON: \{.*"status":"pass"'
+        }
+        finally { $env:MYCODEXAGENT_PYTHON = $PreviousPython }
+    }
+
     It 'uses real TOML and JSON parsers to reject consumer-semantic configuration errors' {
         $FixtureRoot = New-RepositoryFixture -Name 'semantic-config-fixture' -Confirm:$false
         $ConfigPath = Join-Path $FixtureRoot 'config.toml'

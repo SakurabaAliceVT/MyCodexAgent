@@ -99,6 +99,23 @@ Describe 'Quality test-run evidence isolation' {
         (Get-QualityRepositoryState -RepositoryRoot $TestDrive -ProcessInvoker $invalidHead).IsClean | Should -BeFalse
     }
 
+    It 'fails closed when Git cannot determine the worktree status' {
+        $commit = 'b' * 40
+        $statusFailure = {
+            param($command, $arguments)
+            if ($command -cne 'git') { throw 'Expected Git.' }
+            if ($arguments -contains 'rev-parse') { return [pscustomobject]@{ Output = @($commit); ExitCode = 0 } }
+            return [pscustomobject]@{ Output = @(); ExitCode = 1 }
+        }
+
+        $state = Get-QualityRepositoryState -RepositoryRoot $TestDrive -ProcessInvoker $statusFailure
+
+        $state.IsClean | Should -BeFalse
+        $state.Commit | Should -Be $commit
+        $state.ChangedPaths.Count | Should -Be 0
+        $state.Errors | Should -Contain 'Unable to verify the repository worktree status.'
+    }
+
     It 'distinguishes a real clean Git worktree from tracked and untracked changes' {
         $repositoryRoot = Join-Path $TestDrive 'real-git-state'
         $null = New-Item -ItemType Directory -Path $repositoryRoot
@@ -409,6 +426,30 @@ Describe 'Quality test-run evidence isolation' {
 
         $stage.TestsPassed | Should -BeFalse
         $stage.TestValidation.IsValid | Should -BeTrue
+        $stage.CoverageValidation.Errors | Should -Contain 'Python coverage was not run.'
+    }
+
+    It 'fails the Python stage when the test report is invalid despite a successful process exit' {
+        $runtime = { param($configured) if (-not [string]::IsNullOrWhiteSpace($configured)) { throw 'The fake runtime expects the default interpreter selection.' }; [pscustomobject]@{ IsAvailable = $true; Command = 'python'; Prefix = @(); Error = $null } }
+        $process = {
+            param($command, $arguments)
+            if ($command -cne 'python') { throw 'Unexpected Python executable.' }
+            if ($arguments -contains '--version') { return [pscustomobject]@{ Output = @('Coverage.py, version 7.18.0'); ExitCode = 0 } }
+            if ($arguments -contains 'erase') { return [pscustomobject]@{ Output = @(); ExitCode = 0 } }
+            if ($arguments -contains 'run') { return [pscustomobject]@{ Output = @(); ExitCode = 0 } }
+            throw 'Coverage reporting must not run when the test report is invalid.'
+        }
+        $invalidTests = {
+            param($path, $required, $commit)
+            if ([string]::IsNullOrWhiteSpace($path) -or $required.Count -eq 0 -or $commit.Length -ne 40) { throw 'Python report validator inputs are incomplete.' }
+            [pscustomobject]@{ IsValid = $false; Errors = @('required test missing'); Passed = 1; Failed = 0; Skipped = 0 }
+        }
+
+        $stage = Invoke-PythonQualityStage -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -PythonPaths @('scripts/ParseFormats.py') -Commit ('c' * 40) -PythonReportPath (Join-Path $TestDrive 'coverage.json') -PythonTestReportPath (Join-Path $TestDrive 'tests.json') -RuntimeResolver $runtime -ProcessInvoker $process -TestReportValidator $invalidTests
+
+        $stage.TestsPassed | Should -BeFalse
+        $stage.TestValidation.IsValid | Should -BeFalse
+        $stage.TestValidation.Errors | Should -Contain 'required test missing'
         $stage.CoverageValidation.Errors | Should -Contain 'Python coverage was not run.'
     }
 
