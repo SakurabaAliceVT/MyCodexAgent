@@ -88,7 +88,8 @@ function Get-TemplateConfigurationEvidence {
         $result = Invoke-ConfigurationConsumerProcess -Command $node.Source -Arguments @($npmScript, 'pkg', 'get', 'name', '--json') -WorkingDirectory $directory
         if ($result.ExitCode -ne 0) { throw "npm could not consume package.json: $($result.Error)" }
         $actual = ConvertFrom-Json -InputObject $result.Output -AsHashtable -ErrorAction Stop
-        if ($actual.name -cne $resolvedName) { throw 'npm returned a project name that differs from the resolved package manifest.' }
+        $actualName = if ($actual -is [System.Collections.IDictionary]) { $actual['name'] } else { $actual }
+        if ($actualName -isnot [string] -or $actualName -cne $resolvedName) { throw 'npm returned a project name that differs from the resolved package manifest.' }
         $consumerAssertions = 1
         $tool = 'npm package manifest consumer'
         $version = (Invoke-ConfigurationConsumerProcess -Command $node.Source -Arguments @($npmScript, '--version')).Output.Trim()
