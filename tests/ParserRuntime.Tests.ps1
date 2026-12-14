@@ -40,24 +40,67 @@ exit /b $ParserExitCode
         $SourceRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
         $FixtureRoot = Join-Path $TestDrive $Name
         $null = New-Item -ItemType Directory -Path $FixtureRoot
-        $SourceFiles = Get-ChildItem -LiteralPath $SourceRoot -File -Recurse -Force | Where-Object {
-            $_.FullName -notmatch '[\\/](?:\.git|\.codex)[\\/]' -and $_.Name -ne 'coverage.xml'
-        }
-        foreach ($SourceFile in $SourceFiles) {
-            $RelativePath = [IO.Path]::GetRelativePath($SourceRoot, $SourceFile.FullName)
-            $SourcePath = $SourceFile.FullName
+        $SourcePaths = @(& git -C $SourceRoot ls-files)
+        foreach ($RelativePath in $SourcePaths) {
+            $SourcePath = Join-Path $SourceRoot $RelativePath
+            if (-not (Test-Path -LiteralPath $SourcePath -PathType Leaf)) { throw "Tracked fixture source is missing: $RelativePath" }
             $DestinationPath = Join-Path $FixtureRoot $RelativePath
             $DestinationDirectory = Split-Path -Parent $DestinationPath
             $null = New-Item -ItemType Directory -Path $DestinationDirectory -Force
             Copy-Item -LiteralPath $SourcePath -Destination $DestinationPath
         }
+        $TrackedPathSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($RelativePath in $SourcePaths) { $null = $TrackedPathSet.Add($RelativePath.Replace('\', '/')) }
+        foreach ($InventoryRelativePath in @('docs/trackedFileInventory.csv', 'docs/verification/codeInventory.csv')) {
+            $InventoryPath = Join-Path $FixtureRoot $InventoryRelativePath
+            $InventoryRows = @(Import-Csv -LiteralPath $InventoryPath | Where-Object { $TrackedPathSet.Contains(([string]$_.path).Replace('\', '/')) })
+            $InventoryRows | Export-Csv -LiteralPath $InventoryPath -Encoding utf8NoBOM
+        }
         & git -C $FixtureRoot init --quiet
         & git -C $FixtureRoot add --all -- .
         return $FixtureRoot
     }
+
+    $script:OriginalPythonExecutable = $env:MYCODEXAGENT_PYTHON
+    $PythonCandidates = [Collections.Generic.List[string]]::new()
+    if (-not [string]::IsNullOrWhiteSpace($env:MYCODEXAGENT_PYTHON)) { $PythonCandidates.Add($env:MYCODEXAGENT_PYTHON) }
+    foreach ($PythonPath in @(Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'MyCodexAgent-Python-*' -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName 'Scripts/python.exe' })) { $PythonCandidates.Add($PythonPath) }
+    $PythonInstallRoot = Join-Path $env:LOCALAPPDATA 'Programs/Python'
+    foreach ($PythonPath in @(Get-ChildItem -LiteralPath $PythonInstallRoot -Directory -Filter 'Python*' -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName 'python.exe' })) { $PythonCandidates.Add($PythonPath) }
+    $script:ValidatedPythonExecutable = $null
+    foreach ($PythonCandidate in $PythonCandidates | Select-Object -Unique) {
+        $CandidateRuntime = Resolve-ParserRuntime -PythonExecutable $PythonCandidate
+        if ($CandidateRuntime.IsAvailable) {
+            $script:ValidatedPythonExecutable = $PythonCandidate
+            break
+        }
+    }
+    if ($null -eq $script:ValidatedPythonExecutable) { throw 'ParserRuntime.Tests.ps1 requires an installed Python 3.11+ runtime with PyYAML 6.0.4 for its real parser integration cases.' }
+    $env:MYCODEXAGENT_PYTHON = $script:ValidatedPythonExecutable
+}
+
+AfterAll {
+    $env:MYCODEXAGENT_PYTHON = $script:OriginalPythonExecutable
 }
 
 Describe 'Python parser runtime selection' {
+    It 'excludes untracked CI evidence files from repository fixtures' {
+        $SourceRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+        $EvidenceDirectory = Join-Path $SourceRoot 'quality-evidence'
+        $EvidenceDirectoryExisted = Test-Path -LiteralPath $EvidenceDirectory -PathType Container
+        $EvidencePath = Join-Path $EvidenceDirectory ('parser-fixture-sentinel-' + [guid]::NewGuid().ToString('N') + '.log')
+        $null = New-Item -ItemType Directory -Path $EvidenceDirectory -Force
+        [IO.File]::WriteAllText($EvidencePath, 'ephemeral CI output', [Text.UTF8Encoding]::new($false))
+        try {
+            $FixtureRoot = New-RepositoryFixture -Name 'untracked-ci-evidence-fixture' -Confirm:$false
+            Test-Path -LiteralPath (Join-Path $FixtureRoot ([IO.Path]::GetRelativePath($SourceRoot, $EvidencePath))) | Should -BeFalse
+        }
+        finally {
+            Remove-Item -LiteralPath $EvidencePath -Force -ErrorAction SilentlyContinue
+            if (-not $EvidenceDirectoryExisted) { Remove-Item -LiteralPath $EvidenceDirectory -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
     It 'accepts one interpreter that meets the Python and PyYAML requirements' {
         $Shim = New-PythonShim -Name 'valid-python.cmd' -VersionOutput 'Python 3.12.7' -ProbeOutput '{"executable":"fixture-python","pythonVersion":"3.12.7","yamlVersion":"6.0.4"}' -Confirm:$false
 
@@ -135,22 +178,27 @@ Describe 'Python parser runtime selection' {
     }
 
     It 'reports when no Python command is available' {
-        InModuleScope ParserRuntime {
-            Mock Get-Command { return $null } -ParameterFilter { $Name -in @('py', 'python') }
+        $PreviousPython = $env:MYCODEXAGENT_PYTHON
+        $env:MYCODEXAGENT_PYTHON = $null
+        try {
+            InModuleScope ParserRuntime {
+                Mock Get-Command { return $null } -ParameterFilter { $Name -in @('py', 'python') }
 
-            $Runtime = Resolve-ParserRuntime
+                $Runtime = Resolve-ParserRuntime
 
-            $Runtime.IsAvailable | Should -BeFalse
-            $Runtime.Error | Should -Match 'Python 3.11\+'
+                $Runtime.IsAvailable | Should -BeFalse
+                $Runtime.Error | Should -Match 'Python 3.11\+'
+            }
         }
+        finally { $env:MYCODEXAGENT_PYTHON = $PreviousPython }
     }
 
     It 'passes the full tracked-file validator with the configured Python environment' {
         $PythonExecutable = $env:MYCODEXAGENT_PYTHON
         $PythonExecutable | Should -Not -BeNullOrEmpty
-        $RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+        $RepositoryRoot = New-RepositoryFixture -Name 'full-validator-pass-fixture' -Confirm:$false
 
-        $Output = . (Join-Path $RepositoryRoot 'scripts/Test-Repository.ps1') -RepositoryRoot $RepositoryRoot -Format Console
+        $Output = . (Join-Path $PSScriptRoot '..\scripts\Test-Repository.ps1') -RepositoryRoot $RepositoryRoot -Format Console
         $Result = $Output | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
 
         $Result.status | Should -Be 'pass'
@@ -159,12 +207,12 @@ Describe 'Python parser runtime selection' {
 
     It 'fails the full validator when Python lacks the pinned YAML dependency' {
         $PythonShim = New-PythonShim -Name 'validator-missing-yaml.cmd' -VersionOutput 'Python 3.12.7' -ProbeOutput 'ModuleNotFoundError: No module named yaml' -ProbeExitCode 1 -Confirm:$false
-        $RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+        $RepositoryRoot = New-RepositoryFixture -Name 'validator-missing-yaml-fixture' -Confirm:$false
 
         $PreviousPython = $env:MYCODEXAGENT_PYTHON
         $env:MYCODEXAGENT_PYTHON = $PythonShim
         try {
-            $Output = . (Join-Path $RepositoryRoot 'scripts/Test-Repository.ps1') -RepositoryRoot $RepositoryRoot -Format Console
+            $Output = . (Join-Path $PSScriptRoot '..\scripts\Test-Repository.ps1') -RepositoryRoot $RepositoryRoot -Format Console
             $Result = $Output | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
         }
         finally { $env:MYCODEXAGENT_PYTHON = $PreviousPython }
@@ -176,7 +224,7 @@ Describe 'Python parser runtime selection' {
     It 'rejects repository policy, path, metadata, encoding, and secret violations' {
         $FixtureRoot = New-RepositoryFixture -Name 'invalid-repository-fixture' -Confirm:$false
         $ReadmePath = Join-Path $FixtureRoot 'README.md'
-        [IO.File]::AppendAllText($ReadmePath, "`r`n[missing](../outside.md)`r`n[untracked](untracked-target.md)`r`n", [Text.UTF8Encoding]::new($false))
+        [IO.File]::AppendAllText($ReadmePath, "`r`n[missing](../outside.md)`r`n[untracked](untracked-target.md)`r`n[absolute](C:/outside.md)`r`n", [Text.UTF8Encoding]::new($false))
         & git -C $FixtureRoot rm --force --quiet policies/authority.md agents/architect.toml skills/architecture-design/SKILL.md
         $AgentsInstructionPath = Join-Path $FixtureRoot 'AGENTS.md'
         $AgentsInstruction = [IO.File]::ReadAllText($AgentsInstructionPath)
@@ -207,7 +255,7 @@ Describe 'Python parser runtime selection' {
         & git -C $FixtureRoot add --all -- .
         & git -C $FixtureRoot reset --quiet -- untracked-target.md
 
-        $Output = . (Join-Path $FixtureRoot 'scripts/Test-Repository.ps1') -RepositoryRoot $FixtureRoot -Format Console
+        $Output = . (Join-Path $PSScriptRoot '..\scripts\Test-Repository.ps1') -RepositoryRoot $FixtureRoot -Format Console
         $Result = $Output | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
         $AllFindings = $Result.findings | ForEach-Object message | Out-String
 
@@ -215,6 +263,7 @@ Describe 'Python parser runtime selection' {
         $AllFindings | Should -Match 'Required common policy is missing or not tracked'
         $AllFindings | Should -Match 'Required common policy is not referenced by AGENTS.md'
         $AllFindings | Should -Match 'Markdown reference is missing or escapes the repository'
+        ($Result.findings | Where-Object message -match 'C:/outside\.md') | Should -BeNullOrEmpty
         $AllFindings | Should -Match 'Expected 13 agents'
         $AllFindings | Should -Match 'Expected 13 skills'
         $AllFindings | Should -Match 'Required approved agent fields are missing or invalid'
@@ -229,7 +278,7 @@ Describe 'Python parser runtime selection' {
         $FixtureRoot = New-RepositoryFixture -Name 'invalid-variable-catalog-fixture' -Confirm:$false
         [IO.File]::WriteAllText((Join-Path $FixtureRoot 'templates/variables.json'), '{invalid', [Text.UTF8Encoding]::new($false))
         & git -C $FixtureRoot add -- templates/variables.json
-        $Output = . (Join-Path $FixtureRoot 'scripts/Test-Repository.ps1') -RepositoryRoot $FixtureRoot -Format Console
+        $Output = . (Join-Path $PSScriptRoot '..\scripts\Test-Repository.ps1') -RepositoryRoot $FixtureRoot -Format Console
         $Result = $Output | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
         $Result.status | Should -Be 'fail'
         ($Result.findings | Where-Object testId -like '*V04*' | ForEach-Object message) -join ' ' | Should -Match 'invalid JSON'
@@ -247,7 +296,7 @@ Describe 'Python parser runtime selection' {
         $FixtureRoot = New-RepositoryFixture -Name 'tracked-policy-missing-from-worktree-fixture' -Confirm:$false
         Remove-Item -LiteralPath (Join-Path $FixtureRoot 'policies/authority.md') -Force
 
-        $Output = . (Join-Path $FixtureRoot 'scripts/Test-Repository.ps1') -RepositoryRoot $FixtureRoot -Format Console
+        $Output = . (Join-Path $PSScriptRoot '..\scripts\Test-Repository.ps1') -RepositoryRoot $FixtureRoot -Format Console
         $Result = $Output | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
 
         $Result.status | Should -Be 'fail'
@@ -261,7 +310,7 @@ Describe 'Python parser runtime selection' {
         [IO.File]::WriteAllText((Join-Path $FixtureRoot 'templates/common/missing-catalog-variable.txt'), '@FixtureVariable@' + "`r`n", [Text.UTF8Encoding]::new($false))
         & git -C $FixtureRoot add -- templates/common/missing-catalog-variable.txt
 
-        $Output = . (Join-Path $FixtureRoot 'scripts/Test-Repository.ps1') -RepositoryRoot $FixtureRoot -Format Console
+        $Output = . (Join-Path $PSScriptRoot '..\scripts\Test-Repository.ps1') -RepositoryRoot $FixtureRoot -Format Console
         $Result = $Output | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
 
         $Result.status | Should -Be 'fail'
@@ -270,7 +319,7 @@ Describe 'Python parser runtime selection' {
 
     It 'distinguishes unavailable parser results, malformed output, rejected files, and unexplained nonzero exits' {
         $FixtureRoot = New-RepositoryFixture -Name 'parser-output-status-fixture' -Confirm:$false
-        $ValidatorPath = Join-Path $FixtureRoot 'scripts/Test-Repository.ps1'
+        $ValidatorPath = Join-Path $PSScriptRoot '..\scripts\Test-Repository.ps1'
         $PreviousPython = $env:MYCODEXAGENT_PYTHON
         try {
             $UnavailableShim = New-PythonShim -Name 'parser-unavailable.cmd' -VersionOutput 'Python 3.12.7' -ProbeOutput '{"executable":"fixture-python","pythonVersion":"3.12.7","yamlVersion":"6.0.4"}' -ParserOutput '{"available":false,"error":"fixture parser unavailable"}' -ParserExitCode 2 -Confirm:$false
@@ -311,16 +360,16 @@ Describe 'Python parser runtime selection' {
 
     It 'reports successful parser results and emits both console and JSON output' {
         $FixtureRoot = New-RepositoryFixture -Name 'parser-success-result-fixture' -Confirm:$false
-        $ValidatorPath = Join-Path $FixtureRoot 'scripts/Test-Repository.ps1'
+        $ValidatorPath = Join-Path $PSScriptRoot '..\scripts\Test-Repository.ps1'
         $PreviousPython = $env:MYCODEXAGENT_PYTHON
         try {
             $PassingShim = New-PythonShim -Name 'parser-passing-item.cmd' -VersionOutput 'Python 3.12.7' -ProbeOutput '{"executable":"fixture-python","pythonVersion":"3.12.7","yamlVersion":"6.0.4"}' -ParserOutput '{"available":true,"results":[{"path":"config.toml","parser":"tomllib","status":"pass","error":""}]}' -Confirm:$false
             $env:MYCODEXAGENT_PYTHON = $PassingShim
 
-            $Output = . $ValidatorPath -RepositoryRoot $FixtureRoot -Format Both
-            $Result = $Output | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
+            $Output = & $ValidatorPath -RepositoryRoot $FixtureRoot -Format Both
             $ConsoleLine = $Output | Where-Object { $_ -is [string] -and $_ -match '^Overall: pass;' } | Select-Object -First 1
             $JsonLine = $Output | Where-Object { $_ -is [string] -and $_.StartsWith('JSON: ') } | Select-Object -First 1
+            $Result = ($JsonLine -replace '^JSON: ', '') | ConvertFrom-Json
 
             if ($Result.status -ne 'pass') {
                 throw "Expected parser success to pass; got '$($Result.status)'. Findings: $(ConvertTo-Json -InputObject @($Result.findings) -Compress -Depth 8)"
@@ -331,6 +380,28 @@ Describe 'Python parser runtime selection' {
             $JsonLine | Should -Match '^JSON: \{.*"status":"pass"'
         }
         finally { $env:MYCODEXAGENT_PYTHON = $PreviousPython }
+    }
+
+    It 'uses the repository containing the validator when RepositoryRoot is omitted' {
+        $Output = . (Join-Path $PSScriptRoot '..\scripts\Test-Repository.ps1')
+        $Result = $Output | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains 'status' } | Select-Object -Last 1
+
+        $Result.repository | Should -Be ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')))
+    }
+
+    It 'returns a nonzero process exit when the repository validation result fails' {
+        $FixtureRoot = New-RepositoryFixture -Name 'failing-process-exit-fixture' -Confirm:$false
+        [IO.File]::WriteAllText((Join-Path $FixtureRoot 'templates/variables.json'), '{invalid', [Text.UTF8Encoding]::new($false))
+        & git -C $FixtureRoot add -- templates/variables.json
+        $ValidatorPath = Join-Path $PSScriptRoot '..\scripts\Test-Repository.ps1'
+        { & $ValidatorPath -RepositoryRoot $FixtureRoot -Format Json } | Should -Throw -ExpectedMessage '*Repository validation did not pass*'
+        $PowerShellPath = (Get-Process -Id $PID).Path
+        $ChildOutput = & $PowerShellPath -NoLogo -NoProfile -Command "& '$ValidatorPath' -RepositoryRoot '$FixtureRoot' -Format Json" 2>&1
+        $ChildExitCode = $LASTEXITCODE
+
+        $ChildExitCode | Should -Be 1
+        ($ChildOutput -join "`n") | Should -Match '"status":"fail"'
+        ($ChildOutput -join "`n") | Should -Match 'Variable catalog is invalid JSON or has an invalid structure'
     }
 
     It 'uses real TOML and JSON parsers to reject consumer-semantic configuration errors' {

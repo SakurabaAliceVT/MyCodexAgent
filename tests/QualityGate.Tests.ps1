@@ -60,6 +60,8 @@ Describe 'Quality report validation' {
         (Get-PesterReportValidation -ReportPath $ReportPath -RequiredTestsPath $Manifest).Errors -join ' ' | Should -Match 'root element'
         [IO.File]::WriteAllText($ReportPath, '<test-results total="3" errors="0" failures="0" not-run="0" inconclusive="0" ignored="0" skipped="0" invalid="0"><results><test-case name="suite.alpha" executed="True" success="True" result="Success"/><test-case name="suite.beta" executed="True" success="True" result="Success"/></results></test-results>')
         (Get-PesterReportValidation -ReportPath $ReportPath -RequiredTestsPath $Manifest).Errors -join ' ' | Should -Match 'does not match'
+        [IO.File]::WriteAllText($ReportPath, '<test-results errors="0"><results/></test-results>')
+        (Get-PesterReportValidation -ReportPath $ReportPath -RequiredTestsPath $Manifest).Errors -join ' ' | Should -Match 'total is missing or invalid'
     }
 
     It 'requires nonempty instruction, line, and method metrics for every expected source' {
@@ -223,6 +225,40 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         (Get-TrackedFileInventoryValidation -RepositoryRoot $EmptyInventoryRoot).Errors -join ' ' | Should -Match 'missing'
     }
 
+    It 'classifies tracked configuration, script, Gradle, and JavaScript module extensions' {
+        $Root = Join-Path $TestDrive 'tracked-extension-matrix'
+        $null = New-Item -ItemType Directory -Path $Root -Force
+        $Definitions = @(
+            @{ Ext='.md'; Category='Markdown / policy / documentation' }, @{ Ext='.json'; Category='JSON' },
+            @{ Ext='.toml'; Category='TOML' }, @{ Ext='.yml'; Category='YAML' }, @{ Ext='.yaml'; Category='YAML' },
+            @{ Ext='.xml'; Category='XML/MSBuild' }, @{ Ext='.props'; Category='XML/MSBuild' }, @{ Ext='.targets'; Category='XML/MSBuild' },
+            @{ Ext='.ps1'; Category='PowerShell' }, @{ Ext='.psm1'; Category='PowerShell' }, @{ Ext='.psd1'; Category='PowerShell' },
+            @{ Ext='.py'; Category='Python' }, @{ Ext='.js'; Category='JS/TS' }, @{ Ext='.jsx'; Category='JS/TS' },
+            @{ Ext='.ts'; Category='JS/TS' }, @{ Ext='.tsx'; Category='JS/TS' }, @{ Ext='.mjs'; Category='JS/TS' },
+            @{ Ext='.cjs'; Category='JS/TS' }, @{ Ext='.mts'; Category='JS/TS' }, @{ Ext='.cts'; Category='JS/TS' },
+            @{ Ext='.gradle'; Category='Gradle' }, @{ Ext='.kts'; Category='Gradle' }, @{ Ext='.unknown'; Category='Other tracked' }
+        )
+        $Rows = [Collections.Generic.List[object]]::new()
+        for ($index = 0; $index -lt $Definitions.Count; $index++) {
+            $definition = $Definitions[$index]
+            $path = "sample-$index$($definition.Ext)"
+            [IO.File]::WriteAllText((Join-Path $Root $path), 'tracked fixture')
+            $Rows.Add([pscustomobject]@{ path=$path; category=$definition.Category; assigned_check='fixture extension classification'; verification_status='assigned' })
+        }
+        & git -C $Root init --quiet
+        & git -C $Root add --all -- .
+        $inventoryPath = Join-Path $Root 'docs/trackedFileInventory.csv'
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $inventoryPath) -Force
+        $Rows.Add([pscustomobject]@{ path='docs/trackedFileInventory.csv'; category='Other tracked'; assigned_check='self inventory'; verification_status='assigned' })
+        $Rows | Export-Csv -LiteralPath $inventoryPath
+        & git -C $Root add --all -- .
+
+        $Valid = Get-TrackedFileInventoryValidation -RepositoryRoot $Root
+
+        $Valid.IsValid | Should -BeTrue -Because ($Valid.Errors -join '; ')
+        $Valid.TrackedCount | Should -Be ($Definitions.Count + 1)
+    }
+
     It 'checks every tracked template and verification sample against its separate applicability record' {
         $FixtureRoot = Join-Path $TestDrive 'template-inventory-fixture'
         $null = New-Item -ItemType Directory -Path (Join-Path $FixtureRoot 'templates/sample') -Force
@@ -246,6 +282,32 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         [IO.File]::WriteAllText($InventoryPath, "path,classification,verification_method,verification_status,evidence_reference`r`n")
         & git -C $FixtureRoot add -- docs/verification/templateInventory.csv
         (Get-TemplateInventoryValidation -RepositoryRoot $FixtureRoot).Errors -join ' ' | Should -Match 'empty|absent'
+    }
+
+    It 'rejects absent template inventories, empty tracked repositories, and invalid applicability rows' {
+        $MissingRoot = Join-Path $TestDrive 'template-inventory-absent'
+        $null = New-Item -ItemType Directory -Path $MissingRoot -Force
+        (Get-TemplateInventoryValidation -RepositoryRoot $MissingRoot).Errors -join ' ' | Should -Match 'inventory is missing'
+
+        $EmptyGitRoot = Join-Path $TestDrive 'template-inventory-empty-git'
+        $null = New-Item -ItemType Directory -Path (Join-Path $EmptyGitRoot 'docs/verification') -Force
+        & git -C $EmptyGitRoot init --quiet
+        [IO.File]::WriteAllText((Join-Path $EmptyGitRoot 'docs/verification/templateInventory.csv'), "path,classification,verification_method,verification_status,evidence_reference`n")
+        & git -C $EmptyGitRoot add --all -- .
+        (Get-TemplateInventoryValidation -RepositoryRoot $EmptyGitRoot).Errors -join ' ' | Should -Match 'empty|could not enumerate'
+
+        $Root = Join-Path $TestDrive 'template-inventory-invalid-rows'
+        $null = New-Item -ItemType Directory -Path (Join-Path $Root 'templates/sample') -Force
+        $null = New-Item -ItemType Directory -Path (Join-Path $Root 'docs/verification') -Force
+        [IO.File]::WriteAllText((Join-Path $Root 'templates/sample/item.json'), '{}')
+        $InventoryPath = Join-Path $Root 'docs/verification/templateInventory.csv'
+        $Inventory = "path,classification,verification_method,verification_status,evidence_reference`r`ntemplates/sample/item.json,unknown,,unknown,`r`ntemplates/sample/item.json,configuration,TBD,consumer-tested,missing.md`r`n"
+        [IO.File]::WriteAllText($InventoryPath, $Inventory)
+        & git -C $Root init --quiet
+        & git -C $Root add --all -- .
+        $Result = Get-TemplateInventoryValidation -RepositoryRoot $Root
+        $Result.IsValid | Should -BeFalse
+        $Result.Errors -join ' ' | Should -Match 'incomplete row|unknown|without a concrete method|duplicate'
     }
 
     It 'classifies executable modules and configuration templates by their actual role' {
@@ -415,9 +477,15 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $null = & git -C $Root add required.txt
         $Valid = Get-PesterReportValidation -ReportPath $ReportPath -RequiredTestsPath $Manifest -RepositoryRoot $Root
         $Valid.IsValid | Should -BeTrue
+        $OutsideManifest = Join-Path $TestDrive 'outside-required.txt'
+        [IO.File]::WriteAllText($OutsideManifest, "case.alpha`n")
+        $OutsideResult = Get-PesterReportValidation -ReportPath $ReportPath -RequiredTestsPath $OutsideManifest -RepositoryRoot $Root
+        $OutsideResult.Errors -join ' ' | Should -Match 'manifest is outside the repository'
         [IO.File]::WriteAllText($Manifest, " case.alpha `ncase.alpha`n")
         $MalformedManifest = Get-PesterReportValidation -ReportPath $ReportPath -RequiredTestsPath $Manifest
         $MalformedManifest.Errors -join ' ' | Should -Match 'malformed identifier|duplicate'
+        [IO.File]::WriteAllText($Manifest, "case.alpha`ncase.alpha`n")
+        (Get-PesterReportValidation -ReportPath $ReportPath -RequiredTestsPath $Manifest).Errors -join ' ' | Should -Match 'duplicate identifiers'
         [IO.File]::WriteAllText($Manifest, "`n# comment`n")
         (Get-PesterReportValidation -ReportPath $ReportPath -RequiredTestsPath $Manifest).Errors -join ' ' | Should -Match 'empty'
         [IO.File]::WriteAllText($Manifest, "case.alpha`n")
@@ -442,6 +510,16 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         (Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive).Errors -join ' ' | Should -Match 'root element'
     }
 
+    It 'rejects duplicate coverage targets and classes without a package or source path' {
+        $CoveragePath = Join-Path $TestDrive 'coverage-class-boundaries.xml'
+        [IO.File]::WriteAllText($CoveragePath, (New-CoverageFixture -Package 'scripts' -File 'StateStore.psm1'))
+        $DuplicateTarget = Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1','scripts/StateStore.psm1') -RepositoryRoot $TestDrive
+        $DuplicateTarget.Errors -join ' ' | Should -Match 'duplicate paths'
+        [IO.File]::WriteAllText($CoveragePath, '<report><package name=""><class name="fixture" sourcefilename=""/></package></report>')
+        $MissingClassPath = Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive
+        $MissingClassPath.Errors -join ' ' | Should -Match 'source path or package is missing'
+    }
+
     It 'rejects Python coverage paths, summaries, counters, and aggregate totals that are incomplete' {
         $ReportPath = Join-Path $TestDrive 'python-coverage-boundaries.json'
         $Root = $TestDrive
@@ -460,6 +538,33 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $Base.totals.num_branches = 99
         $Base | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
         (Get-PythonCoverageReportValidation -ReportPath $ReportPath -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $Root -RequiredVersion '7.18.0').Errors -join ' ' | Should -Match 'inconsistent with file reports'
+    }
+
+    It 'rejects malformed Python coverage structures, duplicate paths, overflow, and zero measurements' {
+        $ReportPath = Join-Path $TestDrive 'python-coverage-structure-boundaries.json'
+        $Root = $TestDrive
+        $Base = @{ meta=@{ version='7.18.0' }; files=@{ 'scripts/ParseFormats.py'=@{ summary=@{ num_statements=1; covered_lines=1; missing_lines=0; num_branches=1; covered_branches=1; missing_branches=0 } } }; totals=@{ num_statements=1; covered_lines=1; missing_lines=0; num_branches=1; covered_branches=1; missing_branches=0 } }
+        $Base.files['scripts/ParseFormats.py'].summary.num_statements = 0
+        $Base.files['scripts/ParseFormats.py'].summary.covered_lines = 0
+        $Base.files['scripts/ParseFormats.py'].summary.num_branches = 0
+        $Base.files['scripts/ParseFormats.py'].summary.covered_branches = 0
+        $Base.totals.num_statements = 0; $Base.totals.covered_lines = 0
+        $Base.totals.num_branches = 0; $Base.totals.covered_branches = 0
+        $Base | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        (Get-PythonCoverageReportValidation -ReportPath $ReportPath -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $Root -RequiredVersion '7.18.0').Errors -join ' ' | Should -Match 'no measurable items'
+
+        $Base.files = @{ 'scripts/ParseFormats.py'=@{ summary=@{ num_statements='999999999999999999999999'; covered_lines=1; missing_lines=0; num_branches=1; covered_branches=1; missing_branches=0 } } }
+        $Base | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        (Get-PythonCoverageReportValidation -ReportPath $ReportPath -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $Root -RequiredVersion '7.18.0').Errors -join ' ' | Should -Match 'exceeds range|counter.*invalid|malformed'
+
+        $Base.files = @{ 'scripts/ParseFormats.py'=@{ summary=@{ num_statements=1; covered_lines=1; missing_lines=0; num_branches=1; covered_branches=1; missing_branches=0 } }; 'scripts\ParseFormats.py'=@{ summary=@{ num_statements=1; covered_lines=1; missing_lines=0; num_branches=1; covered_branches=1; missing_branches=0 } } }
+        $Base.totals = @{ num_statements=2; covered_lines=2; missing_lines=0; num_branches=2; covered_branches=2; missing_branches=0 }
+        $Base | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        (Get-PythonCoverageReportValidation -ReportPath $ReportPath -ExpectedFiles @('scripts/ParseFormats.py','scripts/ParseFormats.py') -RepositoryRoot $Root -RequiredVersion '7.18.0').Errors -join ' ' | Should -Match 'duplicates|duplicate normalized'
+
+        $Base.files = @{ 'scripts/ParseFormats.py'=@{ summary=@{ num_statements=1; covered_lines=1; missing_lines=0; num_branches=1; covered_branches=1; missing_branches=0 } }; 'scripts/other.py'=@{ summary=@{ num_statements=1; covered_lines=1; missing_lines=0; num_branches=1; covered_branches=1; missing_branches=0 } } }
+        $Base | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        (Get-PythonCoverageReportValidation -ReportPath $ReportPath -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $Root -RequiredVersion '7.18.0').Errors -join ' ' | Should -Match 'unregistered source file|inconsistent with file reports'
     }
 
     It 'rejects unsupported and missing template evidence records and invalid report schemas' {
@@ -539,5 +644,76 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
 
         $Result.IsValid | Should -BeFalse
         $Result.Errors -join ' ' | Should -Match 'category is inconsistent|missing from inventory|not tracked'
+    }
+
+    It 'validates every supported product language and rejects unsupported declarations' {
+        $Root = Join-Path $TestDrive 'language-inventory-matrix'
+        $null = New-Item -ItemType Directory -Path (Join-Path $Root 'scripts') -Force
+        $null = New-Item -ItemType Directory -Path (Join-Path $Root 'docs/verification') -Force
+        $Definitions = @(
+            @{ Ext = '.ps1'; Language = 'PowerShell' }, @{ Ext = '.psm1'; Language = 'PowerShell' },
+            @{ Ext = '.psd1'; Language = 'PowerShell' }, @{ Ext = '.py'; Language = 'Python' },
+            @{ Ext = '.js'; Language = 'JavaScript/TypeScript' }, @{ Ext = '.jsx'; Language = 'JavaScript/TypeScript' },
+            @{ Ext = '.mjs'; Language = 'JavaScript/TypeScript' }, @{ Ext = '.cjs'; Language = 'JavaScript/TypeScript' },
+            @{ Ext = '.ts'; Language = 'JavaScript/TypeScript' }, @{ Ext = '.tsx'; Language = 'JavaScript/TypeScript' },
+            @{ Ext = '.mts'; Language = 'JavaScript/TypeScript' }, @{ Ext = '.cts'; Language = 'JavaScript/TypeScript' },
+            @{ Ext = '.c'; Language = 'C/C++' }, @{ Ext = '.cc'; Language = 'C/C++' },
+            @{ Ext = '.cpp'; Language = 'C/C++' }, @{ Ext = '.h'; Language = 'C/C++' },
+            @{ Ext = '.hpp'; Language = 'C/C++' }, @{ Ext = '.cs'; Language = 'C#' },
+            @{ Ext = '.java'; Language = 'Java' }, @{ Ext = '.kt'; Language = 'Kotlin' },
+            @{ Ext = '.rs'; Language = 'Rust' }, @{ Ext = '.go'; Language = 'Go' },
+            @{ Ext = '.lua'; Language = 'Lua' }, @{ Ext = '.sh'; Language = 'Shell' },
+            @{ Ext = '.bash'; Language = 'Shell' }, @{ Ext = '.unknown'; Language = 'Unknown' }
+        )
+        $Rows = foreach ($index in 0..($Definitions.Count - 1)) {
+            $definition = $Definitions[$index]
+            $path = "scripts/lang-$index$($definition.Ext)"
+            [IO.File]::WriteAllText((Join-Path $Root $path), 'fixture')
+            [pscustomobject]@{ path=$path; kind='product-code'; coverage_status='pending'; language=$definition.Language; exclusion_reason=''; verification_system=if ($definition.Language -eq 'JavaScript/TypeScript') { 'jest with coverage' } else { 'language test and coverage' } }
+        }
+        $Rows | Export-Csv -LiteralPath (Join-Path $Root 'docs/verification/codeInventory.csv') -NoTypeInformation
+        & git -C $Root init --quiet
+        & git -C $Root add --all -- .
+
+        $Result = Get-CodeInventoryValidation -RepositoryRoot $Root
+
+        $Result.IsValid | Should -BeTrue -Because ($Result.Errors -join '; ')
+        $Result.ProductCodeCount | Should -Be $Definitions.Count
+        $Rows[-1].kind = 'other'
+        $Rows | Export-Csv -LiteralPath (Join-Path $Root 'docs/verification/codeInventory.csv') -NoTypeInformation
+        & git -C $Root add -- docs/verification/codeInventory.csv
+        (Get-CodeInventoryValidation -RepositoryRoot $Root).Errors -join ' ' | Should -Match 'unsupported kind'
+    }
+
+    It 'registers executable JavaScript module templates by their relative paths' {
+        $Root = Join-Path $TestDrive 'javascript-module-templates'
+        $null = New-Item -ItemType Directory -Path (Join-Path $Root 'templates/config') -Force
+        $null = New-Item -ItemType Directory -Path (Join-Path $Root 'docs/verification') -Force
+        foreach ($name in @('eslint.config.mjs', 'jest.config.cjs')) {
+            [IO.File]::WriteAllText((Join-Path $Root "templates/config/$name"), 'export default {};')
+        }
+        $Inventory = "path,kind,coverage_status,language,exclusion_reason,verification_system`r`ntemplates/config/eslint.config.mjs,executable-template,pending,JavaScript/TypeScript,,node consumer`r`ntemplates/config/jest.config.cjs,executable-template,pending,JavaScript/TypeScript,,node consumer`r`n"
+        [IO.File]::WriteAllText((Join-Path $Root 'docs/verification/codeInventory.csv'), $Inventory)
+        & git -C $Root init --quiet
+        & git -C $Root add --all -- .
+
+        $Result = Get-CodeInventoryValidation -RepositoryRoot $Root
+
+        $Result.IsValid | Should -BeTrue -Because ($Result.Errors -join '; ')
+        $Result.TemplateCodeCount | Should -Be 2
+    }
+
+    It 'rejects malformed code inventories and overflow coverage counters' {
+        $Root = Join-Path $TestDrive 'malformed-inventory'
+        $null = New-Item -ItemType Directory -Path (Join-Path $Root 'docs/verification') -Force
+        [IO.File]::WriteAllText((Join-Path $Root 'docs/verification/codeInventory.csv'), "path,kind,coverage_status,language,exclusion_reason,verification_system`n")
+        (Get-CodeInventoryValidation -RepositoryRoot $Root).Errors -join ' ' | Should -Match 'malformed'
+
+        $CoveragePath = Join-Path $TestDrive 'rooted-overflow-coverage.xml'
+        $Rooted = New-CoverageFixture -Package 'scripts' -File ([IO.Path]::GetFullPath((Join-Path $TestDrive 'scripts/StateStore.psm1')))
+        $Rooted = $Rooted.Replace("missed='0' covered='5'", "missed='0' covered='9223372036854775808'")
+        [IO.File]::WriteAllText($CoveragePath, $Rooted)
+        $Overflow = Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive
+        $Overflow.Errors -join ' ' | Should -Match 'exceeds the supported counter range'
     }
 }

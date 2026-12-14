@@ -1,9 +1,10 @@
 [CmdletBinding()]
 param(
-    [Parameter()][string]$RepositoryRoot = (Split-Path -Parent $PSScriptRoot),
+    [Parameter()][string]$RepositoryRoot,
     [Parameter()][ValidateSet('Both', 'Console', 'Json')][string]$Format = 'Both'
 )
 
+if (-not $PSBoundParameters.ContainsKey('RepositoryRoot')) { $RepositoryRoot = Split-Path -Parent $PSScriptRoot }
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $findings = [Collections.Generic.List[object]]::new()
@@ -13,6 +14,13 @@ Import-Module (Join-Path $PSScriptRoot 'QualityGate.psm1') -Force
 function Add-Finding {
     param([ValidateSet('pass', 'fail', 'notRun', 'notApplicable')][string]$Status, [string]$TestId, [string]$Path, [string]$Message)
     $findings.Add([pscustomobject]@{ status = $Status; testId = $TestId; path = $Path; message = $Message })
+}
+
+function Complete-RepositoryValidation {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Status)
+
+    if ($Status -ne 'pass') { throw 'Repository validation did not pass.' }
 }
 
 $root = [IO.Path]::GetFullPath($RepositoryRoot)
@@ -202,4 +210,4 @@ if ($Format -in @('Both', 'Console')) {
 }
 if ($Format -in @('Both', 'Json')) { Write-Output ('JSON: ' + (ConvertTo-Json -InputObject $result -Depth 12 -Compress)) }
 if ($MyInvocation.InvocationName -eq '.') { return $result }
-if ($result.status -ne 'pass') { exit 1 }
+Complete-RepositoryValidation -Status $result.status

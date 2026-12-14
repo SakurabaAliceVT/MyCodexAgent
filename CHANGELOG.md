@@ -1,5 +1,7 @@
 # 改訂履歴
 ## 2026-12-14
+- テンプレートconsumer証拠生成をTestRunnerへ接続し、実測に成功したMarkdown・Git ignore・Docker/Compose・fixture項目だけをrun/commit付きで記録。未成功・未実施項目は証拠を出さず、93件完全一致のゲートを維持。JavaScriptの`.mjs`/`.cjs`設定を実行可能テンプレート台帳と追跡ファイル分類へ追加。
+- Repository validatorの既定ルートと失敗終了処理を計測可能な関数へ分離し、CLI子プロセスでexit codeを検証。PowerShell品質ゲートで単一追跡ファイル配列を正しく扱い、重複する`.mjs`/`.cjs`分類caseを除去。CIログ・結果・metadataをrun/attempt単位のRUNNER_TEMPへ隔離。
 - 品質ゲートの境界・未生成レポート失敗ケースを追加し、Pesterの必須テスト台帳を更新。template evidence検証とTestRunnerの異常系を補強。測定結果と品質ゲートの未達はDRAFTおよび同一runのArtifactへ記録。
 - CIのPowerShellログ・テスト結果・coverage・実行metadataをRUNNER_TEMPのrun/attempt別ディレクトリへ隔離し、Pester fixtureへの生成物混入を防止。Pester設定サンプルconsumer試験とACL継承専用ACEの安全判定を追加。最新セキュリティ再レビューで見つかった継承ACE指摘の修正を含む。検証結果と未達条件はDRAFTおよびrun artifactに記録。
 - StateHookのPester単体カバレッジを100%まで補い、unborn Git repositoryで終了コード非0でも`rev-parse HEAD`が文字列`HEAD`を返すケースで初期状態を生成しない修正を追加。テストランナーの実Git状態・実子プロセス・証拠不足統合テストと、Python/テンプレート証拠ゲート回帰テストを追加。

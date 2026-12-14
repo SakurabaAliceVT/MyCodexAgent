@@ -251,7 +251,7 @@ function Get-CodeInventoryValidation {
     }
     try {
         $Rows = @(Import-Csv -LiteralPath $InventoryPath -ErrorAction Stop)
-        $Tracked = @(& git -C $RepositoryRoot ls-files -z) -join '' -split "`0" | Where-Object { $_ }
+        $Tracked = @(((@(& git -C $RepositoryRoot ls-files -z) -join '') -split "`0") | Where-Object { $_ })
         if ($LASTEXITCODE -ne 0 -or $Tracked.Count -eq 0) { throw 'Git could not enumerate tracked code inventory candidates.' }
         $SourceExtensions = @('.ps1', '.psm1', '.psd1', '.py', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts', '.c', '.cc', '.cpp', '.h', '.hpp', '.cs', '.java', '.kt', '.rs', '.go', '.lua', '.sh', '.bash', '.rb', '.php', '.swift', '.m', '.ex', '.exs', '.pl')
         $ProductFiles = @($Tracked | Where-Object {
@@ -262,7 +262,7 @@ function Get-CodeInventoryValidation {
                 $IsExtensionlessScript = ($Path -match '^(scripts|bin)/') -and [string]::IsNullOrEmpty($Extension) -and (Test-Path -LiteralPath (Join-Path $RepositoryRoot $Path) -PathType Leaf) -and ([IO.File]::ReadAllLines((Join-Path $RepositoryRoot $Path)) | Select-Object -First 1) -match '^#!'
                 $IsScriptRoot -or $IsApplicationSource -or $IsExtensionlessScript
             } | ForEach-Object { $_.Replace('\', '/') } | Sort-Object -Unique)
-        $TemplateFiles = @($Tracked | Where-Object { $_ -match '^templates/.*\.(ps1|psm1|psd1|py|js|jsx|ts|tsx|c|cc|cpp|h|hpp|cs|java|kt|rs|go|lua|sh|bash)$' } | ForEach-Object { $_.Replace('\', '/') } | Sort-Object)
+        $TemplateFiles = @($Tracked | Where-Object { $_ -match '^templates/.*\.(ps1|psm1|psd1|py|js|jsx|ts|tsx|mjs|cjs|mts|cts|c|cc|cpp|h|hpp|cs|java|kt|rs|go|lua|sh|bash)$' } | ForEach-Object { $_.Replace('\', '/') } | Sort-Object)
         $ProductRows = @($Rows | Where-Object kind -eq 'product-code')
         $TemplateRows = @($Rows | Where-Object kind -in @('executable-template', 'configuration-template'))
         $Paths = @($Rows | ForEach-Object path)
@@ -333,7 +333,7 @@ function Get-TemplateInventoryValidation {
     }
     try {
         $Rows = @(Import-Csv -LiteralPath $InventoryPath -ErrorAction Stop)
-        $Tracked = @(& git -C $RepositoryRoot ls-files -z) -join '' -split "`0" | Where-Object { $_ }
+        $Tracked = @(((@(& git -C $RepositoryRoot ls-files -z) -join '') -split "`0") | Where-Object { $_ })
         if ($LASTEXITCODE -ne 0 -or $Tracked.Count -eq 0) { throw 'Git could not enumerate tracked templates.' }
         $Expected = @($Tracked | Where-Object { $_.Replace('\', '/') -match '^(templates|docs/verification/samples)/' } | ForEach-Object { $_.Replace('\', '/') } | Sort-Object)
         $Paths = @($Rows | ForEach-Object { ([string]$_.path).Replace('\', '/') })
@@ -367,7 +367,7 @@ function Get-TrackedFileInventoryValidation {
     }
     try {
         $Rows = @(Import-Csv -LiteralPath $InventoryPath -ErrorAction Stop)
-        $Tracked = @(& git -C $RepositoryRoot ls-files -z) -join '' -split "`0" | Where-Object { $_ }
+        $Tracked = @(((@(& git -C $RepositoryRoot ls-files -z) -join '') -split "`0") | Where-Object { $_ })
         $Paths = @($Rows | ForEach-Object { ([string]$_.path).Replace('\', '/') })
         if (@($Paths | Sort-Object -Unique).Count -ne $Paths.Count) { $Errors.Add('Tracked-file inventory contains duplicate paths.') }
         foreach ($Row in $Rows) {
@@ -391,6 +391,8 @@ function Get-TrackedFileInventoryValidation {
                 '.tsx' { 'JS/TS' }
                 '.mjs' { 'JS/TS' }
                 '.cjs' { 'JS/TS' }
+                '.mts' { 'JS/TS' }
+                '.cts' { 'JS/TS' }
                 '.gradle' { 'Gradle' }
                 '.kts' { 'Gradle' }
                 default { 'Other tracked' }

@@ -378,6 +378,8 @@
 "scripts/StateStore.psm1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
 "scripts/StateHook.psm1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
 "scripts/TestRunner.psm1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+
+"scripts/TemplateConsumerEvidence.psm1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; consumer engine and full coverage verification pending"
 "scripts/Test-Repository.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
 "skills/architecture-design/SKILL.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"
 "skills/documentation/SKILL.md","Markdown / policy / documentation","UTF-8, local Markdown targets, applicable content review","assigned; assignment is not a semantic/runtime pass"

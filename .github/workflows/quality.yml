@@ -22,7 +22,9 @@ jobs:
 
       - name: Prepare isolated validation evidence
         shell: pwsh
-        run: New-Item -Path quality-evidence/repository-validation -ItemType Directory -Force | Out-Null
+        run: |
+          $Root = Join-Path $env:RUNNER_TEMP ("quality-evidence/repository-validation/{0}/{1}" -f $env:GITHUB_RUN_ID, $env:GITHUB_RUN_ATTEMPT)
+          New-Item -Path $Root -ItemType Directory -Force | Out-Null
 
       - name: Set up Python parser runtime
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -46,9 +48,10 @@ jobs:
         id: validate
         shell: pwsh
         run: |
-          pwsh -NoLogo -NoProfile -File ./scripts/Test-Repository.ps1 -RepositoryRoot $PWD -Format Both *>&1 | Tee-Object -FilePath quality-evidence/repository-validation/repository-validation.log
+          $Root = Join-Path $env:RUNNER_TEMP ("quality-evidence/repository-validation/{0}/{1}" -f $env:GITHUB_RUN_ID, $env:GITHUB_RUN_ATTEMPT)
+          pwsh -NoLogo -NoProfile -File ./scripts/Test-Repository.ps1 -RepositoryRoot $PWD.Path -Format Both *>&1 | Tee-Object -FilePath (Join-Path $Root 'repository-validation.log')
           $RunCode = $LASTEXITCODE
-          "exitCode=$RunCode" | Out-File quality-evidence/repository-validation/exit-code.txt -Encoding utf8
+          "exitCode=$RunCode" | Out-File (Join-Path $Root 'exit-code.txt') -Encoding utf8
           exit $RunCode
 
       - name: Write repository validation run metadata
@@ -62,14 +65,16 @@ jobs:
           VALIDATION_RESULT: ${{ steps.validate.outcome }}
         run: |
           $Metadata = [ordered]@{ schemaVersion = 1; targetCommit = $env:TARGET_SHA; runId = $env:RUN_ID; runAttempt = [int]$env:RUN_ATTEMPT; job = 'repository-validation'; result = $env:JOB_RESULT; validationStep = $env:VALIDATION_RESULT; evidence = @('repository-validation.log', 'exit-code.txt') }
-          $Metadata | ConvertTo-Json -Depth 5 | Set-Content quality-evidence/repository-validation/run.json -Encoding utf8
+          $Root = Join-Path $env:RUNNER_TEMP ("quality-evidence/repository-validation/{0}/{1}" -f $env:RUN_ID, $env:RUN_ATTEMPT)
+          New-Item -Path $Root -ItemType Directory -Force | Out-Null
+          $Metadata | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $Root 'run.json') -Encoding utf8
 
       - name: Upload repository validation evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: quality-${{ github.run_id }}-${{ github.run_attempt }}-repository-validation
-          path: quality-evidence/repository-validation/**
+          path: ${{ runner.temp }}/quality-evidence/repository-validation/${{ github.run_id }}/${{ github.run_attempt }}/**
           if-no-files-found: error
           retention-days: 90
 
@@ -149,7 +154,9 @@ jobs:
 
       - name: Prepare isolated validation evidence
         shell: pwsh
-        run: New-Item -Path quality-evidence/static-analysis -ItemType Directory -Force | Out-Null
+        run: |
+          $Root = Join-Path $env:RUNNER_TEMP ("quality-evidence/static-analysis/{0}/{1}" -f $env:GITHUB_RUN_ID, $env:GITHUB_RUN_ATTEMPT)
+          New-Item -Path $Root -ItemType Directory -Force | Out-Null
 
       - name: Install pinned PowerShell analysis tool
         shell: pwsh
@@ -159,7 +166,8 @@ jobs:
         id: validate
         shell: pwsh
         run: |
-          $Transcript = Join-Path $PWD 'quality-evidence/static-analysis/static-analysis.log'
+          $Root = Join-Path $env:RUNNER_TEMP ("quality-evidence/static-analysis/{0}/{1}" -f $env:GITHUB_RUN_ID, $env:GITHUB_RUN_ATTEMPT)
+          $Transcript = Join-Path $Root 'static-analysis.log'
           Start-Transcript -Path $Transcript | Out-Null
           try {
             $Files = Get-ChildItem -Path @('scripts', 'tests') -Recurse -File | Where-Object Extension -in '.ps1', '.psm1', '.psd1'
@@ -184,14 +192,16 @@ jobs:
           VALIDATION_RESULT: ${{ steps.validate.outcome }}
         run: |
           $Metadata = [ordered]@{ schemaVersion = 1; targetCommit = $env:TARGET_SHA; runId = $env:RUN_ID; runAttempt = [int]$env:RUN_ATTEMPT; job = 'static-analysis'; result = $env:JOB_RESULT; validationStep = $env:VALIDATION_RESULT; evidence = @('static-analysis.log') }
-          $Metadata | ConvertTo-Json -Depth 5 | Set-Content quality-evidence/static-analysis/run.json -Encoding utf8
+          $Root = Join-Path $env:RUNNER_TEMP ("quality-evidence/static-analysis/{0}/{1}" -f $env:RUN_ID, $env:RUN_ATTEMPT)
+          New-Item -Path $Root -ItemType Directory -Force | Out-Null
+          $Metadata | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $Root 'run.json') -Encoding utf8
 
       - name: Upload static analysis evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: quality-${{ github.run_id }}-${{ github.run_attempt }}-static-analysis
-          path: quality-evidence/static-analysis/**
+          path: ${{ runner.temp }}/quality-evidence/static-analysis/${{ github.run_id }}/${{ github.run_attempt }}/**
           if-no-files-found: error
           retention-days: 90
 

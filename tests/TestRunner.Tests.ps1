@@ -116,7 +116,7 @@ Describe 'Quality test-run evidence isolation' {
         $state.Errors | Should -Contain 'Unable to verify the repository worktree status.'
     }
 
-    It 'rejects a clean repository before tests when the required code inventory is missing' {
+    It 'returns a failing status for missing inventory and dirty repository preflight' {
         $repositoryRoot = Join-Path $TestDrive 'clean-missing-inventory'
         $scriptsDirectory = Join-Path $repositoryRoot 'scripts'
         $verificationDirectory = Join-Path $repositoryRoot 'docs/verification'
@@ -130,7 +130,10 @@ Describe 'Quality test-run evidence isolation' {
         & git -C $repositoryRoot -c commit.gpgsign=false commit --quiet -m 'test fixture baseline'
         if ($LASTEXITCODE -ne 0) { throw 'Could not create the clean test repository.' }
 
-        { Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory } | Should -Throw '*Code inventory is missing*'
+        (Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory) | Should -Be 1
+
+        [IO.File]::WriteAllText((Join-Path $repositoryRoot 'untracked-change.txt'), 'uncommitted')
+        (Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory) | Should -Be 1
     }
 
     It 'distinguishes a real clean Git worktree from tracked and untracked changes' {
@@ -197,6 +200,26 @@ Describe 'Quality test-run evidence isolation' {
         { New-QualityEvidenceDirectory -BaseDirectory $filePath -Confirm:$false } | Should -Throw
     }
 
+    It 'rejects a nonexistent evidence directory before returning an output path' {
+        $missingPath = Join-Path $TestDrive 'missing-evidence-run'
+
+        { Assert-QualityEvidenceDirectory -Path $missingPath } | Should -Throw '*does not exist*'
+    }
+
+    It 'rejects an evidence directory whose parent is a junction' {
+        $target = Join-Path $TestDrive 'junction-target'
+        $junction = Join-Path $TestDrive 'junction-link'
+        $child = Join-Path $target 'run'
+        $null = New-Item -ItemType Directory -Path $child -Force
+        $null = New-Item -ItemType Junction -Path $junction -Target $target
+        try {
+            { Assert-QualityEvidenceDirectory -Path (Join-Path $junction 'run') } | Should -Throw '*reparse-point*'
+        }
+        finally {
+            Remove-Item -LiteralPath $junction -Force
+        }
+    }
+
     It 'honors WhatIf and does not create an evidence run directory' {
         $base = Join-Path $TestDrive 'what-if-root'
         $null = New-Item -ItemType Directory -Path $base
@@ -241,6 +264,85 @@ Describe 'Quality test-run evidence isolation' {
         Invoke-FakeRepositoryTestRunner -Preflight $preflight -PesterStage $unexpectedStage -PythonStage $unexpectedStage | Should -Be 1
     }
 
+    It 'runs the default inventory and stage orchestration against a clean isolated repository' {
+        $repositoryRoot = Join-Path $TestDrive 'clean-runner-orchestration'
+        $scriptsDirectory = Join-Path $repositoryRoot 'scripts'
+        $verificationDirectory = Join-Path $repositoryRoot 'docs/verification'
+        $sampleDirectory = Join-Path $verificationDirectory 'samples'
+        $null = New-Item -ItemType Directory -Path $scriptsDirectory,$sampleDirectory -Force
+        [IO.File]::WriteAllText((Join-Path $scriptsDirectory 'fixture.ps1'), "Write-Output 1`n", [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $scriptsDirectory 'fixture.py'), "print(1)`n", [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $sampleDirectory 'readme.txt'), 'reference sample', [Text.UTF8Encoding]::new($false))
+        $codeInventory = "path,kind,language,verification_system,coverage_status,exclusion_reason`nscripts/fixture.ps1,product-code,PowerShell,Pester,measured,`nscripts/fixture.py,product-code,Python,unittest,measured,`n"
+        [IO.File]::WriteAllText((Join-Path $verificationDirectory 'codeInventory.csv'), $codeInventory, [Text.UTF8Encoding]::new($false))
+        $templateInventory = "path,classification,verification_method,verification_status,evidence_reference`ndocs/verification/samples/readme.txt,documentation,UTF-8 reference,reference-checked,docs/verification/samples/readme.txt`n"
+        [IO.File]::WriteAllText((Join-Path $verificationDirectory 'templateInventory.csv'), $templateInventory, [Text.UTF8Encoding]::new($false))
+        & git -C $repositoryRoot init --quiet
+        & git -C $repositoryRoot config user.name 'MyCodexAgent test'
+        & git -C $repositoryRoot config user.email 'mycodexagent-test@example.invalid'
+        & git -C $repositoryRoot add -- .
+        & git -C $repositoryRoot -c commit.gpgsign=false commit --quiet -m 'test fixture baseline'
+        if ($LASTEXITCODE -ne 0) { throw 'Could not create the clean runner fixture repository.' }
+        $pesterStage = {
+            param($scripts, $root, $evidence, $psPaths, $psTargets)
+            if ($scripts -ne $scriptsDirectory -or $root -ne $repositoryRoot -or -not (Test-Path -LiteralPath $evidence -PathType Container) -or $psPaths.Count -ne 1 -or $psTargets.Count -ne 1) { throw 'Pester stage inventory inputs are incomplete.' }
+            Get-FakeRunnerPesterResult
+        }
+        $pythonStage = {
+            param($root, $evidence, $paths, $commit, $coveragePath, $testsPath)
+            if ($root -ne $repositoryRoot -or -not (Test-Path -LiteralPath $evidence -PathType Container) -or $paths.Count -ne 1 -or $commit.Length -ne 40 -or [string]::IsNullOrWhiteSpace($coveragePath) -or [string]::IsNullOrWhiteSpace($testsPath)) { throw 'Python stage inventory inputs are incomplete.' }
+            Get-FakeRunnerPythonResult
+        }
+        $evidenceStage = {
+            param($reportPath, $preflight, $commit, $runId, $evidence)
+            [pscustomobject]@{ IsValid = [bool]$reportPath -and $preflight.IsValid -and $commit.Length -eq 40 -and [bool]$runId -and (Test-Path -LiteralPath $evidence -PathType Container); Errors = @() }
+        }
+
+        $result = Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory -PesterStage $pesterStage -PythonStage $pythonStage -EvidenceStage $evidenceStage
+
+        $result | Should -Be 0
+
+        $previousPython = $env:MYCODEXAGENT_PYTHON
+        try {
+            $env:MYCODEXAGENT_PYTHON = Join-Path $repositoryRoot 'missing-python.exe'
+            Mock Invoke-Pester -ModuleName TestRunner {
+                param($Configuration)
+                if (-not $Configuration.Run.PassThru -or -not $Configuration.CodeCoverage.Enabled) { throw 'Default Pester invocation omitted required outputs.' }
+                [pscustomobject]@{ FailedCount = 0; PassedCount = 1 }
+            }
+            $defaultStagesResult = Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory
+        }
+        finally {
+            if ($null -eq $previousPython) { Remove-Item Env:MYCODEXAGENT_PYTHON -ErrorAction SilentlyContinue } else { $env:MYCODEXAGENT_PYTHON = $previousPython }
+        }
+
+        $defaultStagesResult | Should -Be 1
+        Should -Invoke Invoke-Pester -ModuleName TestRunner -Times 1 -Exactly
+
+        Mock Get-Module -ModuleName TestRunner { @() }
+        { Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory } | Should -Throw '*Pester 6.3.0 or later is required*'
+    }
+
+    It 'rejects an inventory that has no Python product-code targets' {
+        $repositoryRoot = Join-Path $TestDrive 'missing-python-target'
+        $scriptsDirectory = Join-Path $repositoryRoot 'scripts'
+        $verificationDirectory = Join-Path $repositoryRoot 'docs/verification'
+        $sampleDirectory = Join-Path $verificationDirectory 'samples'
+        $null = New-Item -ItemType Directory -Path $scriptsDirectory,$sampleDirectory -Force
+        [IO.File]::WriteAllText((Join-Path $scriptsDirectory 'fixture.ps1'), "Write-Output 1`n", [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $sampleDirectory 'readme.txt'), 'reference sample', [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $verificationDirectory 'codeInventory.csv'), "path,kind,language,verification_system,coverage_status,exclusion_reason`nscripts/fixture.ps1,product-code,PowerShell,Pester,measured,`n", [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $verificationDirectory 'templateInventory.csv'), "path,classification,verification_method,verification_status,evidence_reference`ndocs/verification/samples/readme.txt,documentation,UTF-8 reference,reference-checked,docs/verification/samples/readme.txt`n", [Text.UTF8Encoding]::new($false))
+        & git -C $repositoryRoot init --quiet
+        & git -C $repositoryRoot config user.name 'MyCodexAgent test'
+        & git -C $repositoryRoot config user.email 'mycodexagent-test@example.invalid'
+        & git -C $repositoryRoot add -- .
+        & git -C $repositoryRoot -c commit.gpgsign=false commit --quiet -m 'test fixture baseline'
+        if ($LASTEXITCODE -ne 0) { throw 'Could not create the missing Python target fixture repository.' }
+
+        { Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory } | Should -Throw '*Language-specific product-code coverage targets are missing*'
+    }
+
     It 'fails the combined gate when Python tests or their report fail validation' {
         $pythonStage = { Get-FakeRunnerPythonResult -TestsPassed $false -Valid $false }
 
@@ -251,6 +353,39 @@ Describe 'Quality test-run evidence isolation' {
         $evidenceStage = { [pscustomobject]@{ IsValid = $false; Errors = @('template evidence missing') } }
 
         Invoke-FakeRepositoryTestRunner -EvidenceStage $evidenceStage | Should -Be 1
+    }
+
+    It 'binds template evidence callbacks to the CI run and local fallback identifiers' {
+        $previousRunId = $env:GITHUB_RUN_ID
+        $previousAttempt = $env:GITHUB_RUN_ATTEMPT
+        $capturedRunIds = [Collections.Generic.List[string]]::new()
+        $preflight = {
+            param($repositoryRoot, $commit, $runId, $evidenceDirectory, $templatePath)
+            if ([string]::IsNullOrWhiteSpace($repositoryRoot) -or $commit.Length -ne 40 -or [string]::IsNullOrWhiteSpace($runId) -or -not (Test-Path -LiteralPath $evidenceDirectory -PathType Container) -or -not $templatePath) { throw 'Preflight evidence identity inputs are incomplete.' }
+            Get-FakeRunnerPreflight
+        }
+        $evidenceStage = {
+            param($templatePath, $preflightResult, $commit, $runId, $evidenceDirectory)
+            if ([string]::IsNullOrWhiteSpace($templatePath) -or -not $preflightResult.IsValid -or $commit.Length -ne 40 -or -not (Test-Path -LiteralPath $evidenceDirectory -PathType Container)) { throw 'Template evidence stage identity inputs are incomplete.' }
+            $capturedRunIds.Add($runId)
+            [pscustomobject]@{ IsValid = $true; Errors = @() }
+        }
+        try {
+            $env:GITHUB_RUN_ID = 'runner-test-123'
+            $env:GITHUB_RUN_ATTEMPT = '4'
+            (Invoke-FakeRepositoryTestRunner -Preflight $preflight -EvidenceStage $evidenceStage) | Should -Be 0
+            $env:GITHUB_RUN_ID = ''
+            $env:GITHUB_RUN_ATTEMPT = ''
+            (Invoke-FakeRepositoryTestRunner -Preflight $preflight -EvidenceStage $evidenceStage) | Should -Be 0
+        }
+        finally {
+            if ($null -eq $previousRunId) { Remove-Item Env:GITHUB_RUN_ID -ErrorAction SilentlyContinue } else { $env:GITHUB_RUN_ID = $previousRunId }
+            if ($null -eq $previousAttempt) { Remove-Item Env:GITHUB_RUN_ATTEMPT -ErrorAction SilentlyContinue } else { $env:GITHUB_RUN_ATTEMPT = $previousAttempt }
+        }
+
+        $capturedRunIds.Count | Should -Be 2
+        $capturedRunIds[0] | Should -Be 'runner-test-123-4'
+        $capturedRunIds[1] | Should -Match '^[0-9a-f]{32}$'
     }
 
     It 'fails the integrated runner when the real template evidence validator finds no report' {
@@ -299,6 +434,27 @@ Describe 'Quality test-run evidence isolation' {
         $stage.CoverageValidation.Errors | Should -Contain 'Coverage report is missing or expected target set is empty.'
     }
 
+    It 'routes the default Pester invocation through the module command boundary' {
+        $fixtureRoot = Join-Path $TestDrive 'mocked-default-pester'
+        $scriptsDirectory = Join-Path $fixtureRoot 'scripts'
+        $testsDirectory = Join-Path $fixtureRoot 'tests'
+        $null = New-Item -ItemType Directory -Path $scriptsDirectory,$testsDirectory -Force
+        [IO.File]::WriteAllText((Join-Path $testsDirectory 'Fixture.Tests.ps1'), "Describe 'fallback fixture' { It 'passes if the fallback is reached' { 1 | Should -Be 1 } }`n", [Text.UTF8Encoding]::new($false))
+        $runDirectory = New-QualityEvidenceDirectory -BaseDirectory $TestDrive -Confirm:$false
+        Mock Invoke-Pester -ModuleName TestRunner {
+            param($Configuration)
+            if (-not $Configuration.Run.PassThru -or -not $Configuration.CodeCoverage.Enabled) { throw 'Pester configuration did not enable result and coverage collection.' }
+            [pscustomobject]@{ FailedCount = 0; PassedCount = 3 }
+        }
+        $validReport = { param($path, $requiredPath, $repository) [pscustomobject]@{ IsValid = [bool]$path -and [bool]$requiredPath -and (Test-Path -LiteralPath $repository -PathType Container); Errors = @() } }
+        $validCoverage = { param($path, $files, $repository) [pscustomobject]@{ IsValid = [bool]$path -and $files.Count -gt 0 -and (Test-Path -LiteralPath $repository -PathType Container); Errors = @(); Metrics = @() } }
+
+        $stage = Invoke-PesterQualityStage -ScriptsDirectory $scriptsDirectory -RepositoryRoot $fixtureRoot -EvidenceDirectory $runDirectory -PowerShellPaths @('scripts/fixture.psm1') -PowerShellTargets @((Join-Path $scriptsDirectory 'fixture.psm1')) -TestReportValidator $validReport -CoverageReportValidator $validCoverage
+
+        $stage.Result.PassedCount | Should -Be 3
+        Should -Invoke Invoke-Pester -ModuleName TestRunner -Times 1 -Exactly
+    }
+
     It 'runs the Python coverage stage and validates test and coverage reports through injected tools' {
         $runtime = { param($configured) if (-not [string]::IsNullOrWhiteSpace($configured)) { throw 'The fake runtime expects the default interpreter selection.' }; [pscustomobject]@{ IsAvailable = $true; Command = 'python'; Prefix = @(); Error = $null } }
         $process = {
@@ -315,6 +471,49 @@ Describe 'Quality test-run evidence isolation' {
         $stage.TestsPassed | Should -BeTrue
         $stage.TestValidation.Passed | Should -Be 2
         $stage.CoverageValidation.IsValid | Should -BeTrue
+    }
+
+    It 'uses the default Python runtime resolver and process runner and rejects a missing test report' {
+        $fixtureRoot = Join-Path $TestDrive 'fake-python-runtime'
+        $null = New-Item -ItemType Directory -Path $fixtureRoot -Force
+        $fakeScript = Join-Path $fixtureRoot 'fake-python.ps1'
+        $fakeCommand = Join-Path $fixtureRoot 'fake-python.cmd'
+        $callLog = Join-Path $fixtureRoot 'calls.txt'
+        $previousPython = $env:MYCODEXAGENT_PYTHON
+        $previousCallLog = $env:MYCODEXAGENT_FAKE_PYTHON_LOG
+        $fakePythonBody = @'
+[IO.File]::AppendAllText($env:MYCODEXAGENT_FAKE_PYTHON_LOG, (($args -join ' ') + [Environment]::NewLine))
+if ($args.Count -gt 0 -and $args[0] -eq '--version') { 'Python 3.12.0'; exit 0 }
+if ($args.Count -gt 0 -and $args[0] -eq '-c') { '{"executable":"fake-python","pythonVersion":"3.12.0","yamlVersion":"6.0.4"}'; exit 0 }
+if ($args.Count -gt 2 -and $args[0] -eq '-m' -and $args[1] -eq 'coverage') {
+    if ($args[2] -eq '--version') { 'Coverage.py, version 7.18.0'; exit 0 }
+    if ($args[2] -eq 'erase' -or $args[2] -eq 'run') { exit 0 }
+}
+exit 12
+'@
+        [IO.File]::WriteAllText($fakeScript, $fakePythonBody, [Text.UTF8Encoding]::new($false))
+        $wrapper = "@echo off`r`n`"$(Join-Path $PSHOME 'pwsh.exe')`" -NoLogo -NoProfile -NonInteractive -File `"$fakeScript`" %*`r`nexit /b %ERRORLEVEL%`r`n"
+        [IO.File]::WriteAllText($fakeCommand, $wrapper, [Text.Encoding]::ASCII)
+
+        try {
+            $env:MYCODEXAGENT_PYTHON = $fakeCommand
+            $env:MYCODEXAGENT_FAKE_PYTHON_LOG = $callLog
+            $stage = Invoke-PythonQualityStage -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -PythonPaths @('scripts/ParseFormats.py') -Commit ('a' * 40) -PythonReportPath (Join-Path $fixtureRoot 'coverage.json') -PythonTestReportPath (Join-Path $fixtureRoot 'missing-tests.json')
+        }
+        finally {
+            if ($null -eq $previousPython) { Remove-Item Env:MYCODEXAGENT_PYTHON -ErrorAction SilentlyContinue } else { $env:MYCODEXAGENT_PYTHON = $previousPython }
+            if ($null -eq $previousCallLog) { Remove-Item Env:MYCODEXAGENT_FAKE_PYTHON_LOG -ErrorAction SilentlyContinue } else { $env:MYCODEXAGENT_FAKE_PYTHON_LOG = $previousCallLog }
+        }
+
+        $stage.TestsPassed | Should -BeFalse
+        $stage.TestValidation.IsValid | Should -BeFalse
+        $stage.TestValidation.Errors | Should -Contain 'Python test report is missing.'
+        $stage.CoverageValidation.Errors | Should -Contain 'Python coverage was not run.'
+        $calls = Get-Content -LiteralPath $callLog -Raw
+        $calls | Should -Match '--version'
+        $calls | Should -Match '-m coverage --version'
+        $calls | Should -Match '-m coverage erase'
+        $calls | Should -Match '-m coverage run'
     }
 
     It 'captures a real child process output and zero exit status without starting Pester recursively' {
@@ -338,7 +537,7 @@ Describe 'Quality test-run evidence isolation' {
         $runner = { param($scriptsDirectory) if ($scriptsDirectory -ne $expectedScriptsDirectory) { throw 'The entry point passed an unexpected scripts directory.' }; return 0 }
         . $entryPath
 
-        $exitCode = Invoke-TestsEntryPoint -Runner $runner -ReturnExitCode
+        $exitCode = Invoke-TestsCli -Runner $runner -ReturnExitCode
 
         $exitCode | Should -BeOfType ([int])
         $exitCode | Should -Be 0
@@ -349,7 +548,7 @@ Describe 'Quality test-run evidence isolation' {
         $runner = { param($scriptsDirectory) if ([string]::IsNullOrWhiteSpace($scriptsDirectory)) { throw 'The entry point omitted its scripts directory.' }; return 9 }
         . $entryPath
 
-        $exitCode = Invoke-TestsEntryPoint -Runner $runner -ReturnExitCode
+        $exitCode = Invoke-TestsCli -Runner $runner -ReturnExitCode
 
         $exitCode | Should -Be 9
     }
@@ -361,7 +560,7 @@ Describe 'Quality test-run evidence isolation' {
         $exitAction = { param($code) $receivedExitCodes.Add($code) }
         . $entryPath
 
-        Invoke-TestsEntryPoint -Runner $runner -ExitAction $exitAction
+        Invoke-TestsCli -Runner $runner -ExitAction $exitAction
 
         $receivedExitCodes.Count | Should -Be 1
         $receivedExitCodes[0] | Should -Be 9

@@ -1,7 +1,35 @@
+Cross-language product code inventory detection.accepts a registered JavaScript source with a language-matched test and coverage route
+Cross-language product code inventory detection.detects an extensionless shebang executable outside the scripts directory
+Cross-language product code inventory detection.detects unregistered JavaScript module and CommonJS product files outside scripts
+Cross-language product code inventory detection.rejects a PowerShell-only verification route for JavaScript product code
+Isolated Hook manual-test preparation.protects the temporary Codex home, escapes emitted commands, and refuses reparse-point cleanup
+Manual Hook ACL inheritance policy.ignores deny ACEs and allow ACEs without path-race rights
+Manual Hook ACL inheritance policy.rejects an inherit-only child-directory ACE that grants a path race right
+Manual Hook ACL inheritance policy.rejects an inherit-only child-object ACE with a dangerous granted right
+MyCodexAgent lifecycle hook.accepts only the canonical state directory below the repository root
+MyCodexAgent lifecycle hook.console adapter emits a denial for malformed input and returns zero in-process
+MyCodexAgent lifecycle hook.console adapter emits one success response and returns zero in-process
+MyCodexAgent lifecycle hook.console adapter preserves writer exceptions for the process boundary
+MyCodexAgent lifecycle hook.console defaults use the process standard input and output streams
+MyCodexAgent lifecycle hook.converts a non-object protocol payload and input-reader exceptions into denial responses
 MyCodexAgent lifecycle hook.creates a minimal unapproved state only for a new startup session
+MyCodexAgent lifecycle hook.denies a damaged current generation when no valid previous generation can be read
+MyCodexAgent lifecycle hook.does not fabricate an initial state when startup has no committed Git revision
+MyCodexAgent lifecycle hook.entry adapter invokes console protocol and returns its zero exit code
+MyCodexAgent lifecycle hook.fails closed for an empty event, missing fields, invalid session identifiers, and a non-repository cwd
+MyCodexAgent lifecycle hook.fails closed for every non-startup lifecycle event when the state directory is missing
 MyCodexAgent lifecycle hook.fails closed when state is missing, unignored, or tracked by Git
+MyCodexAgent lifecycle hook.fails closed when state reading throws an access or I/O error
+MyCodexAgent lifecycle hook.initializes state in-process only for a committed startup event
 MyCodexAgent lifecycle hook.passes only when a session state has a valid schema
+MyCodexAgent lifecycle hook.propagates output-writer failures because no protocol response can be delivered
+MyCodexAgent lifecycle hook.rejects tracked and unignored state in-process
+MyCodexAgent lifecycle hook.requests explicit restoration for a damaged current generation with a valid previous generation in-process
 MyCodexAgent lifecycle hook.requests restoration when current state is damaged and a previous state exists
+MyCodexAgent lifecycle hook.returns a structured denial for malformed event data in the in-process handler
+MyCodexAgent lifecycle hook.uses injected protocol streams and returns a failure-safe JSON response
+MyCodexAgent lifecycle hook.validates a healthy state in-process before the protocol adapter is invoked
+MyCodexAgent lifecycle hook.writes a positive protocol response after validating a healthy lifecycle event
 MyCodexAgent state store.backs up and replaces a generation when atomic replace is unavailable
 MyCodexAgent state store.creates optional task and approval arrays and honors WhatIf
 MyCodexAgent state store.creates the ignored state directory and writes UTF-8 without a BOM
@@ -32,6 +60,9 @@ MyCodexAgent state store.returns a missing-state diagnostic without writing a fi
 MyCodexAgent state store.times out cleanly when another process holds the state lock
 MyCodexAgent state store.uses UTC timestamps and the supported schema version
 Python parser runtime selection.accepts one interpreter that meets the Python and PyYAML requirements
+Python parser runtime selection.detects a required policy that remains tracked but is missing from the working tree
+Python parser runtime selection.distinguishes unavailable parser results, malformed output, rejected files, and unexplained nonzero exits
+Python parser runtime selection.excludes untracked CI evidence files from repository fixtures
 Python parser runtime selection.fails the full validator when Python lacks the pinned YAML dependency
 Python parser runtime selection.passes the full tracked-file validator with the configured Python environment
 Python parser runtime selection.rejects a configured executable that does not exist
@@ -42,106 +73,98 @@ Python parser runtime selection.rejects invalid output from the dependency probe
 Python parser runtime selection.rejects output that does not identify a Python version
 Python parser runtime selection.rejects Python versions below the parser minimum before dependency probing
 Python parser runtime selection.rejects repository policy, path, metadata, encoding, and secret violations
+Python parser runtime selection.rejects template variables when their catalog is absent
+Python parser runtime selection.reports successful parser results and emits both console and JSON output
 Python parser runtime selection.reports when no Python command is available
+Python parser runtime selection.returns a nonzero process exit when the repository validation result fails
 Python parser runtime selection.selects only an interpreter whose parser dependency is available
 Python parser runtime selection.uses real TOML and JSON parsers to reject consumer-semantic configuration errors
-Python parser runtime selection.detects a required policy that remains tracked but is missing from the working tree
-Python parser runtime selection.rejects template variables when their catalog is absent
-Python parser runtime selection.distinguishes unavailable parser results, malformed output, rejected files, and unexplained nonzero exits
-Python parser runtime selection.reports successful parser results and emits both console and JSON output
+Python parser runtime selection.uses the repository containing the validator when RepositoryRoot is omitted
+Python test report strict validation.rejects missing attributes, noninteger and negative counters, duplicate or missing identifiers, invalid manifests, and commit mismatch
 Quality report validation.accepts only the exact registered set of executed passing tests
+Quality report validation.checks every tracked template and verification sample against its separate applicability record
 Quality report validation.checks tracked-file inventory presence, uniqueness, categorization, and complete assignment
+Quality report validation.classifies executable modules and configuration templates by their actual role
+Quality report validation.classifies tracked configuration, script, Gradle, and JavaScript module extensions
+Quality report validation.detects invalid product classifications and JavaScript verification routes in the code inventory
 Quality report validation.distinguishes UTF-8, UTF-16, invalid text, unexpected NUL, and recognized binary files
 Quality report validation.matches tracked product code and executable templates to the code inventory
+Quality report validation.registers executable JavaScript module templates by their relative paths
+Quality report validation.rejects absent template inventories, empty tracked repositories, and invalid applicability rows
+Quality report validation.rejects coverage targets and sources that escape the repository or lack complete aggregates
+Quality report validation.rejects duplicate coverage targets and classes without a package or source path
+Quality report validation.rejects malformed code inventories and overflow coverage counters
+Quality report validation.rejects malformed Python coverage structures, duplicate paths, overflow, and zero measurements
+Quality report validation.rejects malformed Python required-test manifests and report counters at boundary values
 Quality report validation.rejects malformed reports, absent files, and an empty target list
-Quality report validation.rejects negative, missing, duplicate, invalid, and inconsistent coverage counters
-Quality report validation.validates Python coverage JSON by normalized file path and exact statement and branch totals
-Quality report validation.checks every tracked template and verification sample against its separate applicability record
+Quality report validation.rejects malformed required-test manifests and NUnit counters outside the tracked repository
 Quality report validation.rejects missing required tests, skipped tests, and declared failures
+Quality report validation.rejects missing, malformed, mismatched, skipped, and incomplete Python test reports
+Quality report validation.rejects negative, missing, duplicate, invalid, and inconsistent coverage counters
 Quality report validation.rejects omitted targets, missed metrics, empty metrics, and duplicate report sources
+Quality report validation.rejects Python coverage paths, summaries, counters, and aggregate totals that are incomplete
 Quality report validation.rejects unknown and duplicate tests and malformed or missing NUnit reports
 Quality report validation.rejects unregistered tracked code and exclusions without a reason
-Quality report validation.validates evidence for every supported template verification method and raw report integrity
-Quality report validation.rejects missing, malformed, mismatched, skipped, and incomplete Python test reports
-Quality report validation.rejects malformed required-test manifests and NUnit counters outside the tracked repository
-Quality report validation.rejects malformed Python required-test manifests and report counters at boundary values
-Quality report validation.detects invalid product classifications and JavaScript verification routes in the code inventory
-Quality report validation.reports tracked-file inventory omissions, untracked entries, and category mismatches
-Quality report validation.rejects coverage targets and sources that escape the repository or lack complete aggregates
-Quality report validation.rejects Python coverage paths, summaries, counters, and aggregate totals that are incomplete
 Quality report validation.rejects unsupported and missing template evidence records and invalid report schemas
+Quality report validation.reports tracked-file inventory omissions, untracked entries, and category mismatches
 Quality report validation.requires nonempty instruction, line, and method metrics for every expected source
-Quality report validation.classifies executable modules and configuration templates by their actual role
 Quality report validation.scans recognized binary data for credential-shaped ASCII without exposing values
-Template verification evidence gate.requires exact contracts, passing measured values, same-run raw reports, matching hashes, and every target
-Template verification contracts.has exactly one controlled contract for every inventory path
-Template verification contracts.uses a controlled method and a classification-specific metric contract for every entry
-Template verification contracts.binds each contract to the inventory classification and an approved verification procedure
-Template verification contracts.requires measured coverage ratios only for executable code and consumer metrics for other classes
-Template verification contracts.loads the Pester framework sample configuration through the Pester consumer API
-Cross-language product code inventory detection.detects unregistered JavaScript module and CommonJS product files outside scripts
-Cross-language product code inventory detection.detects an extensionless shebang executable outside the scripts directory
-Cross-language product code inventory detection.rejects a PowerShell-only verification route for JavaScript product code
-Cross-language product code inventory detection.accepts a registered JavaScript source with a language-matched test and coverage route
-Isolated Hook manual-test preparation.protects the temporary Codex home, escapes emitted commands, and refuses reparse-point cleanup
-Manual Hook ACL inheritance policy.rejects an inherit-only child-directory ACE that grants a path race right
-Manual Hook ACL inheritance policy.rejects an inherit-only child-object ACE with a dangerous granted right
-Manual Hook ACL inheritance policy.ignores deny ACEs and allow ACEs without path-race rights
-Quality test-run evidence isolation.creates a unique invocation directory below the configured evidence root
+Quality report validation.validates every supported product language and rejects unsupported declarations
+Quality report validation.validates evidence for every supported template verification method and raw report integrity
+Quality report validation.validates Python coverage JSON by normalized file path and exact statement and branch totals
 Quality test-run evidence isolation.binds quality evidence to one exact commit and rejects tracked or untracked worktree changes
-Quality test-run evidence isolation.distinguishes a real clean Git worktree from tracked and untracked changes
+Quality test-run evidence isolation.binds template evidence callbacks to the CI run and local fallback identifiers
+Quality test-run evidence isolation.builds the Pester run configuration and validates both generated reports through injected tools
+Quality test-run evidence isolation.captures a real child process output and zero exit status without starting Pester recursively
+Quality test-run evidence isolation.creates a unique invocation directory below the configured evidence root
 Quality test-run evidence isolation.defaults to an invocation-specific child of the system temporary evidence root
-Quality test-run evidence isolation.fails when the configured evidence root is a file
-Quality test-run evidence isolation.honors WhatIf and does not create an evidence run directory
-Quality test-run evidence isolation.passes the combined gate when all injected quality stages pass
-Quality test-run evidence isolation.returns only the scalar process exit code when coverage diagnostics are present
-Quality test-run evidence isolation.fails the combined gate when required Pester tests fail
+Quality test-run evidence isolation.distinguishes a real clean Git worktree from tracked and untracked changes
 Quality test-run evidence isolation.fails closed before running tests when preflight validation fails
+Quality test-run evidence isolation.fails closed when Git cannot determine the worktree status
 Quality test-run evidence isolation.fails the combined gate when Python tests or their report fail validation
+Quality test-run evidence isolation.fails the combined gate when required Pester tests fail
 Quality test-run evidence isolation.fails the combined gate when template evidence is invalid
 Quality test-run evidence isolation.fails the integrated runner when the real template evidence validator finds no report
-Quality test-run evidence isolation.keeps template evidence output inside the isolated run even if a shared override is set
-Quality test-run evidence isolation.builds the Pester run configuration and validates both generated reports through injected tools
-Quality test-run evidence isolation.runs the Python coverage stage and validates test and coverage reports through injected tools
-Quality test-run evidence isolation.captures a real child process output and zero exit status without starting Pester recursively
-Quality test-run evidence isolation.preserves a failing child process exit status
-Quality test-run evidence isolation.fails the Python stage when its runtime is unavailable
-Quality test-run evidence isolation.fails the Python stage when the selected coverage tool has the wrong version
-Quality test-run evidence isolation.fails the Python stage when stale coverage data cannot be erased
-Quality test-run evidence isolation.fails the Python stage when the test process fails even if its report validator passes
-Quality test-run evidence isolation.fails the Python stage when the coverage command cannot write its report
-Quality test-run evidence isolation.returns a successful runner result from the entry script without exiting the Pester process
-Quality test-run evidence isolation.returns a failing runner result from the entry script without exiting the Pester process
-Quality test-run evidence isolation.passes the runner result to the injected exit action when the entry is dot-sourced
-Quality test-run evidence isolation.uses the real CLI exit path for a successful entry result in pwsh
-Quality test-run evidence isolation.uses the real CLI exit path for a failing entry result in pwsh
-Quality test-run evidence isolation.rejects a runner result that is not a nonnegative integer
-Quality test-run evidence isolation.requires an explicit exit action when the entry point owns process termination
-Quality test-run evidence isolation.fails closed when Git cannot determine the worktree status
-Quality test-run evidence isolation.rejects a clean repository before tests when the required code inventory is missing
-Quality test-run evidence isolation.fails the Python stage when the coverage version probe exits unsuccessfully
 Quality test-run evidence isolation.fails the Pester stage when the default report validators find missing reports
-Quality test-run evidence isolation.fails the Python stage when the default test report validator finds no report
 Quality test-run evidence isolation.fails the Python coverage stage when the default validator finds no generated JSON report
+Quality test-run evidence isolation.fails the Python stage when its runtime is unavailable
+Quality test-run evidence isolation.fails the Python stage when stale coverage data cannot be erased
+Quality test-run evidence isolation.fails the Python stage when the coverage command cannot write its report
+Quality test-run evidence isolation.fails the Python stage when the coverage version probe exits unsuccessfully
+Quality test-run evidence isolation.fails the Python stage when the default test report validator finds no report
+Quality test-run evidence isolation.fails the Python stage when the selected coverage tool has the wrong version
+Quality test-run evidence isolation.fails the Python stage when the test process fails even if its report validator passes
 Quality test-run evidence isolation.fails the Python stage when the test report is invalid despite a successful process exit
-MyCodexAgent lifecycle hook.returns a structured denial for malformed event data in the in-process handler
-MyCodexAgent lifecycle hook.validates a healthy state in-process before the protocol adapter is invoked
-MyCodexAgent lifecycle hook.uses injected protocol streams and returns a failure-safe JSON response
-MyCodexAgent lifecycle hook.accepts only the canonical state directory below the repository root
-MyCodexAgent lifecycle hook.fails closed for every non-startup lifecycle event when the state directory is missing
-MyCodexAgent lifecycle hook.fails closed for an empty event, missing fields, invalid session identifiers, and a non-repository cwd
-MyCodexAgent lifecycle hook.fails closed when state reading throws an access or I/O error
-MyCodexAgent lifecycle hook.initializes state in-process only for a committed startup event
-MyCodexAgent lifecycle hook.rejects tracked and unignored state in-process
-MyCodexAgent lifecycle hook.requests explicit restoration for a damaged current generation with a valid previous generation in-process
-MyCodexAgent lifecycle hook.denies a damaged current generation when no valid previous generation can be read
-MyCodexAgent lifecycle hook.converts a non-object protocol payload and input-reader exceptions into denial responses
-MyCodexAgent lifecycle hook.propagates output-writer failures because no protocol response can be delivered
-MyCodexAgent lifecycle hook.writes a positive protocol response after validating a healthy lifecycle event
-MyCodexAgent lifecycle hook.does not fabricate an initial state when startup has no committed Git revision
-MyCodexAgent lifecycle hook.console adapter emits one success response and returns zero in-process
-MyCodexAgent lifecycle hook.console adapter emits a denial for malformed input and returns zero in-process
-MyCodexAgent lifecycle hook.console adapter preserves writer exceptions for the process boundary
-MyCodexAgent lifecycle hook.entry adapter invokes console protocol and returns its zero exit code
-MyCodexAgent lifecycle hook.console defaults use the process standard input and output streams
-Python test report strict validation.rejects missing attributes, noninteger and negative counters, duplicate or missing identifiers, invalid manifests, and commit mismatch
+Quality test-run evidence isolation.fails when the configured evidence root is a file
+Quality test-run evidence isolation.honors WhatIf and does not create an evidence run directory
+Quality test-run evidence isolation.keeps template evidence output inside the isolated run even if a shared override is set
+Quality test-run evidence isolation.passes the combined gate when all injected quality stages pass
+Quality test-run evidence isolation.passes the runner result to the injected exit action when the entry is dot-sourced
+Quality test-run evidence isolation.preserves a failing child process exit status
+Quality test-run evidence isolation.rejects a nonexistent evidence directory before returning an output path
+Quality test-run evidence isolation.rejects a runner result that is not a nonnegative integer
+Quality test-run evidence isolation.rejects an evidence directory whose parent is a junction
+Quality test-run evidence isolation.rejects an inventory that has no Python product-code targets
+Quality test-run evidence isolation.requires an explicit exit action when the entry point owns process termination
+Quality test-run evidence isolation.returns a failing runner result from the entry script without exiting the Pester process
+Quality test-run evidence isolation.returns a failing status for missing inventory and dirty repository preflight
+Quality test-run evidence isolation.returns a successful runner result from the entry script without exiting the Pester process
+Quality test-run evidence isolation.returns only the scalar process exit code when coverage diagnostics are present
+Quality test-run evidence isolation.routes the default Pester invocation through the module command boundary
+Quality test-run evidence isolation.runs the default inventory and stage orchestration against a clean isolated repository
+Quality test-run evidence isolation.runs the Python coverage stage and validates test and coverage reports through injected tools
+Quality test-run evidence isolation.uses the default Python runtime resolver and process runner and rejects a missing test report
+Quality test-run evidence isolation.uses the real CLI exit path for a failing entry result in pwsh
+Quality test-run evidence isolation.uses the real CLI exit path for a successful entry result in pwsh
+Template verification contracts.binds each contract to the inventory classification and an approved verification procedure
+Template verification contracts.binds partial consumer evidence to a clean committed fixture and refuses stale or dirty worktrees
+Template verification contracts.does not emit passing evidence rows when Docker and Go consumers report failures
+Template verification contracts.executes Markdown, Git ignore, and text fixture consumers and binds raw reports to one run and commit
+Template verification contracts.fails closed when external template consumers are missing or reject their fixtures
+Template verification contracts.has exactly one controlled contract for every inventory path
+Template verification contracts.loads the Pester framework sample configuration through the Pester consumer API
+Template verification contracts.records passing and failing Docker and Go consumer outcomes without fabricating pass rows
+Template verification contracts.requires measured coverage ratios only for executable code and consumer metrics for other classes
+Template verification contracts.tests Markdown boundary links and Docker build-context consumer outcomes in isolation
+Template verification contracts.uses a controlled method and a classification-specific metric contract for every entry
+Template verification evidence gate.requires exact contracts, passing measured values, same-run raw reports, matching hashes, and every target

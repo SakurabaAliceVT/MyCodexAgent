@@ -10,6 +10,8 @@
 
 "scripts/TestRunner.psm1","product-code","pending","PowerShell","Test orchestration and invocation evidence isolation extracted from the entry script; full indicator coverage not yet measured.","Pester line/instruction/method plus process integration"
 
+"scripts/TemplateConsumerEvidence.psm1","product-code","pending","PowerShell","Produces commit/run-bound evidence from actual Markdown, Git ignore, Docker Compose, Docker, and fixture consumers; coverage and engine-dependent cases remain to verify.","Dedicated Pester consumer evidence tests and Pester line/instruction/method coverage"
+
 "scripts/ParseFormats.py","product-code","pending","Python","Parser has not yet been instrumented by its Python test runner.","stdlib unittest plus trace"
 
 "scripts/ParserRuntime.psm1","product-code","measured","PowerShell","","Pester line/instruction/method"
@@ -29,3 +31,11 @@
 "templates/frameworks/pester/Pester.config.psd1","configuration-template","pending","PowerShell data","Declarative configuration, to be validated by applying it to Pester.","Pester consumer parse and configuration behavior"
 
 "templates/languages/powerShell/PSScriptAnalyzerSettings.psd1","configuration-template","pending","PowerShell data","Declarative configuration, to be validated by applying it to PSScriptAnalyzer.","PSScriptAnalyzer consumer parse and settings behavior"
+
+"templates/languages/javaScript/eslint.config.mjs","executable-template","pending","JavaScript/TypeScript","Template executable configuration must be consumed by the target JavaScript lint tool in an isolated sample.","Node/npm ESLint consumer application test"
+
+"templates/languages/javaScript/jest.config.cjs","executable-template","pending","JavaScript/TypeScript","Template executable configuration must be consumed by the target JavaScript test runner in an isolated sample.","Node/npm Jest consumer application test"
+
+"templates/languages/typeScript/eslint.config.mjs","executable-template","pending","JavaScript/TypeScript","Template executable configuration must be consumed by the target TypeScript lint tool in an isolated sample.","Node/npm ESLint consumer application test"
+
+"templates/languages/typeScript/jest.config.cjs","executable-template","pending","JavaScript/TypeScript","Template executable configuration must be consumed by the target TypeScript test runner in an isolated sample.","Node/npm Jest consumer application test"

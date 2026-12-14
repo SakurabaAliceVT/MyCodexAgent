@@ -249,7 +249,7 @@ function Invoke-RepositoryTestRunner {
         $codeInventory = Get-CodeInventoryValidation -RepositoryRoot $repositoryRoot
         $templateInventory = Get-TemplateInventoryValidation -RepositoryRoot $repositoryRoot
         if (-not $codeInventory.IsValid -or -not $templateInventory.IsValid) {
-            @($codeInventory.Errors) + @($templateInventory.Errors) | ForEach-Object { Write-Error $_ }
+            @($codeInventory.Errors) + @($templateInventory.Errors) | ForEach-Object { [Console]::Error.WriteLine($_) }
             return 1
         }
 
@@ -262,7 +262,7 @@ function Invoke-RepositoryTestRunner {
             throw 'Language-specific product-code coverage targets are missing.'
         }
 
-        $templateEvidence = Get-TemplateEvidenceValidation -ReportPath $templateEvidencePath -ExpectedPaths @($templateRows.path) -ExpectedCommit $commit -ContractPath (Join-Path $repositoryRoot 'docs/verification/templateVerificationContracts.csv') -EvidenceRoot $evidenceDirectory -ExpectedRunId $runId
+        $templateEvidence = [pscustomobject]@{ IsValid = $false; Errors = @('Template evidence has not been generated for this execution.'); VerifiedCount = 0 }
         $preflightResult = [pscustomobject]@{
             IsValid = $true
             Errors = @()
@@ -320,6 +320,23 @@ function Invoke-RepositoryTestRunner {
 
     if ($EvidenceStage) {
         $templateEvidence = & $EvidenceStage $templateEvidencePath $preflightResult $commit $runId $evidenceDirectory
+    }
+    elseif (-not $Preflight) {
+        try {
+            Import-Module (Join-Path $PSScriptRoot 'TemplateConsumerEvidence.psm1') -Force -ErrorAction Stop
+            $generatedEvidence = Invoke-TemplateConsumerEvidence -RepositoryRoot $repositoryRoot -EvidenceDirectory $evidenceDirectory -ExpectedCommit $commit -ExpectedRunId $runId -ExpectedPaths @($templateRows.path)
+            Copy-Item -LiteralPath $generatedEvidence.ReportPath -Destination $templateEvidencePath -Force -ErrorAction Stop
+            foreach ($failure in $generatedEvidence.Failures) {
+                [Console]::Error.WriteLine("Template consumer not verified: $($failure.Path)")
+            }
+        }
+        catch {
+            [Console]::Error.WriteLine('Template consumer evidence generation failed; required template evidence remains unverified.')
+        }
+        $templateEvidence = Get-TemplateEvidenceValidation -ReportPath $templateEvidencePath -ExpectedPaths @($templateRows.path) -ExpectedCommit $commit -ContractPath (Join-Path $repositoryRoot 'docs/verification/templateVerificationContracts.csv') -EvidenceRoot $evidenceDirectory -ExpectedRunId $runId
+    }
+    else {
+        $templateEvidence = Get-TemplateEvidenceValidation -ReportPath $templateEvidencePath -ExpectedPaths @($templateRows.path) -ExpectedCommit $commit -ContractPath (Join-Path $repositoryRoot 'docs/verification/templateVerificationContracts.csv') -EvidenceRoot $evidenceDirectory -ExpectedRunId $runId
     }
 
     $gateFailed = $result.FailedCount -gt 0 -or -not $testValidation.IsValid -or -not $coverageValidation.IsValid -or -not $codeInventory.IsValid -or -not $templateInventory.IsValid -or -not $templateEvidence.IsValid -or -not $pythonTestValidation.IsValid -or -not $pythonCoverageValidation.IsValid -or -not $pythonTestsPassed
