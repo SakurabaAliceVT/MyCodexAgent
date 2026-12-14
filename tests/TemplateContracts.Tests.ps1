@@ -342,6 +342,23 @@ Describe 'Template verification contracts' {
         }
     }
 
+    It 'fails closed when Docker or Go consumers are unavailable' {
+        $repositoryRoot = Split-Path -Parent $PSScriptRoot
+        $dockerScratch = Join-Path $TestDrive 'missing-docker-client'
+        $goFixture = Join-Path $repositoryRoot 'templates/languages/go/go.env.example'
+        InModuleScope TemplateConsumerEvidence -Parameters @{ RepositoryRoot=$repositoryRoot; DockerScratch=$dockerScratch; GoFixture=$goFixture } {
+            Mock Invoke-TemplateConsumerProcess {
+                [pscustomobject]@{ ExitCode = 127; Output = ''; Error = 'consumer not found' }
+            } -ParameterFilter { $Command -eq 'docker' -and $Arguments[0] -eq 'version' }
+            {
+                Get-DockerIgnoreMeasurement -RepositoryRoot $RepositoryRoot -RelativePath 'templates/frameworks/docker/.dockerignore' -ScratchRoot $DockerScratch
+            } | Should -Throw '*Docker client version is unavailable*'
+
+            Mock Get-Command { $null } -ParameterFilter { $Name -eq 'go' }
+            { Get-GoEnvironmentFixtureMeasurement -Path $GoFixture } | Should -Throw '*Go consumer is unavailable*'
+        }
+    }
+
     It 'binds partial consumer evidence to a clean committed fixture and refuses stale or dirty worktrees' {
         $fixtureRoot = Join-Path $TestDrive 'consumer-clean-repository'
         $null = New-Item -ItemType Directory -Path (Join-Path $fixtureRoot 'docs/verification') -Force

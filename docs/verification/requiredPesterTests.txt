@@ -178,6 +178,7 @@ Template verification contracts.binds partial consumer evidence to a clean commi
 Template verification contracts.does not emit passing evidence rows when Docker and Go consumers report failures
 Template verification contracts.executes Markdown, Git ignore, and text fixture consumers and binds raw reports to one run and commit
 Template verification contracts.fails closed when external template consumers are missing or reject their fixtures
+Template verification contracts.fails closed when Docker or Go consumers are unavailable
 Template verification contracts.has exactly one controlled contract for every inventory path
 Template verification contracts.loads the Pester framework sample configuration through the Pester consumer API
 Template verification contracts.records passing and failing Docker and Go consumer outcomes without fabricating pass rows
