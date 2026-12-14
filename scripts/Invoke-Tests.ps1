@@ -8,12 +8,10 @@ function Invoke-TestsEntryPoint {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][scriptblock]$Runner,
-        [string]$InvocationName = 'process',
         [switch]$ReturnExitCode,
         [scriptblock]$ExitAction
     )
 
-    if ($InvocationName -eq '.') { return }
     $exitCode = & $Runner $PSScriptRoot
     if ($exitCode -isnot [int] -or $exitCode -lt 0) {
         throw 'The test runner must return a nonnegative integer exit code.'
@@ -25,5 +23,17 @@ function Invoke-TestsEntryPoint {
     & $ExitAction $exitCode
 }
 
+function Invoke-TestsScriptEntryPoint {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][bool]$RunAsScript,
+        [Parameter(Mandatory)][scriptblock]$Runner,
+        [Parameter(Mandatory)][scriptblock]$ExitAction
+    )
+
+    if (-not $RunAsScript) { return }
+    Invoke-TestsEntryPoint -Runner $Runner -ExitAction $ExitAction
+}
+
 $runner = { param($scriptsDirectory) Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory }
-Invoke-TestsEntryPoint -Runner $runner -InvocationName $MyInvocation.InvocationName -ExitAction { param($code) exit $code }
+Invoke-TestsScriptEntryPoint -RunAsScript:($MyInvocation.InvocationName -ne '.') -Runner $runner -ExitAction { param($code) exit $code }
