@@ -84,7 +84,7 @@ templates/README.mdの手順に従い、案件の使用技術に必要なファ�
 
 ## 作成状況
 
-規程・Agent定義・Skills本体・共通設定と技術テンプレートを管理しています。PowerShell 7の状態管理・状態検査Hook・読取専用リポジトリ検証器・Pesterテスト・Windows CI設定を追加しています。今回ローカル検証ではPester 58件成功・失敗/skip/未実行0件、PSScriptAnalyzer 10ファイルでWarning/Error 0件、4ファイル948命令の集計カバレッジ92.09%でした。QualityGate.psm1とTest-Repository.ps1に未カバー箇所があり、Python・Hook・テストランナーと5つの実行/設定テンプレートの計測または適用試験も未完了です。全製品コードのカバレッジ100%、HookのCodex実イベント、全テンプレート適用試験、Windows 11上の全機能実機検証、Sol High/Astra Highレビューは未完了です。GitHub Actions Run 49177210460（対象commit 0eedcc585b31deb1870e03880587525e489bc279）はrepository validationと静的解析が成功し、Pesterは58/58成功しましたが、カバレッジと未計測/未適用対象が残るため品質ジョブとrequired-checksは失敗しました。Python/PyYAMLの同一実行環境選択と形式検証を実装しています。構成ファイルを導入する際はユーザーが内容を確認し、手動で信頼・適用します。
+規程・Agent定義・Skills本体・共通設定と技術テンプレートを管理しています。今回、Python構造化ファイル検証器の専用テスト/分岐計測、coverage report検査、全テンプレート/検証サンプル台帳、PowerShell・Pester・Playwright等の部分的な隔離適用サンプルを追加しています。最新の統合実行ではPester 61/61成功、Python unittest 6/6成功、ParseFormats.pyはcoverage.py 7.18.0で149/149文・92/92分岐でした。PowerShell 6ファイルの命令カバレッジは74.35%、行77.79%、method84.00%で、Hook・テスト入口・品質検証器・Repository validatorに未カバー箇所が残っています。quality runnerはこの未達で失敗しました。GitHub Actionsの最新結果は前回Run 49177567236の品質ゲート失敗であり、今回変更のCIは未実行です。全製品コードの計測可能指標100%、全テンプレート適用、HookのCodex実イベント、Windows 11上の全機能実機検証、Sol High/Astra Highレビューは未完了です。構成ファイルを導入する際はユーザーが内容を確認し、手動で信頼・適用します。
 
 作業対象と検査割当は[追跡ファイル台帳](docs/trackedFileInventory.csv)、実装端末・ツール版と未検証範囲は[環境記録](docs/verification/environment.md)に記録します。台帳や構文検査は実行時の適合性を保証しません。
 

@@ -293,7 +293,7 @@ Describe 'MyCodexAgent state store' {
     }
 
     It 'restores a previous generation only after Git identity is verified' {
-        $first = [ordered]@{ workId = $WorkId; branch = 'codex/test'; commit = 'one'; policyRevision = 'v1'; phase = 'first'; tasks = @(); nextAction = 'continue'; approvals = @() }
+        $first = [ordered]@{ workId = $WorkId; branch = 'codex/test'; commit = 'one'; policyRevision = 'v1'; phase = 'first'; tasks = @(); nextAction = 'continue'; approvals = @(@{ id = 'approval-1'; decision = 'approved' }) }
         $second = [ordered]@{ workId = $WorkId; branch = 'codex/test'; commit = 'two'; policyRevision = 'v1'; phase = 'second'; tasks = @(); nextAction = 'continue'; approvals = @() }
         Save-WorkState -StateRoot $StateRoot -WorkId $WorkId -State $first -Confirm:$false
         Save-WorkState -StateRoot $StateRoot -WorkId $WorkId -State $second -Confirm:$false
@@ -307,6 +307,9 @@ Describe 'MyCodexAgent state store' {
         $restored.phase | Should -Be 'first'
         $restored.branch | Should -Be $branch
         $restored.commit | Should -Be $commit
+        $restored.approvals.Count | Should -Be 1
+        $restored.approvals[0].id | Should -Be 'approval-1'
+        $restored.approvals[0].decision | Should -Be 'approved'
     }
 
     It 'reports an invalid previous state when the current state is missing' {

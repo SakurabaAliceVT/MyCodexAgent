@@ -1,0 +1,1 @@
+This public fixture should remain in the Docker build context.

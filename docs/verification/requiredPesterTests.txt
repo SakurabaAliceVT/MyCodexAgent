@@ -50,6 +50,9 @@ Quality report validation.checks tracked-file inventory presence, uniqueness, ca
 Quality report validation.distinguishes UTF-8, UTF-16, invalid text, unexpected NUL, and recognized binary files
 Quality report validation.matches tracked product code and executable templates to the code inventory
 Quality report validation.rejects malformed reports, absent files, and an empty target list
+Quality report validation.rejects negative, missing, duplicate, invalid, and inconsistent coverage counters
+Quality report validation.validates Python coverage JSON by normalized file path and exact statement and branch totals
+Quality report validation.checks every tracked template and verification sample against its separate applicability record
 Quality report validation.rejects missing required tests, skipped tests, and declared failures
 Quality report validation.rejects omitted targets, missed metrics, empty metrics, and duplicate report sources
 Quality report validation.rejects unknown and duplicate tests and malformed or missing NUnit reports

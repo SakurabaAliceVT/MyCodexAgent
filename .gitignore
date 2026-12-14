@@ -1,0 +1,7 @@
+# Local quality-tool results and Python bytecode caches.
+.coverage
+.coverage.*
+coverage.xml
+coverage-python.json
+__pycache__/
+.pytest_cache/

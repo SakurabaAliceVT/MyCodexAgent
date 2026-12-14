@@ -6,21 +6,21 @@
 | --- | --- | --- |
 | T01 | 全追跡ファイルの台帳、対象環境・正式仕様確認 | 今回のGit追跡444件を台帳と照合し、検証器で全件一致。Windows 11 x64、Codex CLI/Desktop版、PowerShell/Python/ツール版と公式仕様の記録あり。Codex形態別の実動作確認は未完 |
 | T02 | Codex設定・13 Agent・13 Skillの正式スキーマ・実動作確認と不足修正 | 構文検査済み。正式スキーマ・CLI/Desktop読込・13 Agent/Skill実動作未検証 |
-| T03 | 全対象言語・技術の設定テンプレート補完 | 追加テンプレート（C# Coverlet、Rust llvm-cov含む）と34変数カタログを作成。全適用対象の不足解消・各ツール版/適用検証未完 |
-| T04 | 全テンプレート適用の検証専用サンプル | 未実装 |
-| T05 | 状態管理・保存・復元 | Pesterを含む現在の回帰試験58件が成功。ロック競合、破損、世代復元、リンク/パス境界を試験。追加の中断/権限境界と実環境運用試験は未完 |
-| T06 | PowerShell 7 Hook | 子プロセス試験を含む回帰試験成功。Codex実イベント発火、timeout実測、実環境での信頼操作確認は未完 |
-| T07 | 自動検証スクリプト | 追跡444件の台帳照合、Markdownローカル参照、必須規程参照、文字コード/秘密、13 Agent/Skill、実パーサー構文・一部消費者意味検査を実装し今回pass。正式スキーマ全項目、追加負系統合試験は未完 |
-| T08 | Pester・GitHub Actions | 対象commit 0eedcc585b31deb1870e03880587525e489bc279のRun 49177210460はfailure（repository-validation success、Pester job failure、static-analysis success、required-checks failure）。Pester 6.3.0: 58成功/0失敗/0 skip/0未実行。PSScriptAnalyzer 1.25.0: 10ファイル、Warning/Error 0。4ファイル948命令の集計92.09%。命令/行/メソッド: ParserRuntime.psm1 101/101,46/46,3/3; QualityGate.psm1 319/346,137/146,6/6; StateStore.psm1 250/250,138/138,9/9; Test-Repository.ps1 203/251,122/139,1/2。製品コード7ファイル中3ファイル・実行可能/設定template5件のカバレッジ/適用試験が未完。全製品コード100%未達。CI失敗はテスト失敗ではなく品質ゲートの未カバー/未計測検出 |
-| T09 | README・対応版・制約・導入手順の最終整合 | Hook/検証器の状態を反映。手動導入・更新手順の実機確認、版確定、全成果物との最終整合未完 |
-| T10 | 正式構文検証・全テンプレート適用試験 | 未完 |
-| T11 | Windows 11正式対応形態の実機試験 | OS/buildとCLI/Desktop情報の確認のみ。隔離repoで全機能を実演する正式実機試験は未完 |
+| T03 | 全対象言語・技術の設定テンプレート補完 | Kotlin Maven設定と16言語の対応台帳を追加。framework/domainの既存設定断片との対応は部分確認。Rust Cargo、Lua Busted、Shell Bats等の不足と各採用版での適用試験が残る |
+| T04 | 全テンプレート適用の検証専用サンプル | PowerShell言語、Pester、Playwright、Docker、Unity/Minecraft ignore用の隔離サンプルを追加。Pester、Playwright、ignore検査は成功。Docker Linux engine未稼働。全テンプレート試験は未完 |
+| T05 | 状態管理・保存・復元 | 今回の統合Pesterは60件成功（変更後の最終再実行前）。ロック競合、破損、世代復元、リンク/パス境界、承認記録保全を子プロセス/単体で追加確認。実際の中断・権限境界・Windows実機復旧は未完 |
+| T06 | PowerShell 7 Hook | Hookの異常JSON、入力欠損、session ID、resume欠損、startup保全、timeout子プロセスを追加試験。Codex実イベント発火・実環境timeout・Hook trust操作は未検証 |
+| T07 | 自動検証スクリプト | Python/PyYAML同一実行環境、正規化パスの実パーサー、コード/テンプレート台帳の追跡照合を拡張。全追跡ファイルの実測・統合検証は変更後再実行待ち |
+| T08 | Pester・GitHub Actions | 前回 Run 49177567236 は前回候補の品質ゲート未達。今回の統合実行でPester 6.3.0は61/61成功、Python unittestは6/6成功、ParseFormats.pyはcoverage.py 7.18.0で149/149文・92/92分岐。PowerShell: 命令1,142/1,536 (74.35%)、行592/761 (77.79%)、method21/25 (84.00%)。Invoke-StateHook.ps1 0/92,0/52,0/2; Invoke-Tests.ps1 0/139,0/64,0/1; QualityGate.psm1 582/697,283/319,8/8; Test-Repository.ps1 209/257,125/142,1/2; ParserRuntime.psm1/StateStore.psm1は全指標100%。統合quality runnerは未カバー指標でexit 1。今回候補のCI未実行。 |
+| T09 | README・対応版・制約・導入手順の最終整合 | Python品質依存を固定し、言語/framework検証台帳とサンプル説明を追加。README・CHANGELOG・環境記録・導入/更新手順の今回実測への更新と全体整合確認が残る |
+| T10 | 正式構文検証・全テンプレート適用試験 | JSON/TOML/YAML/XML parser checks継続。今回のテンプレート適用は対象の一部に限定。正式Codex schemaと全テンプレートconsumer試験未完 |
+| T11 | Windows 11正式対応形態の実機試験 | PowerShell、Python、Node/Chromium、Pester、Playwrightはローカル実行。Windows 11でCLI/Desktop、Codex実イベント、全テンプレート全機能の正式な隔離実機試験は未完 |
 | T12 | Sol High全規程整合性検証 | 未実施 |
 | T13 | Astra High最終独立レビュー | 未実施 |
 | T14 | v1.0.0手動リリース | 未実施 |
 
 予備検証の実績: Agent13件の指定値・Skill13件の基本front matterを文字列確認、JSON8件を解析済み。ローカル形式パーサー54件成功を報告済み。正式スキーマ、ツール実動作、全ファイル網羅確認は未完。個別read-only Sandbox・再委譲禁止の技術的強制には制約があり、承認済みの行動指示・差分確認方式を実機で確認する。モデル識別子・利用可能性、対象版のHook対応は実環境で確認すること。
 
-今回追加した品質ゲート対応: カバレッジ対象/追跡台帳照合、丸め前のファイル別命令/行/メソッド判定、NUnit XMLでの必須Pester試験の完全実行判定、CI独立job化、TOML/JSON/YAML/XML実パーサーとCodex設定/Agent/Hook/Skillの一部意味検証、UTF-16/不正テキスト/既知バイナリの分類と秘密検査、AGENTSから必須規程への参照、Markdown参照先のGit追跡確認を実装した。残存未カバー箇所、Python/Hook/テストランナー/5 templateの計測または適用検査は未解決。Run 49177210460のCIは実行済みで、品質未達により失敗した。
+今回の実装では、coverage_statusを検証証拠として扱わないPowerShell/Python別計測、coverage.py JSONのstatement/branch厳密検証、Pester/Python必須テスト台帳、カバレッジ不合格時のファイル/指標別診断、全テンプレートと検証sampleの独立台帳、製品ソースの拡張子ベース漏れ検出を追加した。Python製品コードは149/149 statements・92/92 branches (100%)。PowerShell全6ファイルは命令74.35%、行77.79%、method84.00%で未達。Pester 61/61とPython unittest 6/6は成功したがquality runnerはPowerShell未カバー指標で失敗。Repository validationは471追跡ファイルの台帳・形式検査でpass。PSScriptAnalyzerはscripts/tests 10ファイルと検証用PowerShell 8ファイルでWarning/Error 0。テンプレートsampleの一部(Pester、Playwright、ignore fragments)はconsumer試験成功。Docker Linux engine unavailable、Kotlin Maven consumer試験環境なし、他多数の言語・template consumer試験は未実施。今回候補に対するGitHub Actionsは未実行。前回Run 49177567236は前回候補の品質ゲート失敗であり、今回候補の結果としては扱わない。
 
 完了済みのタスクは証拠を確認して順次整理する。一般公開版では未検証1件でもリリース不可。非公開版は承認済み任意機能例外のみ。最終候補のDRAFT空化、Sol High・Astra Highの対象commit一致、候補外の証拠保管は docs/finalImplementationSpec.md RQ8 と docs/tasks.md に従う。空化は合格やリリース実施を意味しない。候補不合格時は残件を再記録する。

@@ -2,6 +2,9 @@
 ## 2026-12-14
 - Python検証器が依存関係導入先と異なる実行環境を選ぶCI不具合を修正し、Python/PyYAMLの同一環境確認と回帰テストを追加。Pester・カバレッジゲートを拡張し、未達のため品質ゲートは未合格。
 - 作業状態の世代置換を独立処理に分け、置換方式の回帰検証を追加。リリース前検証と実機確認は継続中。
+- Python構造化ファイル検証器を関数化し、Python専用の必須unittest台帳とcoverage.py分岐計測を追加。品質依存のPyYAML/coverage.py版を固定。
+- coverage gateにPythonのファイル別文/分岐レポート検査、PowerShellのファイル別命令/行/メソッド診断、テスト結果の未実行・skip/manifest検査を追加。台帳のcoverage宣言を実測証拠として扱わない。
+- 全追跡テンプレート/検証サンプルの分類・適用方法台帳と、PowerShell/Kotlin/Pester/Playwright/Docker/Unity/Minecraft用の部分的な検証専用fixtureを追加。全テンプレート適用と正式品質判定は未完。
 
 ## 2026-12-11
 - 確定した共通規程、C/C++/Java規程、VTuber・わんコメ・ゲーム規程、Spring BootのJPA方針を初期登録。

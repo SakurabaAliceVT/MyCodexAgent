@@ -29,6 +29,9 @@ if ($trackedInventoryResult.IsValid) { Add-Finding -Status 'pass' -TestId 'V01,V
 $codeInventoryResult = Get-CodeInventoryValidation -RepositoryRoot $root
 foreach ($inventoryError in $codeInventoryResult.Errors) { Add-Finding -Status 'fail' -TestId 'V14' -Path 'docs/verification/codeInventory.csv' -Message $inventoryError }
 if ($codeInventoryResult.IsValid) { Add-Finding -Status 'pass' -TestId 'V14' -Path 'docs/verification/codeInventory.csv' -Message "Mapped $($codeInventoryResult.ProductCodeCount) product-code files and $($codeInventoryResult.TemplateCodeCount) executable/configuration templates." }
+$templateInventoryResult = Get-TemplateInventoryValidation -RepositoryRoot $root
+foreach ($inventoryError in $templateInventoryResult.Errors) { Add-Finding -Status 'fail' -TestId 'V14' -Path 'docs/verification/templateInventory.csv' -Message $inventoryError }
+if ($templateInventoryResult.IsValid) { Add-Finding -Status 'pass' -TestId 'V14' -Path 'docs/verification/templateInventory.csv' -Message "Assigned verification categories and methods to $($templateInventoryResult.TemplateCount) tracked templates and verification samples." }
 
 $pythonExecutable = $env:MYCODEXAGENT_PYTHON
 $parserRuntime = Resolve-ParserRuntime -PythonExecutable $pythonExecutable

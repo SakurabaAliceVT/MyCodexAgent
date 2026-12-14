@@ -4,7 +4,8 @@ function Get-PesterReportValidation {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$ReportPath,
-        [Parameter(Mandatory)][string]$RequiredTestsPath
+        [Parameter(Mandatory)][string]$RequiredTestsPath,
+        [Parameter()][string]$RepositoryRoot
     )
 
     $Errors = [Collections.Generic.List[string]]::new()
@@ -15,17 +16,41 @@ function Get-PesterReportValidation {
         [xml]$Report = [IO.File]::ReadAllText($ReportPath)
         $Root = $Report.SelectSingleNode('/test-results')
         if ($null -eq $Root) { throw 'NUnit root element is missing.' }
-        $DeclaredTotal = [int]$Root.GetAttribute('total')
+        $DeclaredTotalText = $Root.GetAttribute('total')
+        if ($DeclaredTotalText -notmatch '^(0|[1-9][0-9]*)$') { throw 'NUnit total is missing or invalid.' }
+        $DeclaredTotal = [int]$DeclaredTotalText
         $TestCases = @($Report.SelectNodes('/test-results//test-case'))
+        if ($RepositoryRoot) {
+            $FullRoot = [IO.Path]::GetFullPath($RepositoryRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+            $FullManifest = [IO.Path]::GetFullPath($RequiredTestsPath)
+            if (-not $FullManifest.StartsWith($FullRoot, [StringComparison]::OrdinalIgnoreCase)) { throw 'Required-test manifest is outside the repository.' }
+            $ManifestRelativePath = [IO.Path]::GetRelativePath($FullRoot, $FullManifest).Replace('\', '/')
+            $null = & git -C $RepositoryRoot ls-files --error-unmatch -- $ManifestRelativePath 2>$null
+            if ($LASTEXITCODE -ne 0) { throw 'Required-test manifest is not Git tracked.' }
+        }
         $Names = @($TestCases | ForEach-Object { $_.GetAttribute('name') })
-        $RequiredNames = @([IO.File]::ReadAllLines($RequiredTestsPath) | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
+        $ManifestText = [IO.File]::ReadAllText($RequiredTestsPath, [Text.UTF8Encoding]::new($false, $true))
+        $ManifestLines = @($ManifestText -split "`r?`n")
+        $RequiredNames = [Collections.Generic.List[string]]::new()
+        foreach ($Line in $ManifestLines) {
+            if ($Line.Length -eq 0 -or $Line.StartsWith('#', [StringComparison]::Ordinal)) { continue }
+            if ($Line -ne $Line.Trim() -or $Line.Contains("`t")) { $Errors.Add('Required-test manifest contains a malformed identifier.'); continue }
+            $RequiredNames.Add($Line)
+        }
+        if ($RequiredNames.Count -eq 0) { $Errors.Add('Required-test manifest is empty.') }
+        $RequiredSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($Name in $RequiredNames) { if (-not $RequiredSet.Add($Name)) { $Errors.Add('Required-test manifest contains duplicate identifiers.') } }
         if ($DeclaredTotal -le 0 -or $TestCases.Count -ne $DeclaredTotal) { $Errors.Add('Test case count is zero or does not match the report total.') }
         foreach ($Attribute in @('errors', 'failures', 'not-run', 'inconclusive', 'ignored', 'skipped', 'invalid')) {
-            if ([int]$Root.GetAttribute($Attribute) -ne 0) { $Errors.Add("Test report contains $Attribute cases.") }
+            $Value = $Root.GetAttribute($Attribute)
+            if ($Value -notmatch '^(0|[1-9][0-9]*)$') { $Errors.Add("Test report counter $Attribute is missing or invalid."); continue }
+            if ([int]$Value -ne 0) { $Errors.Add("Test report contains $Attribute cases.") }
         }
-        if (@($Names | Sort-Object -Unique).Count -ne $Names.Count) { $Errors.Add('Test result contains duplicate test names.') }
-        $Missing = @($RequiredNames | Where-Object { $_ -notin $Names })
-        $Unexpected = @($Names | Where-Object { $_ -notin $RequiredNames })
+        if (@($Names | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) { $Errors.Add('Test result contains a case without an identifier.') }
+        $NameSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($Name in $Names) { if (-not [string]::IsNullOrWhiteSpace($Name) -and -not $NameSet.Add($Name)) { $Errors.Add('Test result contains duplicate test names.') } }
+        $Missing = @($RequiredNames | Where-Object { -not $NameSet.Contains($_) })
+        $Unexpected = @($Names | Where-Object { -not $RequiredSet.Contains($_) })
         if ($Missing.Count -gt 0) { $Errors.Add("Required tests are missing: $($Missing -join ', ')") }
         if ($Unexpected.Count -gt 0) { $Errors.Add("Unregistered tests are present: $($Unexpected -join ', ')") }
         foreach ($Case in $TestCases) {
@@ -44,7 +69,8 @@ function Get-CoverageReportValidation {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$ReportPath,
-        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$ExpectedFiles
+        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$ExpectedFiles,
+        [Parameter(Mandatory)][string]$RepositoryRoot
     )
 
     $Errors = [Collections.Generic.List[string]]::new()
@@ -53,32 +79,164 @@ function Get-CoverageReportValidation {
         return [pscustomobject]@{ IsValid = $false; Errors = @('Coverage report is missing or expected target set is empty.'); Metrics = @() }
     }
     try {
-        [xml]$Report = [IO.File]::ReadAllText($ReportPath)
+        $Settings = [Xml.XmlReaderSettings]::new()
+        $Settings.DtdProcessing = [Xml.DtdProcessing]::Ignore
+        $Settings.XmlResolver = $null
+        $Reader = [Xml.XmlReader]::Create($ReportPath, $Settings)
+        $Report = [Xml.XmlDocument]::new()
+        $Report.XmlResolver = $null
+        $Report.Load($Reader)
+        $Reader.Dispose()
+        if ($Report.DocumentElement.LocalName -ne 'report') { throw 'Coverage XML root element is missing.' }
+        $RootPath = [IO.Path]::GetFullPath($RepositoryRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+        $ExpectedPaths = @($ExpectedFiles | ForEach-Object {
+                $Full = [IO.Path]::GetFullPath((Join-Path $RepositoryRoot $_))
+                if (-not $Full.StartsWith($RootPath, [StringComparison]::OrdinalIgnoreCase)) { throw "Expected coverage target escapes repository: $_" }
+                [IO.Path]::GetRelativePath($RootPath, $Full).Replace('\', '/')
+            })
+        if (@($ExpectedPaths | Sort-Object -Unique).Count -ne $ExpectedPaths.Count) { $Errors.Add('Expected coverage target set contains duplicate paths.') }
         $Classes = @($Report.SelectNodes('/report/package/class'))
-        $ActualNames = @($Classes | ForEach-Object { [IO.Path]::GetFileName($_.GetAttribute('sourcefilename')) })
-        $ExpectedNames = @($ExpectedFiles | ForEach-Object { [IO.Path]::GetFileName($_) })
         if ($Classes.Count -eq 0) { $Errors.Add('Coverage report contains no source files.') }
-        if (@($ActualNames | Sort-Object -Unique).Count -ne $ActualNames.Count) { $Errors.Add('Coverage report contains duplicate source files.') }
-        foreach ($Name in $ExpectedNames) { if ($Name -notin $ActualNames) { $Errors.Add("Coverage target is absent from report: $Name") } }
-        foreach ($Name in $ActualNames) { if ($Name -notin $ExpectedNames) { $Errors.Add("Coverage report contains an unregistered source file: $Name") } }
+        $ActualPaths = [Collections.Generic.List[string]]::new()
+        $Aggregates = @{}
+        foreach ($Type in @('INSTRUCTION', 'LINE', 'METHOD')) { $Aggregates[$Type] = [long[]]@(0, 0) }
         foreach ($Class in $Classes) {
-            $Name = [IO.Path]::GetFileName($Class.GetAttribute('sourcefilename'))
+            $Source = $Class.GetAttribute('sourcefilename')
+            $Package = $Class.ParentNode.GetAttribute('name')
+            if ([string]::IsNullOrWhiteSpace($Source) -or [string]::IsNullOrWhiteSpace($Package)) {
+                $Errors.Add('Coverage source path or package is missing.')
+                continue
+            }
+            $Relative = if ([IO.Path]::IsPathRooted($Source)) {
+                $FullSource = [IO.Path]::GetFullPath($Source)
+                if (-not $FullSource.StartsWith($RootPath, [StringComparison]::OrdinalIgnoreCase)) { $Errors.Add("Coverage source escapes repository: $Source"); continue }
+                [IO.Path]::GetRelativePath($RootPath, $FullSource).Replace('\', '/')
+            }
+            else {
+                $Combined = [IO.Path]::GetFullPath((Join-Path $RepositoryRoot (Join-Path ($Package.Replace('/', [IO.Path]::DirectorySeparatorChar)) $Source)))
+                if (-not $Combined.StartsWith($RootPath, [StringComparison]::OrdinalIgnoreCase)) { $Errors.Add("Coverage source escapes repository: $Source"); continue }
+                [IO.Path]::GetRelativePath($RootPath, $Combined).Replace('\', '/')
+            }
+            $ActualPaths.Add($Relative)
+            $Name = $Relative
+            $Methods = @($Class.SelectNodes('./method'))
+            if ($Methods.Count -eq 0) { $Errors.Add("Coverage source has no method entries: $Name") }
+            $ClassTotals = @{}
             foreach ($Type in @('INSTRUCTION', 'LINE', 'METHOD')) {
-                $Counters = @($Class.SelectNodes("./method/counter[@type='$Type']"))
-                if ($Counters.Count -eq 0) { $Errors.Add("Coverage metric $Type is missing for $Name."); continue }
-                $Missed = 0
-                $Covered = 0
-                foreach ($Counter in $Counters) { $Missed += [int]$Counter.GetAttribute('missed'); $Covered += [int]$Counter.GetAttribute('covered') }
+                $MethodMissed = [long]0
+                $MethodCovered = [long]0
+                foreach ($Method in $Methods) {
+                    $Counters = @($Method.SelectNodes("./counter[@type='$Type']"))
+                    if ($Counters.Count -ne 1) { $Errors.Add("Coverage metric $Type must occur exactly once for each method in $Name."); continue }
+                    $Counter = $Counters[0]
+                    $MissedText = $Counter.GetAttribute('missed')
+                    $CoveredText = $Counter.GetAttribute('covered')
+                    if ($MissedText -notmatch '^(0|[1-9][0-9]*)$' -or $CoveredText -notmatch '^(0|[1-9][0-9]*)$') { $Errors.Add("Coverage metric $Type has a missing, negative, or invalid counter for $Name."); continue }
+                    try { $MethodMissed += [long]::Parse($MissedText, [Globalization.CultureInfo]::InvariantCulture); $MethodCovered += [long]::Parse($CoveredText, [Globalization.CultureInfo]::InvariantCulture) }
+                    catch { $Errors.Add("Coverage metric $Type exceeds the supported counter range for $Name.") }
+                }
+                $ClassCounters = @($Class.SelectNodes("./counter[@type='$Type']"))
+                if ($ClassCounters.Count -ne 1) { $Errors.Add("Coverage metric $Type must have exactly one class aggregate for $Name.") }
+                elseif ($ClassCounters[0].GetAttribute('missed') -cne [string]$MethodMissed -or $ClassCounters[0].GetAttribute('covered') -cne [string]$MethodCovered) { $Errors.Add("Coverage metric $Type class aggregate is inconsistent for $Name.") }
+                $Missed = $MethodMissed
+                $Covered = $MethodCovered
                 $Total = $Missed + $Covered
                 if ($Total -eq 0) { $Errors.Add("Coverage metric $Type has no measurable items for $Name.") }
                 if ($Missed -ne 0) { $Errors.Add("Coverage metric $Type has $Missed missed items for $Name.") }
                 $Metrics.Add([pscustomobject]@{ File = $Name; Metric = $Type; Covered = $Covered; Total = $Total; Percent = if ($Total -gt 0) { 100.0 * $Covered / $Total } else { 0.0 } })
+                $ClassTotals[$Type] = @($Missed, $Covered)
+                $Aggregates[$Type][0] += $Missed
+                $Aggregates[$Type][1] += $Covered
             }
+        }
+        if (@($ActualPaths | Sort-Object -Unique).Count -ne $ActualPaths.Count) { $Errors.Add('Coverage report contains duplicate normalized source paths.') }
+        foreach ($Path in $ExpectedPaths) { if ($Path -notin $ActualPaths) { $Errors.Add("Coverage target is absent from report: $Path") } }
+        foreach ($Path in $ActualPaths) { if ($Path -notin $ExpectedPaths) { $Errors.Add("Coverage report contains an unregistered source file: $Path") } }
+        foreach ($Type in @('INSTRUCTION', 'LINE', 'METHOD')) {
+            $Counters = @($Report.SelectNodes("/report/counter[@type='$Type']"))
+            if ($Counters.Count -ne 1) { $Errors.Add("Coverage report must have exactly one $Type total counter."); continue }
+            if ($Counters[0].GetAttribute('missed') -cne [string]$Aggregates[$Type][0] -or $Counters[0].GetAttribute('covered') -cne [string]$Aggregates[$Type][1]) { $Errors.Add("Coverage report $Type total is inconsistent with source files.") }
         }
         return [pscustomobject]@{ IsValid = ($Errors.Count -eq 0); Errors = @($Errors); Metrics = @($Metrics) }
     }
     catch {
         return [pscustomobject]@{ IsValid = $false; Errors = @("Coverage report is malformed: $($_.Exception.Message)"); Metrics = @() }
+    }
+}
+
+function Get-PythonCoverageReportValidation {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$ReportPath,
+        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$ExpectedFiles,
+        [Parameter(Mandatory)][string]$RepositoryRoot,
+        [Parameter(Mandatory)][string]$RequiredVersion
+    )
+
+    $Errors = [Collections.Generic.List[string]]::new()
+    $Metrics = [Collections.Generic.List[object]]::new()
+    if (-not (Test-Path -LiteralPath $ReportPath -PathType Leaf) -or $ExpectedFiles.Count -eq 0) {
+        return [pscustomobject]@{ IsValid = $false; Errors = @('Python coverage report is missing or expected target set is empty.'); Metrics = @() }
+    }
+    try {
+        $Report = Get-Content -LiteralPath $ReportPath -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+        if ($Report -isnot [Collections.IDictionary] -or $Report.meta -isnot [Collections.IDictionary] -or $Report.files -isnot [Collections.IDictionary] -or $Report.totals -isnot [Collections.IDictionary]) {
+            throw 'Python coverage JSON is missing required meta, files, or totals objects.'
+        }
+        if ($Report.meta.version -cne $RequiredVersion) { throw "Python coverage version must be $RequiredVersion." }
+
+        $RootPath = [IO.Path]::GetFullPath($RepositoryRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+        $ExpectedPaths = @($ExpectedFiles | ForEach-Object {
+                $FullPath = [IO.Path]::GetFullPath((Join-Path $RepositoryRoot $_))
+                if (-not $FullPath.StartsWith($RootPath, [StringComparison]::OrdinalIgnoreCase)) { throw "Expected Python coverage target escapes repository: $_" }
+                [IO.Path]::GetRelativePath($RootPath, $FullPath).Replace('\', '/')
+            })
+        if (@($ExpectedPaths | Sort-Object -Unique).Count -ne $ExpectedPaths.Count) { $Errors.Add('Python coverage expected paths contain duplicates.') }
+        $ActualPaths = [Collections.Generic.List[string]]::new()
+        foreach ($Key in $Report.files.Keys) {
+            $FullPath = [IO.Path]::GetFullPath((Join-Path $RootPath ([string]$Key)))
+            if (-not $FullPath.StartsWith($RootPath, [StringComparison]::OrdinalIgnoreCase)) { $Errors.Add("Python coverage path escapes repository: $Key"); continue }
+            $RelativePath = [IO.Path]::GetRelativePath($RootPath, $FullPath).Replace('\', '/')
+            $ActualPaths.Add($RelativePath)
+            if ($Report.files[$Key] -isnot [Collections.IDictionary] -or $Report.files[$Key].summary -isnot [Collections.IDictionary]) {
+                $Errors.Add("Python coverage source summary is missing: $RelativePath")
+                continue
+            }
+            $Summary = $Report.files[$Key].summary
+            $Values = @{}
+            foreach ($Name in @('num_statements', 'covered_lines', 'missing_lines', 'num_branches', 'covered_branches', 'missing_branches')) {
+                $RawValue = $Summary[$Name]
+                if ($null -eq $RawValue -or $RawValue -is [bool] -or [string]$RawValue -notmatch '^(0|[1-9][0-9]*)$') {
+                    $Errors.Add("Python coverage counter $Name is missing or invalid for $RelativePath.")
+                    continue
+                }
+                try { $Values[$Name] = [long]::Parse([string]$RawValue, [Globalization.CultureInfo]::InvariantCulture) }
+                catch { $Errors.Add("Python coverage counter $Name exceeds range for $RelativePath.") }
+            }
+            if ($Values.Count -ne 6) { continue }
+            if ($Values.num_statements -ne ($Values.covered_lines + $Values.missing_lines)) { $Errors.Add("Python statement totals are inconsistent for $RelativePath.") }
+            if ($Values.num_branches -ne ($Values.covered_branches + $Values.missing_branches)) { $Errors.Add("Python branch totals are inconsistent for $RelativePath.") }
+            foreach ($Pair in @(@('statements', 'covered_lines', 'num_statements', 'missing_lines'), @('branches', 'covered_branches', 'num_branches', 'missing_branches'))) {
+                $Kind = $Pair[0]; $Covered = $Values[$Pair[1]]; $Total = $Values[$Pair[2]]; $Missed = $Values[$Pair[3]]
+                if ($Total -le 0) { $Errors.Add("Python $Kind coverage has no measurable items for $RelativePath.") }
+                if ($Missed -ne 0) { $Errors.Add("Python $Kind coverage has $Missed missed items for $RelativePath.") }
+                $Metrics.Add([pscustomobject]@{ File = $RelativePath; Metric = $Kind; Covered = $Covered; Total = $Total; Percent = if ($Total -gt 0) { 100.0 * $Covered / $Total } else { 0.0 } })
+            }
+        }
+        if (@($ActualPaths | Sort-Object -Unique).Count -ne $ActualPaths.Count) { $Errors.Add('Python coverage contains duplicate normalized source paths.') }
+        foreach ($Path in $ExpectedPaths) { if ($Path -notin $ActualPaths) { $Errors.Add("Python coverage target is absent from report: $Path") } }
+        foreach ($Path in $ActualPaths) { if ($Path -notin $ExpectedPaths) { $Errors.Add("Python coverage contains an unregistered source file: $Path") } }
+        foreach ($Name in @('num_statements', 'covered_lines', 'missing_lines', 'num_branches', 'covered_branches', 'missing_branches')) {
+            $RawValue = $Report.totals[$Name]
+            if ($null -eq $RawValue -or $RawValue -is [bool] -or [string]$RawValue -notmatch '^(0|[1-9][0-9]*)$') { $Errors.Add("Python aggregate coverage counter $Name is missing or invalid."); continue }
+            $FileSum = [long]0
+            foreach ($Source in $Report.files.Values) { if ($Source.summary -and $null -ne $Source.summary[$Name]) { $FileSum += [long]$Source.summary[$Name] } }
+            if ([long]$RawValue -ne $FileSum) { $Errors.Add("Python aggregate coverage counter $Name is inconsistent with file reports.") }
+        }
+        return [pscustomobject]@{ IsValid = ($Errors.Count -eq 0); Errors = @($Errors); Metrics = @($Metrics) }
+    }
+    catch {
+        return [pscustomobject]@{ IsValid = $false; Errors = @("Python coverage report is malformed: $($_.Exception.Message)"); Metrics = @($Metrics) }
     }
 }
 
@@ -93,8 +251,17 @@ function Get-CodeInventoryValidation {
     }
     try {
         $Rows = @(Import-Csv -LiteralPath $InventoryPath -ErrorAction Stop)
-        $Tracked = @(& git -C $RepositoryRoot ls-files)
-        $ProductFiles = @($Tracked | Where-Object { $_ -match '^scripts/.*\.(ps1|psm1|psd1|py)$' } | ForEach-Object { $_.Replace('\', '/') } | Sort-Object)
+        $Tracked = @(& git -C $RepositoryRoot ls-files -z) -join '' -split "`0" | Where-Object { $_ }
+        if ($LASTEXITCODE -ne 0 -or $Tracked.Count -eq 0) { throw 'Git could not enumerate tracked code inventory candidates.' }
+        $SourceExtensions = @('.ps1', '.psm1', '.psd1', '.py', '.js', '.jsx', '.ts', '.tsx', '.c', '.cc', '.cpp', '.h', '.hpp', '.cs', '.java', '.kt', '.rs', '.go', '.lua', '.sh', '.bash', '.rb', '.php', '.swift', '.m', '.ex', '.exs', '.pl')
+        $ProductFiles = @($Tracked | Where-Object {
+                $Path = $_.Replace('\', '/')
+                $Extension = [IO.Path]::GetExtension($Path).ToLowerInvariant()
+                $IsScriptRoot = $Path.StartsWith('scripts/', [StringComparison]::OrdinalIgnoreCase)
+                $IsApplicationSource = $Extension -in $SourceExtensions -and $Path -notmatch '^(templates|tests|docs)/'
+                $IsExtensionlessScript = $IsScriptRoot -and [string]::IsNullOrEmpty($Extension) -and (Test-Path -LiteralPath (Join-Path $RepositoryRoot $Path) -PathType Leaf) -and ([IO.File]::ReadLines((Join-Path $RepositoryRoot $Path)) | Select-Object -First 1) -match '^#!'
+                $IsScriptRoot -or $IsApplicationSource -or $IsExtensionlessScript
+            } | ForEach-Object { $_.Replace('\', '/') } | Sort-Object -Unique)
         $TemplateFiles = @($Tracked | Where-Object { $_ -match '^templates/.*\.(ps1|psm1|psd1|py|js|jsx|ts|tsx|c|cc|cpp|h|hpp|cs|java|kt|rs|go|lua|sh|bash)$' } | ForEach-Object { $_.Replace('\', '/') } | Sort-Object)
         $ProductRows = @($Rows | Where-Object kind -eq 'product-code')
         $TemplateRows = @($Rows | Where-Object kind -in @('executable-template', 'configuration-template'))
@@ -102,12 +269,35 @@ function Get-CodeInventoryValidation {
         $ProductPaths = @($ProductRows | ForEach-Object path)
         $TemplatePaths = @($TemplateRows | ForEach-Object path)
         if (@($Paths | Sort-Object -Unique).Count -ne $Paths.Count) { $Errors.Add('Code inventory contains duplicate paths.') }
+        $AllowedKinds = @('product-code', 'executable-template', 'configuration-template')
         foreach ($Row in $Rows) {
             if ([string]::IsNullOrWhiteSpace($Row.path) -or [string]::IsNullOrWhiteSpace($Row.kind) -or [string]::IsNullOrWhiteSpace($Row.language) -or [string]::IsNullOrWhiteSpace($Row.verification_system) -or [string]::IsNullOrWhiteSpace($Row.coverage_status)) {
                 $Errors.Add('Code inventory contains an incomplete classification row.')
             }
             if ($Row.coverage_status -eq 'excluded' -and [string]::IsNullOrWhiteSpace($Row.exclusion_reason)) {
                 $Errors.Add("Excluded code has no reason: $($Row.path)")
+            }
+            if ($Row.kind -notin $AllowedKinds) { $Errors.Add("Code inventory has an unsupported kind: $($Row.path)") }
+            if ($Row.coverage_status -notin @('pending', 'measured', 'excluded')) { $Errors.Add("Code inventory has an unsupported coverage declaration: $($Row.path)") }
+            $ExpectedLanguage = switch ([IO.Path]::GetExtension([string]$Row.path).ToLowerInvariant()) {
+                { $_ -in @('.ps1', '.psm1', '.psd1') } { 'PowerShell' }
+                '.py' { 'Python' }
+                { $_ -in @('.js', '.jsx', '.ts', '.tsx') } { 'JavaScript/TypeScript' }
+                { $_ -in @('.c', '.cc', '.cpp', '.h', '.hpp') } { 'C/C++' }
+                '.cs' { 'C#' }
+                '.java' { 'Java' }
+                '.kt' { 'Kotlin' }
+                '.rs' { 'Rust' }
+                '.go' { 'Go' }
+                '.lua' { 'Lua' }
+                { $_ -in @('.sh', '.bash') } { 'Shell' }
+                default { $null }
+            }
+            $LanguageMatches = $Row.language -eq $ExpectedLanguage
+            if ($ExpectedLanguage -eq 'JavaScript/TypeScript' -and $Row.language -in @('JavaScript', 'TypeScript', 'JS/TS')) { $LanguageMatches = $true }
+            if ($ExpectedLanguage -eq 'PowerShell' -and $Row.kind -eq 'configuration-template' -and $Row.language -eq 'PowerShell data') { $LanguageMatches = $true }
+            if ($ExpectedLanguage -and -not $LanguageMatches) {
+                $Errors.Add("Code inventory language does not match its file extension: $($Row.path)")
             }
         }
         foreach ($Path in $ProductFiles) { if ($Path -notin $ProductPaths) { $Errors.Add("Product code is absent from inventory: $Path") } }
@@ -117,7 +307,7 @@ function Get-CodeInventoryValidation {
         $Pending = @($Rows | Where-Object coverage_status -ne 'measured')
         return [pscustomobject]@{
             IsValid = ($Errors.Count -eq 0)
-            IsCoverageComplete = ($Errors.Count -eq 0 -and $Pending.Count -eq 0)
+            CoverageStatusIsDeclarationOnly = $true
             Errors = @($Errors)
             Pending = @($Pending | ForEach-Object path)
             ProductCodeCount = $ProductFiles.Count
@@ -125,7 +315,41 @@ function Get-CodeInventoryValidation {
         }
     }
     catch {
-        return [pscustomobject]@{ IsValid = $false; IsCoverageComplete = $false; Errors = @("Code inventory is malformed: $($_.Exception.Message)"); ProductCodeCount = 0; TemplateCodeCount = 0 }
+        return [pscustomobject]@{ IsValid = $false; CoverageStatusIsDeclarationOnly = $true; Errors = @("Code inventory is malformed: $($_.Exception.Message)"); ProductCodeCount = 0; TemplateCodeCount = 0 }
+    }
+}
+
+function Get-TemplateInventoryValidation {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$RepositoryRoot)
+
+    $Errors = [Collections.Generic.List[string]]::new()
+    $InventoryPath = Join-Path $RepositoryRoot 'docs/verification/templateInventory.csv'
+    if (-not (Test-Path -LiteralPath $InventoryPath -PathType Leaf)) {
+        return [pscustomobject]@{ IsValid = $false; Errors = @('Template inventory is missing.'); TemplateCount = 0 }
+    }
+    try {
+        $Rows = @(Import-Csv -LiteralPath $InventoryPath -ErrorAction Stop)
+        $Tracked = @(& git -C $RepositoryRoot ls-files -z) -join '' -split "`0" | Where-Object { $_ }
+        if ($LASTEXITCODE -ne 0 -or $Tracked.Count -eq 0) { throw 'Git could not enumerate tracked templates.' }
+        $Expected = @($Tracked | Where-Object { $_.Replace('\', '/') -match '^(templates|docs/verification/samples)/' } | ForEach-Object { $_.Replace('\', '/') } | Sort-Object)
+        $Paths = @($Rows | ForEach-Object { ([string]$_.path).Replace('\', '/') })
+        if ($Rows.Count -eq 0) { $Errors.Add('Template inventory is empty.') }
+        if (@($Paths | Sort-Object -Unique).Count -ne $Paths.Count) { $Errors.Add('Template inventory contains duplicate paths.') }
+        foreach ($Row in $Rows) {
+            if ([string]::IsNullOrWhiteSpace($Row.path) -or [string]::IsNullOrWhiteSpace($Row.classification) -or [string]::IsNullOrWhiteSpace($Row.verification_method) -or [string]::IsNullOrWhiteSpace($Row.verification_status) -or [string]::IsNullOrWhiteSpace($Row.evidence_reference)) {
+                $Errors.Add('Template inventory contains an incomplete row.')
+            }
+            if ($Row.classification -notin @('executable-code', 'configuration', 'documentation', 'ignore-fragment', 'fixture-data')) { $Errors.Add("Template inventory classification is unknown: $($Row.path)") }
+            if ($Row.verification_status -notin @('notRun', 'syntax-parsed', 'reference-checked', 'consumer-tested')) { $Errors.Add("Template inventory verification status is unknown: $($Row.path)") }
+            if ($Row.verification_status -eq 'consumer-tested' -and $Row.verification_method -match '(?i)not run|not available|TODO|TBD') { $Errors.Add("Template is marked consumer-tested without a concrete method: $($Row.path)") }
+        }
+        foreach ($Path in $Expected) { if ($Path -notin $Paths) { $Errors.Add("Tracked template or verification sample is absent from inventory: $Path") } }
+        foreach ($Path in $Paths) { if ($Path -notin $Expected) { $Errors.Add("Template inventory path is not tracked: $Path") } }
+        return [pscustomobject]@{ IsValid = ($Errors.Count -eq 0); Errors = @($Errors); TemplateCount = $Expected.Count }
+    }
+    catch {
+        return [pscustomobject]@{ IsValid = $false; Errors = @("Template inventory is malformed: $($_.Exception.Message)"); TemplateCount = 0 }
     }
 }
 
@@ -225,4 +449,4 @@ function Get-TrackedFileTextClassification {
     return [pscustomobject]@{ IsText = $true; Encoding = $EncodingName; Content = $Content; SecretScanContent = if ($null -ne $Content) { $Content } else { $AsciiContent }; Errors = @($Errors) }
 }
 
-Export-ModuleMember -Function Get-PesterReportValidation, Get-CoverageReportValidation, Get-CodeInventoryValidation, Get-TrackedFileInventoryValidation, Get-TrackedFileTextClassification
+Export-ModuleMember -Function Get-PesterReportValidation, Get-CoverageReportValidation, Get-PythonCoverageReportValidation, Get-CodeInventoryValidation, Get-TemplateInventoryValidation, Get-TrackedFileInventoryValidation, Get-TrackedFileTextClassification

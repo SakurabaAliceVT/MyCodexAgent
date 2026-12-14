@@ -1,6 +1,21 @@
 BeforeAll {
     $script:QualityGatePath = Join-Path $PSScriptRoot '..\scripts\QualityGate.psm1'
     Import-Module $script:QualityGatePath -Force
+    function script:New-CoverageFixture {
+        param(
+            [string]$Package = 'scripts',
+            [string]$File = 'StateStore.psm1',
+            [long]$MissedInstructions = 0,
+            [long]$CoveredInstructions = 5,
+            [long]$MissedLines = 0,
+            [long]$CoveredLines = 3,
+            [long]$MissedMethods = 0,
+            [long]$CoveredMethods = 1
+        )
+
+        $ClassCounters = "<counter type='INSTRUCTION' missed='$MissedInstructions' covered='$CoveredInstructions'/><counter type='LINE' missed='$MissedLines' covered='$CoveredLines'/><counter type='METHOD' missed='$MissedMethods' covered='$CoveredMethods'/>"
+        return "<report><package name='$Package'><class name='$Package/fixture' sourcefilename='$File'><method name='Run' desc='()'><counter type='INSTRUCTION' missed='$MissedInstructions' covered='$CoveredInstructions'/><counter type='LINE' missed='$MissedLines' covered='$CoveredLines'/><counter type='METHOD' missed='$MissedMethods' covered='$CoveredMethods'/></method>$ClassCounters</class></package><counter type='INSTRUCTION' missed='$MissedInstructions' covered='$CoveredInstructions'/><counter type='LINE' missed='$MissedLines' covered='$CoveredLines'/><counter type='METHOD' missed='$MissedMethods' covered='$CoveredMethods'/></report>"
+    }
 }
 
 Describe 'Quality report validation' {
@@ -49,10 +64,10 @@ Describe 'Quality report validation' {
 
     It 'requires nonempty instruction, line, and method metrics for every expected source' {
         $CoveragePath = Join-Path $TestDrive 'coverage.xml'
-        $Xml = '<report><package><class sourcefilename="StateStore.psm1"><method><counter type="INSTRUCTION" missed="0" covered="5"/><counter type="LINE" missed="0" covered="3"/><counter type="METHOD" missed="0" covered="2"/></method></class></package></report>'
+        $Xml = New-CoverageFixture -Package 'scripts' -File 'StateStore.psm1' -CoveredMethods 2
         [IO.File]::WriteAllText($CoveragePath, $Xml)
 
-        $Result = Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1')
+        $Result = Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive
 
         $Result.IsValid | Should -BeTrue
         $Result.Metrics.Count | Should -Be 3
@@ -61,29 +76,76 @@ Describe 'Quality report validation' {
 
     It 'rejects omitted targets, missed metrics, empty metrics, and duplicate report sources' {
         $CoveragePath = Join-Path $TestDrive 'coverage.xml'
-        $Xml = '<report><package><class sourcefilename="StateStore.psm1"><method><counter type="INSTRUCTION" missed="1" covered="4"/><counter type="LINE" missed="0" covered="0"/><counter type="METHOD" missed="0" covered="2"/></method></class></package></report>'
+        $Xml = New-CoverageFixture -Package 'scripts' -File 'StateStore.psm1' -MissedInstructions 1 -CoveredInstructions 4 -CoveredLines 0 -CoveredMethods 2
         [IO.File]::WriteAllText($CoveragePath, $Xml)
 
-        $Result = Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1', 'scripts/ParserRuntime.psm1')
+        $Result = Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1', 'scripts/ParserRuntime.psm1') -RepositoryRoot $TestDrive
 
         $Result.IsValid | Should -BeFalse
         $Result.Errors -join ' ' | Should -Match 'absent|missed|no measurable'
-        $DuplicateXml = '<report><package><class sourcefilename="StateStore.psm1"/><class sourcefilename="StateStore.psm1"/></package></report>'
+        $DuplicateXml = '<report><package name="scripts"><class name="scripts/a" sourcefilename="StateStore.psm1"/><class name="scripts/b" sourcefilename="StateStore.psm1"/></package></report>'
         [IO.File]::WriteAllText($CoveragePath, $DuplicateXml)
-        (Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('StateStore.psm1')).Errors -join ' ' | Should -Match 'duplicate|missing'
-        [IO.File]::WriteAllText($CoveragePath, '<report><package><class sourcefilename="Unknown.psm1"/></package></report>')
-        (Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('StateStore.psm1')).Errors -join ' ' | Should -Match 'absent|unregistered|missing'
+        (Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive).Errors -join ' ' | Should -Match 'duplicate|missing|aggregate'
+        [IO.File]::WriteAllText($CoveragePath, (New-CoverageFixture -Package 'other' -File 'Unknown.psm1'))
+        (Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive).Errors -join ' ' | Should -Match 'absent|unregistered'
         [IO.File]::WriteAllText($CoveragePath, '<report/>')
-        (Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('StateStore.psm1')).Errors -join ' ' | Should -Match 'no source files|absent'
+        (Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive).Errors -join ' ' | Should -Match 'no source files|absent'
     }
 
     It 'rejects malformed reports, absent files, and an empty target list' {
         $CoveragePath = Join-Path $TestDrive 'coverage.xml'
         [IO.File]::WriteAllText($CoveragePath, 'not XML')
 
-        (Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('StateStore.psm1')).IsValid | Should -BeFalse
-        (Get-CoverageReportValidation -ReportPath (Join-Path $TestDrive 'absent.xml') -ExpectedFiles @('StateStore.psm1')).IsValid | Should -BeFalse
-        (Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @()).IsValid | Should -BeFalse
+        (Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive).IsValid | Should -BeFalse
+        (Get-CoverageReportValidation -ReportPath (Join-Path $TestDrive 'absent.xml') -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive).IsValid | Should -BeFalse
+        (Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @() -RepositoryRoot $TestDrive).IsValid | Should -BeFalse
+    }
+
+    It 'rejects negative, missing, duplicate, invalid, and inconsistent coverage counters' {
+        $CoveragePath = Join-Path $TestDrive 'strict-coverage.xml'
+        $Valid = New-CoverageFixture -Package 'scripts' -File 'StateStore.psm1'
+        [IO.File]::WriteAllText($CoveragePath, $Valid.Replace("missed='0' covered='5'", "missed='-1' covered='6'"))
+        (Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive).Errors -join ' ' | Should -Match 'negative|invalid'
+        [IO.File]::WriteAllText($CoveragePath, $Valid.Replace("<counter type='LINE' missed='0' covered='3'/>", ''))
+        (Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive).Errors -join ' ' | Should -Match 'exactly once|inconsistent'
+        $DuplicateCounter = $Valid -replace "(<method name='Run' desc='\(\)'>)", '$1<counter type=''LINE'' missed=''0'' covered=''0''/>'
+        [IO.File]::WriteAllText($CoveragePath, $DuplicateCounter)
+        (Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive).Errors -join ' ' | Should -Match 'exactly once|inconsistent'
+        [IO.File]::WriteAllText($CoveragePath, $Valid.Replace("missed='0' covered='5'", "missed='NaN' covered='5'"))
+        (Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive).Errors -join ' ' | Should -Match 'invalid'
+        [IO.File]::WriteAllText($CoveragePath, (New-CoverageFixture -Package '../escape' -File 'StateStore.psm1'))
+        (Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive).Errors -join ' ' | Should -Match 'escapes repository'
+    }
+
+    It 'validates Python coverage JSON by normalized file path and exact statement and branch totals' {
+        $PythonReport = Join-Path $TestDrive 'python-coverage.json'
+        $Report = @{
+            meta = @{ version = '7.18.0' }
+            files = @{ 'scripts/ParseFormats.py' = @{ summary = @{ num_statements = 4; covered_lines = 4; missing_lines = 0; num_branches = 2; covered_branches = 2; missing_branches = 0 } } }
+            totals = @{ num_statements = 4; covered_lines = 4; missing_lines = 0; num_branches = 2; covered_branches = 2; missing_branches = 0 }
+        }
+        $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $PythonReport -Encoding utf8
+        $Valid = Get-PythonCoverageReportValidation -ReportPath $PythonReport -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $TestDrive -RequiredVersion '7.18.0'
+        $Valid.IsValid | Should -BeTrue
+        $Valid.Metrics.Count | Should -Be 2
+        ($Valid.Metrics | Where-Object Metric -eq 'branches').Percent | Should -Be 100
+
+        $Report.files['scripts/ParseFormats.py'].summary.missing_branches = 1
+        $Report.totals.missing_branches = 0
+        $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $PythonReport -Encoding utf8
+        $Invalid = Get-PythonCoverageReportValidation -ReportPath $PythonReport -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $TestDrive -RequiredVersion '7.18.0'
+        $Invalid.IsValid | Should -BeFalse
+        $Invalid.Errors -join ' ' | Should -Match 'missed|inconsistent'
+
+        $Report.files['scripts/ParseFormats.py'].summary.missing_branches = -1
+        $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $PythonReport -Encoding utf8
+        (Get-PythonCoverageReportValidation -ReportPath $PythonReport -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $TestDrive -RequiredVersion '7.18.0').Errors -join ' ' | Should -Match 'invalid'
+        $Report.meta.version = '7.17.0'
+        $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $PythonReport -Encoding utf8
+        (Get-PythonCoverageReportValidation -ReportPath $PythonReport -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $TestDrive -RequiredVersion '7.18.0').Errors -join ' ' | Should -Match 'version'
+        Set-Content -LiteralPath $PythonReport -Value '{broken' -Encoding utf8
+        (Get-PythonCoverageReportValidation -ReportPath $PythonReport -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $TestDrive -RequiredVersion '7.18.0').IsValid | Should -BeFalse
+        (Get-PythonCoverageReportValidation -ReportPath $PythonReport -ExpectedFiles @() -RepositoryRoot $TestDrive -RequiredVersion '7.18.0').IsValid | Should -BeFalse
     }
 
     It 'matches tracked product code and executable templates to the code inventory' {
@@ -105,7 +167,7 @@ templates/check.ps1,executable-template,pending,PowerShell,,isolated application
         $Result = Get-CodeInventoryValidation -RepositoryRoot $FixtureRoot
 
         $Result.IsValid | Should -BeTrue
-        $Result.IsCoverageComplete | Should -BeFalse
+        $Result.CoverageStatusIsDeclarationOnly | Should -BeTrue
         $Result.ProductCodeCount | Should -Be 1
         $Result.TemplateCodeCount | Should -Be 1
         $Result.Pending.Count | Should -Be 2
@@ -159,6 +221,31 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $EmptyInventoryRoot = Join-Path $TestDrive 'missing-tracked-inventory'
         $null = New-Item -ItemType Directory -Path $EmptyInventoryRoot
         (Get-TrackedFileInventoryValidation -RepositoryRoot $EmptyInventoryRoot).Errors -join ' ' | Should -Match 'missing'
+    }
+
+    It 'checks every tracked template and verification sample against its separate applicability record' {
+        $FixtureRoot = Join-Path $TestDrive 'template-inventory-fixture'
+        $null = New-Item -ItemType Directory -Path (Join-Path $FixtureRoot 'templates/sample') -Force
+        $null = New-Item -ItemType Directory -Path (Join-Path $FixtureRoot 'docs/verification/samples/sample') -Force
+        [IO.File]::WriteAllText((Join-Path $FixtureRoot 'templates/sample/settings.json'), '{}')
+        [IO.File]::WriteAllText((Join-Path $FixtureRoot 'docs/verification/samples/sample/README.md'), "fixture`n")
+        $null = New-Item -ItemType Directory -Path (Join-Path $FixtureRoot 'docs/verification') -Force
+        $InventoryPath = Join-Path $FixtureRoot 'docs/verification/templateInventory.csv'
+        $Inventory = "path,classification,verification_method,verification_status,evidence_reference`r`ntemplates/sample/settings.json,configuration,JSON parser,syntax-parsed,docs/verification/environment.md`r`ndocs/verification/samples/sample/README.md,documentation,Markdown link validation,reference-checked,README.md`r`n"
+        [IO.File]::WriteAllText($InventoryPath, $Inventory)
+        & git -C $FixtureRoot init --quiet
+        & git -C $FixtureRoot add --all -- .
+        $Valid = Get-TemplateInventoryValidation -RepositoryRoot $FixtureRoot
+        $Valid.IsValid | Should -BeTrue
+        $Valid.TemplateCount | Should -Be 2
+        [IO.File]::WriteAllText($InventoryPath, $Inventory + "templates/sample/settings.json,configuration,duplicate,syntax-parsed,docs/verification/environment.md`r`n")
+        & git -C $FixtureRoot add -- docs/verification/templateInventory.csv
+        $Invalid = Get-TemplateInventoryValidation -RepositoryRoot $FixtureRoot
+        $Invalid.IsValid | Should -BeFalse
+        $Invalid.Errors -join ' ' | Should -Match 'duplicate'
+        [IO.File]::WriteAllText($InventoryPath, "path,classification,verification_method,verification_status,evidence_reference`r`n")
+        & git -C $FixtureRoot add -- docs/verification/templateInventory.csv
+        (Get-TemplateInventoryValidation -RepositoryRoot $FixtureRoot).Errors -join ' ' | Should -Match 'empty|absent'
     }
 
     It 'distinguishes UTF-8, UTF-16, invalid text, unexpected NUL, and recognized binary files' {

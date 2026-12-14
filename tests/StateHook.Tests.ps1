@@ -4,7 +4,7 @@ BeforeAll {
     Import-Module $script:ModulePath -Force
 
     function Invoke-TestHook {
-        param([Parameter(Mandatory)][string]$RepositoryRoot, [Parameter(Mandatory)][string]$SessionId, [string]$Source = 'resume')
+        param([Parameter(Mandatory)][string]$RepositoryRoot, [Parameter(Mandatory)][string]$SessionId, [string]$Source = 'resume', [AllowNull()][string]$RawInput)
         $start = [Diagnostics.ProcessStartInfo]::new((Get-Command pwsh).Source)
         foreach ($argument in @('-NoProfile', '-NonInteractive', '-File', $script:HookPath)) { $start.ArgumentList.Add($argument) }
         $start.WorkingDirectory = $RepositoryRoot
@@ -14,13 +14,17 @@ BeforeAll {
         $start.UseShellExecute = $false
         $process = [Diagnostics.Process]::Start($start)
         try {
-            $payload = [ordered]@{ session_id = $SessionId; cwd = $RepositoryRoot; hook_event_name = 'SessionStart'; source = $Source }
-            $process.StandardInput.Write((ConvertTo-Json -InputObject $payload -Compress))
+            if ([string]::IsNullOrEmpty($RawInput)) {
+                $payload = [ordered]@{ session_id = $SessionId; cwd = $RepositoryRoot; hook_event_name = 'SessionStart'; source = $Source }
+                $RawInput = ConvertTo-Json -InputObject $payload -Compress
+            }
+            $process.StandardInput.Write($RawInput)
             $process.StandardInput.Close()
-            $stdout = $process.StandardOutput.ReadToEnd()
-            $stderr = $process.StandardError.ReadToEnd()
-            $process.WaitForExit()
-            return [pscustomobject]@{ ExitCode = $process.ExitCode; Stdout = $stdout; Stderr = $stderr }
+            $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+            $stderrTask = $process.StandardError.ReadToEndAsync()
+            $timedOut = -not $process.WaitForExit(10000)
+            if ($timedOut) { $process.Kill($true); $process.WaitForExit() }
+            return [pscustomobject]@{ ExitCode = $process.ExitCode; Stdout = $stdoutTask.GetAwaiter().GetResult(); Stderr = $stderrTask.GetAwaiter().GetResult(); TimedOut = $timedOut }
         }
         finally { $process.Dispose() }
     }
@@ -54,6 +58,15 @@ Describe 'MyCodexAgent lifecycle hook' {
         $status.IsValid | Should -BeTrue
         $status.State.phase | Should -Be 'initialized'
         $status.State.approvals.Count | Should -Be 0
+
+        $currentPath = Join-Path $StateRoot 'session_new.json'
+        $previousPath = Join-Path $StateRoot 'session_new.previous.json'
+        [IO.File]::Copy($currentPath, $previousPath)
+        Remove-Item -LiteralPath $currentPath
+        $resumeRequired = Invoke-TestHook -RepositoryRoot $ProjectRoot -SessionId 'session_new' -Source 'startup'
+        ($resumeRequired.Stdout | ConvertFrom-Json).continue | Should -BeFalse
+        (Test-Path -LiteralPath $currentPath) | Should -BeFalse
+        (Test-Path -LiteralPath $previousPath) | Should -BeTrue
     }
 
     It 'requests restoration when current state is damaged and a previous state exists' {
@@ -69,6 +82,15 @@ Describe 'MyCodexAgent lifecycle hook' {
     It 'fails closed when state is missing, unignored, or tracked by Git' {
         $missing = Invoke-TestHook -RepositoryRoot $ProjectRoot -SessionId 'session_missing'
         ($missing.Stdout | ConvertFrom-Json).continue | Should -BeFalse
+        (Test-Path -LiteralPath (Join-Path $StateRoot 'session_missing.json')) | Should -BeFalse
+
+        foreach ($invalidInput in @('{', '[]', '{"session_id":"../escape","cwd":"ignored","hook_event_name":"SessionStart"}', '{"session_id":"session_01","cwd":"ignored"}')) {
+            $invalidResult = Invoke-TestHook -RepositoryRoot $ProjectRoot -SessionId 'unused' -RawInput $invalidInput
+            $invalidResult.TimedOut | Should -BeFalse
+            $invalidResult.ExitCode | Should -Be 0
+            $invalidResult.Stderr | Should -BeNullOrEmpty
+            ($invalidResult.Stdout | ConvertFrom-Json).continue | Should -BeFalse
+        }
 
         $state = [ordered]@{ workId = 'session_03'; branch = 'codex/test'; commit = 'abc'; policyRevision = 'v1'; phase = 'test'; tasks = @(); nextAction = 'continue'; approvals = @() }
         Save-WorkState -StateRoot $StateRoot -WorkId 'session_03' -State $state -Confirm:$false

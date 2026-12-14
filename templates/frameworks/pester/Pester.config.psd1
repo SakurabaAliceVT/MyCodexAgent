@@ -5,7 +5,7 @@
     }
     CodeCoverage = @{
         Enabled = $true
-        Path = @('src/**/*.ps1', 'src/**/*.psm1')
+        Path = @('src')
         CoveragePercentTarget = 100
     }
     TestResult = @{
