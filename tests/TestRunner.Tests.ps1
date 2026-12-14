@@ -305,19 +305,14 @@ Describe 'Quality test-run evidence isolation' {
         $previousPython = $env:MYCODEXAGENT_PYTHON
         try {
             $env:MYCODEXAGENT_PYTHON = Join-Path $repositoryRoot 'missing-python.exe'
-            Mock Invoke-Pester -ModuleName TestRunner {
-                param($Configuration)
-                if (-not $Configuration.Run.PassThru -or -not $Configuration.CodeCoverage.Enabled) { throw 'Default Pester invocation omitted required outputs.' }
-                [pscustomobject]@{ FailedCount = 0; PassedCount = 1 }
-            }
-            $defaultStagesResult = Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory
+            $defaultPesterStage = { param($scripts, $root, $evidence, $psPaths, $psTargets) Get-FakeRunnerPesterResult }
+            $defaultStagesResult = Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory -PesterStage $defaultPesterStage
         }
         finally {
             if ($null -eq $previousPython) { Remove-Item Env:MYCODEXAGENT_PYTHON -ErrorAction SilentlyContinue } else { $env:MYCODEXAGENT_PYTHON = $previousPython }
         }
 
         $defaultStagesResult | Should -Be 1
-        Should -Invoke Invoke-Pester -ModuleName TestRunner -Times 1 -Exactly
 
         Mock Get-Module -ModuleName TestRunner { @() }
         { Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory } | Should -Throw '*Pester 6.3.0 or later is required*'
@@ -434,14 +429,14 @@ Describe 'Quality test-run evidence isolation' {
         $stage.CoverageValidation.Errors | Should -Contain 'Coverage report is missing or expected target set is empty.'
     }
 
-    It 'routes the default Pester invocation through the module command boundary' {
+    It 'routes the default Pester stage through the injectable invocation boundary' {
         $fixtureRoot = Join-Path $TestDrive 'mocked-default-pester'
         $scriptsDirectory = Join-Path $fixtureRoot 'scripts'
         $testsDirectory = Join-Path $fixtureRoot 'tests'
         $null = New-Item -ItemType Directory -Path $scriptsDirectory,$testsDirectory -Force
         [IO.File]::WriteAllText((Join-Path $testsDirectory 'Fixture.Tests.ps1'), "Describe 'fallback fixture' { It 'passes if the fallback is reached' { 1 | Should -Be 1 } }`n", [Text.UTF8Encoding]::new($false))
         $runDirectory = New-QualityEvidenceDirectory -BaseDirectory $TestDrive -Confirm:$false
-        Mock Invoke-Pester -ModuleName TestRunner {
+        $testInvoker = {
             param($Configuration)
             if (-not $Configuration.Run.PassThru -or -not $Configuration.CodeCoverage.Enabled) { throw 'Pester configuration did not enable result and coverage collection.' }
             [pscustomobject]@{ FailedCount = 0; PassedCount = 3 }
@@ -449,10 +444,9 @@ Describe 'Quality test-run evidence isolation' {
         $validReport = { param($path, $requiredPath, $repository) [pscustomobject]@{ IsValid = [bool]$path -and [bool]$requiredPath -and (Test-Path -LiteralPath $repository -PathType Container); Errors = @() } }
         $validCoverage = { param($path, $files, $repository) [pscustomobject]@{ IsValid = [bool]$path -and $files.Count -gt 0 -and (Test-Path -LiteralPath $repository -PathType Container); Errors = @(); Metrics = @() } }
 
-        $stage = Invoke-PesterQualityStage -ScriptsDirectory $scriptsDirectory -RepositoryRoot $fixtureRoot -EvidenceDirectory $runDirectory -PowerShellPaths @('scripts/fixture.psm1') -PowerShellTargets @((Join-Path $scriptsDirectory 'fixture.psm1')) -TestReportValidator $validReport -CoverageReportValidator $validCoverage
+        $stage = Invoke-PesterQualityStage -ScriptsDirectory $scriptsDirectory -RepositoryRoot $fixtureRoot -EvidenceDirectory $runDirectory -PowerShellPaths @('scripts/fixture.psm1') -PowerShellTargets @((Join-Path $scriptsDirectory 'fixture.psm1')) -TestInvoker $testInvoker -TestReportValidator $validReport -CoverageReportValidator $validCoverage
 
         $stage.Result.PassedCount | Should -Be 3
-        Should -Invoke Invoke-Pester -ModuleName TestRunner -Times 1 -Exactly
     }
 
     It 'runs the Python coverage stage and validates test and coverage reports through injected tools' {
