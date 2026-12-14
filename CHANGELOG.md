@@ -1,5 +1,6 @@
 # 改訂履歴
 ## 2026-12-14
+- 品質ゲートの境界・未生成レポート失敗ケースを追加し、Pesterの必須テスト台帳を更新。QualityGateのカバレッジを822/961命令、TestRunnerを270/335命令まで測定（統合品質の合格を示すものではない）。
 - CIのPowerShellログ・テスト結果・coverage・実行metadataをRUNNER_TEMPのrun/attempt別ディレクトリへ隔離し、Pester fixtureへの生成物混入を防止。Pester設定サンプルconsumer試験とACL継承専用ACEの安全判定を追加。最新セキュリティ再レビューで見つかった継承ACE指摘の修正を含む。検証結果と未達条件はDRAFTおよびrun artifactに記録。
 - StateHookのPester単体カバレッジを100%まで補い、unborn Git repositoryで終了コード非0でも`rev-parse HEAD`が文字列`HEAD`を返すケースで初期状態を生成しない修正を追加。テストランナーの実Git状態・実子プロセス・証拠不足統合テストと、Python/テンプレート証拠ゲート回帰テストを追加。
 - Hookと統合テストランナーのプロセス入口をテスト可能なアダプターに分離し、Pester内の検証と実CLI終了コード検証を併用。追跡済みMarkdownの作業ツリー欠損を検証器のFindingとして報告する回帰試験を追加。

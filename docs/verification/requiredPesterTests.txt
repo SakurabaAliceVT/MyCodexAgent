@@ -120,6 +120,9 @@ Quality test-run evidence isolation.requires an explicit exit action when the en
 Quality test-run evidence isolation.fails closed when Git cannot determine the worktree status
 Quality test-run evidence isolation.rejects a clean repository before tests when the required code inventory is missing
 Quality test-run evidence isolation.fails the Python stage when the coverage version probe exits unsuccessfully
+Quality test-run evidence isolation.fails the Pester stage when the default report validators find missing reports
+Quality test-run evidence isolation.fails the Python stage when the default test report validator finds no report
+Quality test-run evidence isolation.fails the Python coverage stage when the default validator finds no generated JSON report
 Quality test-run evidence isolation.fails the Python stage when the test report is invalid despite a successful process exit
 MyCodexAgent lifecycle hook.returns a structured denial for malformed event data in the in-process handler
 MyCodexAgent lifecycle hook.validates a healthy state in-process before the protocol adapter is invoked

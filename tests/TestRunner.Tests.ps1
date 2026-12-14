@@ -282,6 +282,23 @@ Describe 'Quality test-run evidence isolation' {
         $stage.CoveragePath | Should -Be (Join-Path $runDirectory 'powershell-coverage.xml')
     }
 
+    It 'fails the Pester stage when the default report validators find missing reports' {
+        $runDirectory = New-QualityEvidenceDirectory -BaseDirectory $TestDrive -Confirm:$false
+        $invoker = {
+            param($configuration)
+            if (-not $configuration.TestResult.Enabled -or -not $configuration.CodeCoverage.Enabled) { throw 'Pester reports must be enabled even when their files are missing.' }
+            [pscustomobject]@{ FailedCount = 0; PassedCount = 1 }
+        }
+
+        $stage = Invoke-PesterQualityStage -ScriptsDirectory (Join-Path $PSScriptRoot '..\scripts') -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -EvidenceDirectory $runDirectory -PowerShellPaths @('scripts/TestRunner.psm1') -PowerShellTargets @((Join-Path (Split-Path -Parent $PSScriptRoot) 'scripts/TestRunner.psm1')) -TestInvoker $invoker
+
+        $stage.Result.FailedCount | Should -Be 0
+        $stage.TestValidation.IsValid | Should -BeFalse
+        $stage.TestValidation.Errors | Should -Contain 'Test result or required-test manifest is missing.'
+        $stage.CoverageValidation.IsValid | Should -BeFalse
+        $stage.CoverageValidation.Errors | Should -Contain 'Coverage report is missing or expected target set is empty.'
+    }
+
     It 'runs the Python coverage stage and validates test and coverage reports through injected tools' {
         $runtime = { param($configured) if (-not [string]::IsNullOrWhiteSpace($configured)) { throw 'The fake runtime expects the default interpreter selection.' }; [pscustomobject]@{ IsAvailable = $true; Command = 'python'; Prefix = @(); Error = $null } }
         $process = {
@@ -483,6 +500,45 @@ Describe 'Quality test-run evidence isolation' {
         $stage.TestValidation.IsValid | Should -BeFalse
         $stage.TestValidation.Errors | Should -Contain 'required test missing'
         $stage.CoverageValidation.Errors | Should -Contain 'Python coverage was not run.'
+    }
+
+    It 'fails the Python stage when the default test report validator finds no report' {
+        $runtime = { param($configured) if (-not [string]::IsNullOrWhiteSpace($configured)) { throw 'The fake runtime expects the default interpreter selection.' }; [pscustomobject]@{ IsAvailable = $true; Command = 'python'; Prefix = @(); Error = $null } }
+        $process = {
+            param($command, $arguments)
+            if ($command -cne 'python') { throw 'Unexpected Python executable.' }
+            if ($arguments -contains '--version') { return [pscustomobject]@{ Output = @('Coverage.py, version 7.18.0'); ExitCode = 0 } }
+            if ($arguments -contains 'erase') { return [pscustomobject]@{ Output = @(); ExitCode = 0 } }
+            if ($arguments -contains 'run') { return [pscustomobject]@{ Output = @(); ExitCode = 0 } }
+            throw 'Coverage JSON must not be requested when the default test report is missing.'
+        }
+        $reportPath = Join-Path $TestDrive 'missing-python-tests.json'
+
+        $stage = Invoke-PythonQualityStage -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -PythonPaths @('scripts/ParseFormats.py') -Commit ('e' * 40) -PythonReportPath (Join-Path $TestDrive 'coverage.json') -PythonTestReportPath $reportPath -RuntimeResolver $runtime -ProcessInvoker $process
+
+        $stage.TestsPassed | Should -BeFalse
+        $stage.TestValidation.IsValid | Should -BeFalse
+        $stage.TestValidation.Errors | Should -Contain 'Python test report is missing.'
+        $stage.CoverageValidation.Errors | Should -Contain 'Python coverage was not run.'
+    }
+
+    It 'fails the Python coverage stage when the default validator finds no generated JSON report' {
+        $runtime = { param($configured) if (-not [string]::IsNullOrWhiteSpace($configured)) { throw 'The fake runtime expects the default interpreter selection.' }; [pscustomobject]@{ IsAvailable = $true; Command = 'python'; Prefix = @(); Error = $null } }
+        $process = {
+            param($command, $arguments)
+            if ($command -cne 'python') { throw 'Unexpected Python executable.' }
+            if ($arguments -contains '--version') { return [pscustomobject]@{ Output = @('Coverage.py, version 7.18.0'); ExitCode = 0 } }
+            return [pscustomobject]@{ Output = @(); ExitCode = 0 }
+        }
+        $validTests = { param($path, $required, $commit) if ($path -and $required.Count -gt 0 -and $commit.Length -eq 40) { [pscustomobject]@{ IsValid = $true; Errors = @(); Passed = 2; Failed = 0; Skipped = 0 } } else { throw 'Python report validator inputs are incomplete.' } }
+        $reportPath = Join-Path $TestDrive 'missing-python-coverage.json'
+
+        $stage = Invoke-PythonQualityStage -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -PythonPaths @('scripts/ParseFormats.py') -Commit ('f' * 40) -PythonReportPath $reportPath -PythonTestReportPath (Join-Path $TestDrive 'python-tests.json') -RuntimeResolver $runtime -ProcessInvoker $process -TestReportValidator $validTests
+
+        $stage.TestsPassed | Should -BeTrue
+        $stage.TestValidation.IsValid | Should -BeTrue
+        $stage.CoverageValidation.IsValid | Should -BeFalse
+        $stage.CoverageValidation.Errors | Should -Contain 'Python coverage report is missing or expected target set is empty.'
     }
 
     It 'fails the Python stage when the coverage command cannot write its report' {

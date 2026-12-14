@@ -348,6 +348,37 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $Tampered = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Definitions.path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
         $Tampered.IsValid | Should -BeFalse
         $Tampered.Errors -join ' ' | Should -Match 'SHA-256'
+
+        $FailureScenarios = @(
+            @{ Index=0; Metric='testsFailed'; Value=1 },
+            @{ Index=0; Metric='coverageStatementsCovered'; Value=1 },
+            @{ Index=0; Metric='coverageBranchesTotal'; Value=0 },
+            @{ Index=0; Metric='coverageFunctionsCovered'; Value=0 },
+            @{ Index=1; Metric='consumerLoadPassed'; Value=0 },
+            @{ Index=1; Metric='syntaxParsePassed'; Value=0 },
+            @{ Index=1; Metric='consumerAssertionsFailed'; Value=1 },
+            @{ Index=2; Metric='localLinksBroken'; Value=1 },
+            @{ Index=2; Metric='markdownParsed'; Value=0 },
+            @{ Index=3; Metric='unexpectedTrackedPaths'; Value=1 },
+            @{ Index=3; Metric='ignoredPathsExpected'; Value=0 },
+            @{ Index=3; Metric='retainedPathsObserved'; Value=0 },
+            @{ Index=4; Metric='consumerAssertionsFailed'; Value=1 },
+            @{ Index=4; Metric='consumerLoaded'; Value=0 }
+        )
+        foreach ($Scenario in $FailureScenarios) {
+            $Row = $Rows[$Scenario.Index]
+            $Row.metrics = @{}
+            foreach ($MetricName in $Definitions[$Scenario.Index].metrics.Keys) { $Row.metrics[$MetricName] = $Definitions[$Scenario.Index].metrics[$MetricName] }
+            $Row.metrics[$Scenario.Metric] = $Scenario.Value
+            $RawPath = Join-Path $Root ([string]$Row.rawReport.path)
+            $RawRow = [ordered]@{ path=$Row.path; commit=$Row.commit; runId=$Row.runId; methodId=$Row.methodId; tool=$Row.tool; toolVersion=$Row.toolVersion; result=$Row.result; metrics=$Row.metrics }
+            [IO.File]::WriteAllText($RawPath, (ConvertTo-Json -InputObject $RawRow -Compress -Depth 8), [Text.UTF8Encoding]::new($false))
+            $Row.rawReport.sha256 = (Get-FileHash -LiteralPath $RawPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $Report.results = @($Rows)
+            $Report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+            $Rejected = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Definitions.path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
+            $Rejected.IsValid | Should -BeFalse -Because "$($Scenario.Metric) must reject a failed consumer result"
+        }
     }
 
     It 'rejects missing, malformed, mismatched, skipped, and incomplete Python test reports' {

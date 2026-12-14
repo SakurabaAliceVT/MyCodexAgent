@@ -48,4 +48,8 @@
 
 Run `49225245941`（対象 `d07203ad2a8776fbeaa47b8ea2bcc959b852585d`）では証拠ファイルのリポジトリ外隔離後、Pester136/136、skip/inconclusive/notRun各0、repository-validation/static-analysis成功を確認。統合品質ゲートはPowerShell未カバー（命令1,789/2,047、行920/1,024、method43/44）とテンプレート証拠0/93で失敗。Runの独立securityReviewer再レビューでLocalAppDataのinherit-only child ACEが作成競合を許すmedium指摘があり、修正作業中。quality workflowの対象証拠ArtifactをRUNNER_TEMPから正常保存した。修正コミット後のsecurity review/CIは未実施。
 
-Hook ACL指摘への修正: inherit-onlyなallow ACEでもContainerInherit/ObjectInheritで子へ適用され、作成・書込・削除・ACL変更等の関連権利を含む場合は安全性検査で拒否する判定を`ManualHookAcl.psm1`へ分離。ACLインテグレーションはWindows 11 LocalAppDataを直接変更せず、具体的なFileSystemAccessRuleを使った単体回帰テストで境界を検証。祖先ディレクトリでは現在有効なACLを確認し、LocalAppData自身では継承専用ACEも確認する。再レビュー結果は保留。
+Hook ACL指摘への修正: inherit-onlyなallow ACEでもContainerInherit/ObjectInheritで子へ適用され、作成・書込・削除・ACL変更等の関連権利を含む場合は安全性検査で拒否する判定を`ManualHookAcl.psm1`へ分離。ACLインテグレーションはWindows 11 LocalAppDataを直接変更せず、具体的なFileSystemAccessRuleを使った単体回帰テストで境界を検証。祖先ディレクトリでは現在有効なACLを確認し、LocalAppData自身では継承専用ACEも確認する。GPT-6 Luna High securityReviewerはcommit `6183ec7`を承認し、`b016ae9`の判定整理に対しても承認を維持。
+
+Run `49227179120`（candidate `b016ae9df97b3cd5318ec5deed502039e0870519`）: repository-validation/static-analysis success、Pester144/144成功・skip/inconclusive/notRun各0。securityReviewer GPT-6 Luna Highは`6183ec7`のHook ACL修正を承認し、`b016ae9`の判定整理について承認を維持。自動品質はPowerShell coverage（CI: instruction1834/2060、line941/1032、method45/46）とtemplate-evidence.json未生成（0/93）のため失敗。Run artifact: repository 16723098746、PowerShell 16722758565、static analysis 16722718393。CI証拠はRUNNER_TEMPに隔離され、Repository validatorのfixtureへ混入しないことを確認。
+
+後続のテスト追加（未コミット測定）: tests/TestRunner.Tests.ps1へ欠損レポート検証ケース3件を追加しfocused Pester37/37成功、TestRunner.psm1命令270/335・行161/197・method9/9。tests/QualityGate.Tests.ps1は既存template evidenceのテストを拡張し、全方式の失敗metricsを検証。focused Pester24/24成功、QualityGate.psm1命令822/961。必須Pester test manifestを更新。これらの統合実行・対象commit上の最終指標・CI結果は未取得。
