@@ -1,42 +1,38 @@
 # 残件（指示として適用しない）
 
-承認済み仕様・規程は `docs/finalImplementationSpec.md` と `AGENTS.md` から参照される文書に従う。本書は未完了事項と今回の候補で確認した事実の記録であり、新しい規程ではない。
+承認済み仕様・規程は `docs/finalImplementationSpec.md` と `AGENTS.md` から参照される文書に従う。本書は未完了事項と検証実績を管理し、新しい規程として適用しない。
 
-## 現在の候補
+## 最新の統合実測
 
-作業ブランチ `codex/v1.0.0-release-candidate`、開始HEAD `02d6207a715094a73f3745e0cc9ae8a2f2a14aad`。今回の変更はまだ候補コミット上での全体品質実行・CI検証を終えていない。下記の完了判定は保守的に未完了としている。
+- 実測対象commit: `797d15796f100ca381730d9d204a6b6bc745627e`。この後、実測中に判明した必須Pester識別子の古さを直すため、必須テスト台帳を現在の170件へ更新した。現HEADでの再実行が必要。
+- Windows 11 Pro x64、PowerShell 7.7.0、Pester 6.3.0、Python 3.12.7、PyYAML 6.0.4、coverage.py 7.18.0。
+- Pester実行: 170件成功、0失敗、0 skip、0 inconclusive、0未実行。直前台帳に改名後の1識別子が反映されておらず、品質ランナーの必須テスト照合は不合格。台帳を170件の現行ExpandedPathへ更新済み。
+- Python unittest: 6件成功、失敗・error・skip各0。`ParseFormats.py`: statements 149/149、branches 92/92（100%）。
+- PowerShell統合coverage: instructions 2,518/2,582 (97.52%)、lines 1,245/1,270 (98.03%)、methods 58/58 (100%)。未達ファイル: `Invoke-Tests.ps1` instruction15/20,line11/13; `QualityGate.psm1` 926/972,394/403; `TestRunner.psm1` 342/355,197/208。その他の対象PowerShellファイルはinstruction/line/method各100%。
+- ファイル別: Invoke-StateHook 12/12,10/10,3/3; Invoke-Tests 15/20,11/13,3/3; ManualHookAcl 13/13,8/8,2/2; ParserRuntime 101/101,46/46,3/3; QualityGate 926/972,394/403,10/10; StateHook 104/104,71/71,6/6; StateStore 250/250,138/138,9/9; TemplateConsumerEvidence 488/488,220/220,10/10; Test-Repository 267/267,150/150,3/3; TestRunner 342/355,197/208,9/9。
+- Template consumer実測証拠: 19/93件生成、10件はconsumer実行失敗、残64件は未実施。全対象揃わず自動品質ゲートは不合格。Docker CLI未導入、Go consumer未導入。Markdown対象の一部はlocal-reference測定条件を満たさない。
+- PSScriptAnalyzer: scripts/tests 21ファイル、Warning/Error 0（Informationは別途44件）。Repository validationは484追跡ファイル、76通常template、93証拠契約の台帳・形式検査をpass。最終HEADで再実行する。
 
-| タスク | 状態 | 残件・根拠 |
+## T01〜T11残件
+
+| タスク | 状態 | 未完了・未検証事項 |
 | --- | --- | --- |
-| T01 | 部分完了 | Windows/Codex/ツール版の記録と追跡484件の台帳照合を実施。正式仕様および複数形態の実動作確認が残る。 |
-| T02 | 未完了 | 13 Agent・13 Skillの定義・基本構文を確認。全Agent/Skillの実動作、Desktop、認証付きMCPは未確認。 |
-| T03 | 部分完了 | 言語テンプレートの網羅台帳を更新し、`.mjs`/`.cjs`を実行可能設定として分類。全consumer適用試験は未完了。 |
-| T04 | 部分完了 | Markdown、Git ignore、Docker/Compose、fixture向け実測証拠生成経路を追加。93対象全件の試験・証拠は未完了。Docker Engine等が使えない項目あり。 |
-| T05 | 部分完了 | 状態管理の単体・子プロセス試験あり。実機での中断、復元、権限境界は未確認。 |
-| T06 | 部分完了 | Hook入口・処理の単体および子プロセス試験あり。Codex実イベントとユーザーtrust操作は未確認。Hookセキュリティ承認は従前の対象コードに限り有効。 |
-| T07 | 部分完了 | Repository validation成功。全製品コード・全計測可能指標の品質ゲート合格は未確認。 |
-| T08 | 未完了 | 今回候補の全Pester/Python/静的解析/カバレッジ、GitHub Actions未完了。直近Focused Pester: QualityGate 31、ParserRuntime 21、TestRunner 44、TemplateContracts 11件成功。全体集計ではない。 |
-| T09 | 部分完了 | CHANGELOGを今回の実装概要へ更新。README・対応版・全導入/更新手順との最終整合確認が残る。 |
-| T10 | 部分完了 | Repository validationでJSON/TOML/YAML/XML等を解析。全consumerによるテンプレート適用と正式Codex schema検証は未完了。 |
-| T11 | 未完了 | Windows 11 x64上の一部ツールを利用。全機能、Codex CLI/Desktop、Hook実イベントの正式隔離試験は未完了。 |
-| T12 | 未実施 | Sol Highによる全規程整合性検証。 |
-| T13 | 未実施 | Astra Highによる最終独立レビュー。 |
-| T14 | 未実施 | 正式リリース。 |
+| T01 | 部分完了 | Windows/Codex/ツール版と追跡台帳を確認。Codex全形態と全公式consumerの実動作は未確認。 |
+| T02 | 未完了 | 13 Agent・13 Skillの定義を確認。全実動作、Desktop、認証付きMCPを未確認。 |
+| T03 | 部分完了 | 言語・技術台帳と`.mjs`/`.cjs`分類を更新。残テンプレート補完およびconsumer適用試験がある。 |
+| T04 | 部分完了 | Markdown、Git ignore、Docker/Compose、fixtureの証拠生成を実装。93対象中19件のみ証拠化。隔離framework試験が残る。 |
+| T05 | 部分完了 | 状態保存・復元・競合・破損等の単体/子プロセス試験あり。実機での中断・権限境界試験は未完。 |
+| T06 | 部分完了 | Hook ACL隔離は従前securityReviewer承認対象。入口・処理の単体/子プロセス試験あり。Codex実イベント・trust操作は未検証。 |
+| T07 | 部分完了 | Repository validation pass。PowerShell品質ゲートの残coverageがあり、全コード100%未達。 |
+| T08 | 未完了 | 必須テスト台帳を修正し、最終HEADの再実行が必要。直前統合runnerはcoverage不足・証拠不足でexit 1。GitHub Actions未確認。 |
+| T09 | 部分完了 | CHANGELOGとDRAFTを更新。README・全導入/更新手順との最終整合を要確認。 |
+| T10 | 部分完了 | 正式形式parser検査済み。93件全consumer試験・Codex正式schema/consumer検証は未完。 |
+| T11 | 未完了 | Windows 11 x64上の一部ツールを検証。Codex CLI/Desktop、Hook実イベント、全テンプレートの隔離実機試験は未完。 |
 
-## 今回の実装内容
+## T12〜T14
 
-- PowerShell品質ゲートの台帳配列・重複分類・不正レポート境界の回帰テストを追加。
-- `Invoke-Tests.ps1`と`TestRunner.psm1`、`Test-Repository.ps1`の実行経路をテスト可能にし、CLI/子プロセス試験を追加。
-- `TemplateConsumerEvidence.psm1`を追加し、実際に成功したMarkdown、Git ignore、Docker/Compose、fixture consumerの結果だけをrun/commit単位の生レポート・SHA-256付き部分証拠として記録する経路をTestRunnerへ接続。93件全体が揃わない場合はゲート不合格を維持する。
-- CIログ・レポート・結果をRUNNER_TEMPのrun/attempt別ディレクトリへ隔離。
-- Repository validation: Python 3.12.7/PyYAML 6.0.4、追跡484件、通常テンプレート76件、証拠契約93件で成功。PSScriptAnalyzer全体と統合品質実行は未実施。
+- T12 Sol High全規程整合性検証: 未実施。
+- T13 Astra High最終独立レビュー: 未実施。
+- T14 正式リリース: 未実施。
 
-## 今回候補で未確認の品質値
-
-候補コミット後に品質ランナーを実行し、Pester/Python全件、対象ファイル別・指標別coverage、テンプレート証拠件数、静的解析、CI結果を記録する。成功扱いできる全体結果はまだない。実測証拠がないテンプレートはpassにしない。
-
-Windows 11 Proの複数情報源による識別記録は存在するが、`Get-ComputerInfo`のProductName表示不整合は残る。OS buildだけを根拠に全機能の実機試験済みとは扱わない。
-
-## リリース条件
-
-全製品コードの計測可能coverage 100%、自動品質ゲート、93対象の適用証拠、Windows/Codex実機試験、Sol High・Astra Highの対象commit一致レビューが完了するまでリリース不可。最終候補外で必要な証拠を保存し、証拠追記だけを目的とする候補更新循環を避ける。
+全製品コードの全計測可能coverage 100%、自動品質ゲート、全93対象の証拠、Windows/Codex実機試験、指定独立レビューが揃うまでリリース不可。未実施項目をpassとして記録しない。最終候補外のArtifactで対象commit/runと実測結果を保管し、証拠記録だけを目的に候補commitを循環更新しない。

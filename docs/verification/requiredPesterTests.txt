@@ -150,7 +150,7 @@ Quality test-run evidence isolation.returns a failing runner result from the ent
 Quality test-run evidence isolation.returns a failing status for missing inventory and dirty repository preflight
 Quality test-run evidence isolation.returns a successful runner result from the entry script without exiting the Pester process
 Quality test-run evidence isolation.returns only the scalar process exit code when coverage diagnostics are present
-Quality test-run evidence isolation.routes the default Pester invocation through the module command boundary
+Quality test-run evidence isolation.routes the default Pester stage through the injectable invocation boundary
 Quality test-run evidence isolation.runs the default inventory and stage orchestration against a clean isolated repository
 Quality test-run evidence isolation.runs the Python coverage stage and validates test and coverage reports through injected tools
 Quality test-run evidence isolation.uses the default Python runtime resolver and process runner and rejects a missing test report
