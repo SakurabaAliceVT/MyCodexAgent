@@ -1,7 +1,9 @@
 BeforeAll {
     $script:ModulePath = Join-Path $PSScriptRoot '..\scripts\StateStore.psm1'
+    $script:HookModulePath = Join-Path $PSScriptRoot '..\scripts\StateHook.psm1'
     $script:HookPath = (Resolve-Path (Join-Path $PSScriptRoot '..\scripts\Invoke-StateHook.ps1')).Path
     Import-Module $script:ModulePath -Force
+    Import-Module $script:HookModulePath -Force
 
     function Invoke-TestHook {
         param([Parameter(Mandatory)][string]$RepositoryRoot, [Parameter(Mandatory)][string]$SessionId, [string]$Source = 'resume', [AllowNull()][string]$RawInput)
@@ -103,5 +105,36 @@ Describe 'MyCodexAgent lifecycle hook' {
         & git -C $ProjectRoot add -f -- '.codex/state/session_02.json'
         $tracked = Invoke-TestHook -RepositoryRoot $ProjectRoot -SessionId 'session_02'
         ($tracked.Stdout | ConvertFrom-Json).continue | Should -BeFalse
+    }
+
+    It 'returns a structured denial for malformed event data in the in-process handler' {
+        $response = Invoke-StateHookValidation -HookEvent ([ordered]@{ session_id = '../escape'; cwd = $ProjectRoot; hook_event_name = 'SessionStart' })
+
+        $response.continue | Should -BeFalse
+        $response.stopReason | Should -Match 'unsupported format'
+        $response.systemMessage | Should -Be $response.stopReason
+    }
+
+    It 'validates a healthy state in-process before the protocol adapter is invoked' {
+        $state = [ordered]@{ workId = 'session_direct'; branch = 'codex/test'; commit = 'abc'; policyRevision = 'v1'; phase = 'test'; tasks = @(); nextAction = 'continue'; approvals = @() }
+        Save-WorkState -StateRoot $StateRoot -WorkId 'session_direct' -State $state -Confirm:$false
+        foreach ($eventName in @('SessionStart', 'PreCompact', 'SessionEnd')) {
+            $hookEvent = [ordered]@{ session_id = 'session_direct'; cwd = $ProjectRoot; hook_event_name = $eventName; source = 'resume' }
+
+            $response = Invoke-StateHookValidation -HookEvent $hookEvent
+
+            $response.continue | Should -BeTrue -Because "the $eventName event uses the validated state"
+            $response.stopReason | Should -Be 'Work state structure and schema are valid.'
+        }
+    }
+
+    It 'uses injected protocol streams and returns a failure-safe JSON response' {
+        $payload = '{'
+        $outputLines = [Collections.Generic.List[string]]::new()
+        $exitCode = Invoke-StateHookProtocol -ReadInput { $payload } -WriteOutput { param($line) $outputLines.Add($line) }
+
+        $exitCode | Should -Be 0
+        $outputLines.Count | Should -Be 1
+        ($outputLines[0] | ConvertFrom-Json).continue | Should -BeFalse
     }
 }

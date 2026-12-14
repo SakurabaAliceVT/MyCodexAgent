@@ -1,0 +1,270 @@
+BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot '..\scripts\TestRunner.psm1') -Force
+
+    function Get-FakeRunnerPreflight {
+        return [pscustomobject]@{
+            IsValid = $true
+            Errors = @()
+            CodeInventory = [pscustomobject]@{ IsValid = $true; Errors = @() }
+            TemplateInventory = [pscustomobject]@{ IsValid = $true; Errors = @() }
+            TemplateRows = @([pscustomobject]@{ path = 'templates/example.txt' })
+            PowerShellPaths = @('scripts/TestRunner.psm1')
+            PowerShellTargets = @((Join-Path (Split-Path -Parent $PSScriptRoot) 'scripts/TestRunner.psm1'))
+            PythonPaths = @('scripts/ParseFormats.py')
+            TemplateEvidence = [pscustomobject]@{ IsValid = $true; Errors = @() }
+        }
+    }
+
+    function Get-FakeRunnerPesterResult {
+        param([int]$FailedCount = 0, [bool]$Valid = $true)
+        return [pscustomobject]@{
+            Result = [pscustomobject]@{ FailedCount = $FailedCount }
+            TestValidation = [pscustomobject]@{ IsValid = $Valid; Errors = $(if ($Valid) { @() } else { @('Pester report invalid') }); }
+            CoverageValidation = [pscustomobject]@{ IsValid = $Valid; Errors = $(if ($Valid) { @() } else { @('Coverage report invalid') }); Metrics = @() }
+            TestResultPath = 'pester-results.xml'
+            CoveragePath = 'powershell-coverage.xml'
+        }
+    }
+
+    function Get-FakeRunnerPythonResult {
+        param([bool]$TestsPassed = $true, [bool]$Valid = $true)
+        return [pscustomobject]@{
+            TestValidation = [pscustomobject]@{ IsValid = $Valid; Errors = $(if ($Valid) { @() } else { @('Python report invalid') }); Passed = $(if ($TestsPassed) { 2 } else { 0 }); Failed = $(if ($TestsPassed) { 0 } else { 1 }); Skipped = 0 }
+            CoverageValidation = [pscustomobject]@{ IsValid = $Valid; Errors = $(if ($Valid) { @() } else { @('Python coverage invalid') }); Metrics = @() }
+            TestsPassed = $TestsPassed
+        }
+    }
+
+    function Invoke-FakeRepositoryTestRunner {
+        param(
+            [scriptblock]$Preflight = { Get-FakeRunnerPreflight },
+            [scriptblock]$PesterStage = { Get-FakeRunnerPesterResult },
+            [scriptblock]$PythonStage = { Get-FakeRunnerPythonResult },
+            [scriptblock]$EvidenceStage = { [pscustomobject]@{ IsValid = $true; Errors = @() } }
+        )
+
+        return Invoke-RepositoryTestRunner -ScriptsDirectory (Join-Path $PSScriptRoot '..\scripts') -Preflight $Preflight -PesterStage $PesterStage -PythonStage $PythonStage -EvidenceStage $EvidenceStage
+    }
+}
+
+Describe 'Quality test-run evidence isolation' {
+    BeforeEach {
+        $script:PreviousEvidenceRoot = $env:MYCODEXAGENT_EVIDENCE_DIR
+        $env:MYCODEXAGENT_EVIDENCE_DIR = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+    }
+
+    AfterEach {
+        if ($null -eq $script:PreviousEvidenceRoot) { Remove-Item Env:MYCODEXAGENT_EVIDENCE_DIR -ErrorAction SilentlyContinue }
+        else { $env:MYCODEXAGENT_EVIDENCE_DIR = $script:PreviousEvidenceRoot }
+    }
+
+    It 'creates a unique invocation directory below the configured evidence root' {
+        $base = Join-Path $TestDrive 'evidence-root'
+
+        $first = New-QualityEvidenceDirectory -BaseDirectory $base -Confirm:$false
+        $second = New-QualityEvidenceDirectory -BaseDirectory $base -Confirm:$false
+
+        (Test-Path -LiteralPath $first -PathType Container) | Should -BeTrue
+        (Test-Path -LiteralPath $second -PathType Container) | Should -BeTrue
+        $first | Should -Not -Be $second
+        [IO.Path]::GetDirectoryName($first) | Should -Be ([IO.Path]::GetFullPath($base))
+        [IO.Path]::GetDirectoryName($second) | Should -Be ([IO.Path]::GetFullPath($base))
+    }
+
+    It 'defaults to an invocation-specific child of the system temporary evidence root' {
+        $previous = $env:MYCODEXAGENT_EVIDENCE_DIR
+        $directory = $null
+        try {
+            Remove-Item Env:MYCODEXAGENT_EVIDENCE_DIR -ErrorAction SilentlyContinue
+            $directory = New-QualityEvidenceDirectory -Confirm:$false
+
+            (Test-Path -LiteralPath $directory -PathType Container) | Should -BeTrue
+            [IO.Path]::GetDirectoryName($directory) | Should -Be (Join-Path ([IO.Path]::GetTempPath()) 'MyCodexAgent-quality-evidence')
+        }
+        finally {
+            if ($directory -and (Test-Path -LiteralPath $directory)) { Remove-Item -LiteralPath $directory -Force -Recurse }
+            if ($null -eq $previous) { Remove-Item Env:MYCODEXAGENT_EVIDENCE_DIR -ErrorAction SilentlyContinue }
+            else { $env:MYCODEXAGENT_EVIDENCE_DIR = $previous }
+        }
+    }
+
+    It 'keeps template evidence output inside the isolated run even if a shared override is set' {
+        $runDirectory = New-QualityEvidenceDirectory -BaseDirectory $TestDrive -Confirm:$false
+        $externalReport = Join-Path $TestDrive 'stale-template-evidence.json'
+        $env:MYCODEXAGENT_TEMPLATE_EVIDENCE = $externalReport
+        try {
+            $reportPath = Get-TemplateEvidenceReportPath -EvidenceDirectory $runDirectory
+
+            $reportPath | Should -Be (Join-Path $runDirectory 'template-evidence.json')
+            $reportPath.StartsWith($runDirectory, [StringComparison]::OrdinalIgnoreCase) | Should -BeTrue
+        }
+        finally {
+            Remove-Item Env:MYCODEXAGENT_TEMPLATE_EVIDENCE -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'fails when the configured evidence root is a file' {
+        $filePath = Join-Path $TestDrive 'not-a-directory'
+        [IO.File]::WriteAllText($filePath, 'fixture')
+
+        { New-QualityEvidenceDirectory -BaseDirectory $filePath -Confirm:$false } | Should -Throw
+    }
+
+    It 'honors WhatIf and does not create an evidence run directory' {
+        $base = Join-Path $TestDrive 'what-if-root'
+        $null = New-Item -ItemType Directory -Path $base
+
+        { New-QualityEvidenceDirectory -BaseDirectory $base -WhatIf } | Should -Throw '*not approved*'
+        @(Get-ChildItem -LiteralPath $base -Force).Count | Should -Be 0
+    }
+
+    It 'passes the combined gate when all injected quality stages pass' {
+        Invoke-FakeRepositoryTestRunner | Should -Be 0
+    }
+
+    It 'fails the combined gate when required Pester tests fail' {
+        $pesterStage = { Get-FakeRunnerPesterResult -FailedCount 1 }
+
+        Invoke-FakeRepositoryTestRunner -PesterStage $pesterStage | Should -Be 1
+    }
+
+    It 'fails closed before running tests when preflight validation fails' {
+        $preflight = { [pscustomobject]@{ IsValid = $false; Errors = @('inventory mismatch') } }
+        $unexpectedStage = { throw 'A test stage must not run after failed preflight.' }
+
+        Invoke-FakeRepositoryTestRunner -Preflight $preflight -PesterStage $unexpectedStage -PythonStage $unexpectedStage | Should -Be 1
+    }
+
+    It 'fails the combined gate when Python tests or their report fail validation' {
+        $pythonStage = { Get-FakeRunnerPythonResult -TestsPassed $false -Valid $false }
+
+        Invoke-FakeRepositoryTestRunner -PythonStage $pythonStage | Should -Be 1
+    }
+
+    It 'fails the combined gate when template evidence is invalid' {
+        $evidenceStage = { [pscustomobject]@{ IsValid = $false; Errors = @('template evidence missing') } }
+
+        Invoke-FakeRepositoryTestRunner -EvidenceStage $evidenceStage | Should -Be 1
+    }
+
+    It 'builds the Pester run configuration and validates both generated reports through injected tools' {
+        $invoker = { param($configuration) if ($configuration.CodeCoverage.Enabled -and $configuration.TestResult.Enabled) { [pscustomobject]@{ FailedCount = 0; PassedCount = 1 } } else { throw 'Pester configuration is missing required reports.' } }
+        $validReport = { param($path, $requiredPath, $repository) if ($path -and $requiredPath -and $repository) { [pscustomobject]@{ IsValid = $true; Errors = @() } } else { throw 'Pester validator inputs are incomplete.' } }
+        $validCoverage = { param($path, $files, $repository) if ($path -and $files.Count -gt 0 -and $repository) { [pscustomobject]@{ IsValid = $true; Errors = @(); Metrics = @() } } else { throw 'Coverage validator inputs are incomplete.' } }
+        $runDirectory = New-QualityEvidenceDirectory -BaseDirectory $TestDrive -Confirm:$false
+
+        $stage = Invoke-PesterQualityStage -ScriptsDirectory (Join-Path $PSScriptRoot '..\scripts') -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -EvidenceDirectory $runDirectory -PowerShellPaths @('scripts/TestRunner.psm1') -PowerShellTargets @((Join-Path (Split-Path -Parent $PSScriptRoot) 'scripts/TestRunner.psm1')) -TestInvoker $invoker -TestReportValidator $validReport -CoverageReportValidator $validCoverage
+
+        $stage.Result.FailedCount | Should -Be 0
+        $stage.TestValidation.IsValid | Should -BeTrue
+        $stage.CoverageValidation.IsValid | Should -BeTrue
+        $stage.TestResultPath | Should -Be (Join-Path $runDirectory 'pester-results.xml')
+        $stage.CoveragePath | Should -Be (Join-Path $runDirectory 'powershell-coverage.xml')
+    }
+
+    It 'runs the Python coverage stage and validates test and coverage reports through injected tools' {
+        $runtime = { param($configured) if (-not [string]::IsNullOrWhiteSpace($configured)) { throw 'The fake runtime expects the default interpreter selection.' }; [pscustomobject]@{ IsAvailable = $true; Command = 'python'; Prefix = @(); Error = $null } }
+        $process = {
+            param($command, $arguments)
+            if ($command -cne 'python') { throw 'Unexpected Python executable.' }
+            if ($arguments -contains '--version') { return [pscustomobject]@{ Output = @('Coverage.py, version 7.18.0'); ExitCode = 0 } }
+            return [pscustomobject]@{ Output = @(); ExitCode = 0 }
+        }
+        $validTests = { param($path, $required, $commit) if ($path -and $required.Count -gt 0 -and $commit.Length -eq 40) { [pscustomobject]@{ IsValid = $true; Errors = @(); Passed = 2; Failed = 0; Skipped = 0 } } else { throw 'Python report validator inputs are incomplete.' } }
+        $validCoverage = { param($path, $files, $repository) if ($path -and $files.Count -gt 0 -and $repository) { [pscustomobject]@{ IsValid = $true; Errors = @(); Metrics = @() } } else { throw 'Python coverage validator inputs are incomplete.' } }
+
+        $stage = Invoke-PythonQualityStage -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -PythonPaths @('scripts/ParseFormats.py') -Commit ('a' * 40) -PythonReportPath (Join-Path $TestDrive 'coverage.json') -PythonTestReportPath (Join-Path $TestDrive 'tests.json') -RuntimeResolver $runtime -ProcessInvoker $process -TestReportValidator $validTests -CoverageReportValidator $validCoverage
+
+        $stage.TestsPassed | Should -BeTrue
+        $stage.TestValidation.Passed | Should -Be 2
+        $stage.CoverageValidation.IsValid | Should -BeTrue
+    }
+
+    It 'captures a real child process output and zero exit status without starting Pester recursively' {
+        $powershell = (Get-Command pwsh -ErrorAction Stop).Source
+        $process = Invoke-RunnerProcess -Command $powershell -Arguments @('-NoLogo', '-NoProfile', '-Command', '[Console]::WriteLine("runner probe"); exit 0')
+
+        $process.ExitCode | Should -Be 0
+        ($process.Output -join ' ') | Should -Match 'runner probe'
+    }
+
+    It 'preserves a failing child process exit status' {
+        $powershell = (Get-Command pwsh -ErrorAction Stop).Source
+        $process = Invoke-RunnerProcess -Command $powershell -Arguments @('-NoLogo', '-NoProfile', '-Command', 'exit 7')
+
+        $process.ExitCode | Should -Be 7
+    }
+
+    It 'fails the Python stage when its runtime is unavailable' {
+        $runtime = { param($configured) if (-not [string]::IsNullOrWhiteSpace($configured)) { throw 'The fake runtime expects the default interpreter selection.' }; [pscustomobject]@{ IsAvailable = $false; Command = $null; Prefix = @(); Error = 'runtime missing' } }
+        $unexpectedProcess = { throw 'Python process must not run without a validated runtime.' }
+
+        $stage = Invoke-PythonQualityStage -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -PythonPaths @('scripts/ParseFormats.py') -Commit ('a' * 40) -PythonReportPath (Join-Path $TestDrive 'coverage.json') -PythonTestReportPath (Join-Path $TestDrive 'tests.json') -RuntimeResolver $runtime -ProcessInvoker $unexpectedProcess
+
+        $stage.TestsPassed | Should -BeFalse
+        $stage.CoverageValidation.IsValid | Should -BeFalse
+        $stage.CoverageValidation.Errors | Should -Contain 'runtime missing'
+    }
+
+    It 'fails the Python stage when the selected coverage tool has the wrong version' {
+        $runtime = { param($configured) if (-not [string]::IsNullOrWhiteSpace($configured)) { throw 'The fake runtime expects the default interpreter selection.' }; [pscustomobject]@{ IsAvailable = $true; Command = 'python'; Prefix = @(); Error = $null } }
+        $process = { param($command, $arguments) if ($command -cne 'python' -or $arguments -notcontains '--version') { throw 'Unexpected Python coverage version probe.' }; [pscustomobject]@{ Output = @('Coverage.py, version 7.17.0'); ExitCode = 0 } }
+
+        $stage = Invoke-PythonQualityStage -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -PythonPaths @('scripts/ParseFormats.py') -Commit ('a' * 40) -PythonReportPath (Join-Path $TestDrive 'coverage.json') -PythonTestReportPath (Join-Path $TestDrive 'tests.json') -RuntimeResolver $runtime -ProcessInvoker $process
+
+        $stage.CoverageValidation.IsValid | Should -BeFalse
+        $stage.CoverageValidation.Errors | Should -Contain 'coverage.py 7.18.0 is required in the selected Python environment.'
+    }
+
+    It 'fails the Python stage when stale coverage data cannot be erased' {
+        $runtime = { param($configured) if (-not [string]::IsNullOrWhiteSpace($configured)) { throw 'The fake runtime expects the default interpreter selection.' }; [pscustomobject]@{ IsAvailable = $true; Command = 'python'; Prefix = @(); Error = $null } }
+        $process = {
+            param($command, $arguments)
+            if ($command -cne 'python') { throw 'Unexpected Python executable.' }
+            if ($arguments -contains '--version') { return [pscustomobject]@{ Output = @('Coverage.py, version 7.18.0'); ExitCode = 0 } }
+            return [pscustomobject]@{ Output = @(); ExitCode = 1 }
+        }
+
+        $stage = Invoke-PythonQualityStage -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -PythonPaths @('scripts/ParseFormats.py') -Commit ('a' * 40) -PythonReportPath (Join-Path $TestDrive 'coverage.json') -PythonTestReportPath (Join-Path $TestDrive 'tests.json') -RuntimeResolver $runtime -ProcessInvoker $process
+
+        $stage.TestsPassed | Should -BeFalse
+        $stage.CoverageValidation.Errors | Should -Contain 'coverage.py could not erase stale measurement data.'
+    }
+
+    It 'fails the Python stage when the test process fails even if its report validator passes' {
+        $runtime = { param($configured) if (-not [string]::IsNullOrWhiteSpace($configured)) { throw 'The fake runtime expects the default interpreter selection.' }; [pscustomobject]@{ IsAvailable = $true; Command = 'python'; Prefix = @(); Error = $null } }
+        $process = {
+            param($command, $arguments)
+            if ($command -cne 'python') { throw 'Unexpected Python executable.' }
+            if ($arguments -contains '--version') { return [pscustomobject]@{ Output = @('Coverage.py, version 7.18.0'); ExitCode = 0 } }
+            if ($arguments -contains 'erase') { return [pscustomobject]@{ Output = @(); ExitCode = 0 } }
+            return [pscustomobject]@{ Output = @(); ExitCode = 1 }
+        }
+        $validTests = { param($path, $required, $commit) if ($path -and $required.Count -gt 0 -and $commit.Length -eq 40) { [pscustomobject]@{ IsValid = $true; Errors = @(); Passed = 2; Failed = 0; Skipped = 0 } } else { throw 'Python report validator inputs are incomplete.' } }
+
+        $stage = Invoke-PythonQualityStage -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -PythonPaths @('scripts/ParseFormats.py') -Commit ('a' * 40) -PythonReportPath (Join-Path $TestDrive 'coverage.json') -PythonTestReportPath (Join-Path $TestDrive 'tests.json') -RuntimeResolver $runtime -ProcessInvoker $process -TestReportValidator $validTests
+
+        $stage.TestsPassed | Should -BeFalse
+        $stage.TestValidation.IsValid | Should -BeTrue
+        $stage.CoverageValidation.Errors | Should -Contain 'Python coverage was not run.'
+    }
+
+    It 'fails the Python stage when the coverage command cannot write its report' {
+        $runtime = { param($configured) if (-not [string]::IsNullOrWhiteSpace($configured)) { throw 'The fake runtime expects the default interpreter selection.' }; [pscustomobject]@{ IsAvailable = $true; Command = 'python'; Prefix = @(); Error = $null } }
+        $process = {
+            param($command, $arguments)
+            if ($command -cne 'python') { throw 'Unexpected Python executable.' }
+            if ($arguments -contains '--version') { return [pscustomobject]@{ Output = @('Coverage.py, version 7.18.0'); ExitCode = 0 } }
+            if ($arguments -contains 'erase') { return [pscustomobject]@{ Output = @(); ExitCode = 0 } }
+            if ($arguments -contains 'run') { return [pscustomobject]@{ Output = @(); ExitCode = 0 } }
+            return [pscustomobject]@{ Output = @(); ExitCode = 1 }
+        }
+        $validTests = { param($path, $required, $commit) if ($path -and $required.Count -gt 0 -and $commit.Length -eq 40) { [pscustomobject]@{ IsValid = $true; Errors = @(); Passed = 2; Failed = 0; Skipped = 0 } } else { throw 'Python report validator inputs are incomplete.' } }
+
+        $stage = Invoke-PythonQualityStage -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -PythonPaths @('scripts/ParseFormats.py') -Commit ('a' * 40) -PythonReportPath (Join-Path $TestDrive 'coverage.json') -PythonTestReportPath (Join-Path $TestDrive 'tests.json') -RuntimeResolver $runtime -ProcessInvoker $process -TestReportValidator $validTests
+
+        $stage.TestsPassed | Should -BeTrue
+        $stage.CoverageValidation.IsValid | Should -BeFalse
+        $stage.CoverageValidation.Errors | Should -Contain 'coverage.py could not write its JSON report.'
+    }
+}

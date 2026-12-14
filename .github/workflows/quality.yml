@@ -20,6 +20,10 @@ jobs:
       - name: Check out source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
+      - name: Prepare isolated validation evidence
+        shell: pwsh
+        run: New-Item -Path quality-evidence/repository-validation -ItemType Directory -Force | Out-Null
+
       - name: Set up Python parser runtime
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
@@ -39,8 +43,35 @@ jobs:
         run: Install-Module Pester -RequiredVersion 6.3.0 -Scope CurrentUser -Force -Repository PSGallery
 
       - name: Validate tracked repository files
+        id: validate
         shell: pwsh
-        run: ./scripts/Test-Repository.ps1 -RepositoryRoot $PWD -Format Both
+        run: |
+          pwsh -NoLogo -NoProfile -File ./scripts/Test-Repository.ps1 -RepositoryRoot $PWD -Format Both *>&1 | Tee-Object -FilePath quality-evidence/repository-validation/repository-validation.log
+          $RunCode = $LASTEXITCODE
+          "exitCode=$RunCode" | Out-File quality-evidence/repository-validation/exit-code.txt -Encoding utf8
+          exit $RunCode
+
+      - name: Write repository validation run metadata
+        if: always()
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          JOB_RESULT: ${{ job.status }}
+          VALIDATION_RESULT: ${{ steps.validate.outcome }}
+        run: |
+          $Metadata = [ordered]@{ schemaVersion = 1; targetCommit = $env:TARGET_SHA; runId = $env:RUN_ID; runAttempt = [int]$env:RUN_ATTEMPT; job = 'repository-validation'; result = $env:JOB_RESULT; validationStep = $env:VALIDATION_RESULT; evidence = @('repository-validation.log', 'exit-code.txt') }
+          $Metadata | ConvertTo-Json -Depth 5 | Set-Content quality-evidence/repository-validation/run.json -Encoding utf8
+
+      - name: Upload repository validation evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: quality-${{ github.run_id }}-${{ github.run_attempt }}-repository-validation
+          path: quality-evidence/repository-validation/**
+          if-no-files-found: error
+          retention-days: 90
 
   powershell-tests:
     runs-on: windows-2022
@@ -48,6 +79,14 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Prepare isolated validation evidence
+        shell: pwsh
+        run: |
+          $Root = Join-Path $env:GITHUB_WORKSPACE 'quality-evidence/powershell-tests'
+          $ReportRoot = Join-Path $Root 'reports'
+          New-Item -Path $ReportRoot -ItemType Directory -Force | Out-Null
+          "MYCODEXAGENT_EVIDENCE_DIR=$ReportRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Set up Python parser runtime
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -68,8 +107,35 @@ jobs:
         run: Install-Module Pester -RequiredVersion 6.3.0 -Scope CurrentUser -Force -Repository PSGallery
 
       - name: Run PowerShell unit tests and quality report gates
+        id: validate
         shell: pwsh
-        run: ./scripts/Invoke-Tests.ps1
+        run: |
+          pwsh -NoLogo -NoProfile -File ./scripts/Invoke-Tests.ps1 *>&1 | Tee-Object -FilePath quality-evidence/powershell-tests/powershell-tests.log
+          $RunCode = $LASTEXITCODE
+          "exitCode=$RunCode" | Out-File quality-evidence/powershell-tests/exit-code.txt -Encoding utf8
+          exit $RunCode
+
+      - name: Write PowerShell quality run metadata
+        if: always()
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          JOB_RESULT: ${{ job.status }}
+          VALIDATION_RESULT: ${{ steps.validate.outcome }}
+        run: |
+          $Metadata = [ordered]@{ schemaVersion = 1; targetCommit = $env:TARGET_SHA; runId = $env:RUN_ID; runAttempt = [int]$env:RUN_ATTEMPT; job = 'powershell-tests'; result = $env:JOB_RESULT; validationStep = $env:VALIDATION_RESULT; evidence = @('powershell-tests.log', 'exit-code.txt', 'reports/') }
+          $Metadata | ConvertTo-Json -Depth 5 | Set-Content quality-evidence/powershell-tests/run.json -Encoding utf8
+
+      - name: Upload PowerShell quality evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: quality-${{ github.run_id }}-${{ github.run_attempt }}-powershell-tests
+          path: quality-evidence/powershell-tests/**
+          if-no-files-found: error
+          retention-days: 90
 
   static-analysis:
     runs-on: windows-2022
@@ -78,37 +144,96 @@ jobs:
       - name: Check out source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
+      - name: Prepare isolated validation evidence
+        shell: pwsh
+        run: New-Item -Path quality-evidence/static-analysis -ItemType Directory -Force | Out-Null
+
       - name: Install pinned PowerShell analysis tool
         shell: pwsh
         run: Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force -Repository PSGallery
 
       - name: Run PowerShell static analysis
+        id: validate
         shell: pwsh
         run: |
-          $Files = Get-ChildItem -Path @('scripts', 'tests') -Recurse -File | Where-Object Extension -in '.ps1', '.psm1', '.psd1'
-          $Findings = @()
-          foreach ($File in $Files) { $Findings += Invoke-ScriptAnalyzer -Path $File.FullName -Severity Warning, Error }
-          if ($Findings.Count -gt 0) {
-            $Findings | Format-Table RuleName, Severity, ScriptName, Line, Message -Wrap -AutoSize
-            exit 1
+          $Transcript = Join-Path $PWD 'quality-evidence/static-analysis/static-analysis.log'
+          Start-Transcript -Path $Transcript | Out-Null
+          try {
+            $Files = Get-ChildItem -Path @('scripts', 'tests') -Recurse -File | Where-Object Extension -in '.ps1', '.psm1', '.psd1'
+            $Findings = @()
+            foreach ($File in $Files) { $Findings += Invoke-ScriptAnalyzer -Path $File.FullName -Severity Warning, Error }
+            if ($Findings.Count -gt 0) {
+              $Findings | Format-Table RuleName, Severity, ScriptName, Line, Message -Wrap -AutoSize
+              exit 1
+            }
+            Write-Output ("Analyzed {0} PowerShell files; warnings/errors: 0" -f $Files.Count)
           }
+          finally { Stop-Transcript | Out-Null }
+
+      - name: Write static analysis run metadata
+        if: always()
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          JOB_RESULT: ${{ job.status }}
+          VALIDATION_RESULT: ${{ steps.validate.outcome }}
+        run: |
+          $Metadata = [ordered]@{ schemaVersion = 1; targetCommit = $env:TARGET_SHA; runId = $env:RUN_ID; runAttempt = [int]$env:RUN_ATTEMPT; job = 'static-analysis'; result = $env:JOB_RESULT; validationStep = $env:VALIDATION_RESULT; evidence = @('static-analysis.log') }
+          $Metadata | ConvertTo-Json -Depth 5 | Set-Content quality-evidence/static-analysis/run.json -Encoding utf8
+
+      - name: Upload static analysis evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: quality-${{ github.run_id }}-${{ github.run_attempt }}-static-analysis
+          path: quality-evidence/static-analysis/**
+          if-no-files-found: error
+          retention-days: 90
 
   required-checks:
     if: always()
     needs: [repository-validation, powershell-tests, static-analysis]
     runs-on: windows-2022
     steps:
-      - name: Require all independent quality jobs
+      - name: Download all independent validation evidence
+        if: always()
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: quality-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: quality-evidence-artifacts
+          merge-multiple: false
+
+      - name: Require successful jobs and matching evidence
         shell: pwsh
         env:
+          TARGET_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
           REPOSITORY_VALIDATION_RESULT: ${{ needs.repository-validation.result }}
           POWERSHELL_TESTS_RESULT: ${{ needs.powershell-tests.result }}
           STATIC_ANALYSIS_RESULT: ${{ needs.static-analysis.result }}
         run: |
-          $Results = @{
+          $Results = [ordered]@{
             'repository-validation' = $env:REPOSITORY_VALIDATION_RESULT
             'powershell-tests' = $env:POWERSHELL_TESTS_RESULT
             'static-analysis' = $env:STATIC_ANALYSIS_RESULT
           }
-          $Results.GetEnumerator() | ForEach-Object { Write-Output ("{0}: {1}" -f $_.Key, $_.Value) }
-          if ($Results.Values.Where({ $_ -ne 'success' }).Count -gt 0) { exit 1 }
+          $Failed = [Collections.Generic.List[string]]::new()
+          foreach ($Name in $Results.Keys) {
+            $JobResult = [string]$Results[$Name]
+            Write-Output ("{0}: {1}" -f $Name, $JobResult)
+            if ($JobResult -cne 'success') { $Failed.Add("Validation job failed or did not run: $Name ($JobResult)") }
+            $ArtifactDir = Join-Path $PWD ("quality-evidence-artifacts/quality-{0}-{1}-{2}" -f $env:RUN_ID, $env:RUN_ATTEMPT, $Name)
+            $MetadataPath = Join-Path $ArtifactDir 'run.json'
+            if (-not (Test-Path -LiteralPath $MetadataPath -PathType Leaf)) { $Failed.Add("Validation artifact metadata is missing: $Name"); continue }
+            try { $Metadata = Get-Content -LiteralPath $MetadataPath -Raw | ConvertFrom-Json -ErrorAction Stop }
+            catch { $Failed.Add("Validation artifact metadata is malformed: $Name"); continue }
+            if ($Metadata.schemaVersion -ne 1 -or $Metadata.targetCommit -cne $env:TARGET_SHA -or $Metadata.runId -cne $env:RUN_ID -or [string]$Metadata.runAttempt -cne $env:RUN_ATTEMPT -or $Metadata.job -cne $Name -or $Metadata.result -cne 'success' -or $Metadata.validationStep -cne 'success') { $Failed.Add("Validation artifact does not match this successful workflow run: $Name") }
+            foreach ($RelativePath in @($Metadata.evidence)) {
+              if ($RelativePath.EndsWith('/')) { $EvidencePath = Join-Path $ArtifactDir $RelativePath; if (-not (Test-Path -LiteralPath $EvidencePath -PathType Container) -or @(Get-ChildItem -LiteralPath $EvidencePath -File -Recurse).Count -eq 0) { $Failed.Add("Validation evidence directory is empty: $Name/$RelativePath") } }
+              elseif (-not (Test-Path -LiteralPath (Join-Path $ArtifactDir $RelativePath) -PathType Leaf)) { $Failed.Add("Validation evidence file is missing: $Name/$RelativePath") }
+            }
+          }
+          if ($Failed.Count -gt 0) { $Failed | ForEach-Object { [Console]::Error.WriteLine($_) }; exit 1 }

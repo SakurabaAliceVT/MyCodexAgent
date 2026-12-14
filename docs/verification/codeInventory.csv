@@ -1,8 +1,12 @@
 "path","kind","coverage_status","language","exclusion_reason","verification_system"
 
-"scripts/Invoke-StateHook.ps1","product-code","pending","PowerShell","Process-entry adapter; unit/line coverage strategy not yet integrated.","Pester integration"
+"scripts/Invoke-StateHook.ps1","product-code","pending","PowerShell","Console protocol entry adapter; its in-process protocol and validation logic is covered in StateHook.psm1; process integration remains required.","Pester module coverage plus child-process protocol tests"
 
-"scripts/Invoke-Tests.ps1","product-code","pending","PowerShell","Quality-gate entry point; direct deterministic coverage has not yet been added.","Pester plus report-gate tests"
+"scripts/StateHook.psm1","product-code","pending","PowerShell","Hook event validation and response protocol extracted for same-process coverage; full indicator coverage not yet measured.","Pester line/instruction/method and child-process integration"
+
+"scripts/Invoke-Tests.ps1","product-code","pending","PowerShell","Quality-gate process entry adapter delegates to TestRunner.psm1; full indicator coverage not yet measured.","Pester module coverage plus process integration"
+
+"scripts/TestRunner.psm1","product-code","pending","PowerShell","Test orchestration and invocation evidence isolation extracted from the entry script; full indicator coverage not yet measured.","Pester line/instruction/method plus process integration"
 
 "scripts/ParseFormats.py","product-code","pending","Python","Parser has not yet been instrumented by its Python test runner.","stdlib unittest plus trace"
 

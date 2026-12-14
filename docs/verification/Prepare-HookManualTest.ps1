@@ -45,6 +45,116 @@ function Protect-ManualTestDirectory {
     }
 }
 
+function Get-TrustedManualTestSidSet {
+    [CmdletBinding()]
+    param()
+
+    $trustedSids = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $null = $trustedSids.Add([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+    $null = $trustedSids.Add('S-1-5-18')
+    $null = $trustedSids.Add('S-1-5-32-544')
+    $trustedInstaller = [Security.Principal.NTAccount]::new('NT SERVICE\TrustedInstaller').Translate([Security.Principal.SecurityIdentifier]).Value
+    $null = $trustedSids.Add($trustedInstaller)
+    return $trustedSids
+}
+
+function Assert-ManualTestParentIsSafe {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+
+    $expectedPath = [IO.Path]::GetFullPath([Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)).TrimEnd([IO.Path]::DirectorySeparatorChar)
+    $resolvedPath = [IO.Path]::GetFullPath($Path).TrimEnd([IO.Path]::DirectorySeparatorChar)
+    if ($resolvedPath -ine $expectedPath) { throw 'Hook test paths must be direct children of the current user LocalAppData directory.' }
+
+    $trustedSids = Get-TrustedManualTestSidSet
+    $ancestors = [Collections.Generic.List[string]]::new()
+    $currentPath = $resolvedPath
+    while (-not [string]::IsNullOrEmpty($currentPath)) {
+        $ancestors.Add($currentPath)
+        $parentPath = [IO.Path]::GetDirectoryName($currentPath.TrimEnd([IO.Path]::DirectorySeparatorChar))
+        if ([string]::IsNullOrEmpty($parentPath) -or $parentPath -eq $currentPath) { break }
+        $currentPath = $parentPath
+    }
+    $ancestors.Reverse()
+    $parentRaceRights = [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor
+        [Security.AccessControl.FileSystemRights]::Delete -bor
+        [Security.AccessControl.FileSystemRights]::ChangePermissions -bor
+        [Security.AccessControl.FileSystemRights]::TakeOwnership
+    $baseRaceRights = [Security.AccessControl.FileSystemRights]::CreateFiles -bor
+        [Security.AccessControl.FileSystemRights]::CreateDirectories -bor
+        [Security.AccessControl.FileSystemRights]::WriteData -bor
+        [Security.AccessControl.FileSystemRights]::AppendData -bor
+        [Security.AccessControl.FileSystemRights]::WriteAttributes -bor
+        [Security.AccessControl.FileSystemRights]::WriteExtendedAttributes -bor
+        [Security.AccessControl.FileSystemRights]::Delete -bor
+        [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor
+        [Security.AccessControl.FileSystemRights]::ChangePermissions -bor
+        [Security.AccessControl.FileSystemRights]::TakeOwnership
+    foreach ($ancestor in $ancestors) {
+        $item = Get-Item -LiteralPath $ancestor -Force -ErrorAction Stop
+        if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw 'The LocalAppData path contains a symbolic link or junction.'
+        }
+        $acl = Get-Acl -LiteralPath $ancestor
+        if ([string]::IsNullOrWhiteSpace($acl.Owner)) { throw 'A LocalAppData ancestor has no verifiable owner.' }
+        try { $ownerSid = ([Security.Principal.NTAccount]::new($acl.Owner)).Translate([Security.Principal.SecurityIdentifier]).Value }
+        catch { throw 'A LocalAppData ancestor owner could not be resolved.' }
+        if ($ownerSid -notin $trustedSids) { throw 'A LocalAppData ancestor has an untrusted owner.' }
+        $relevantRights = if ($ancestor -ieq $resolvedPath) { $baseRaceRights } else { $parentRaceRights }
+        foreach ($rule in $acl.Access) {
+            if ($rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow) { continue }
+            if (($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0) { continue }
+            try { $sid = $rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }
+            catch { throw "Ancestor ACL at '$ancestor' contains an unresolvable principal; safe test creation cannot be verified." }
+            if ($sid -notin $trustedSids -and ($rule.FileSystemRights -band $relevantRights) -ne 0) {
+                throw "Ancestor ACL at '$ancestor' grants a nontrusted principal rights that could replace a path component or race test creation; refusing."
+            }
+        }
+    }
+}
+
+function Assert-ManualTestDirectoryOwner {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'The newly created test path is not a plain directory.'
+    }
+    $acl = Get-Acl -LiteralPath $Path
+    $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    try { $ownerSid = ([Security.Principal.NTAccount]::new($acl.Owner)).Translate([Security.Principal.SecurityIdentifier]).Value }
+    catch { throw 'The newly created test directory owner could not be resolved.' }
+    if ($ownerSid -cne $currentSid) { throw 'The newly created test directory is not owned by the current user.' }
+}
+
+function Assert-ManualTestDirectorySafeToRemove {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+
+    Assert-ManualTestDirectoryOwner -Path $Path
+    $acl = Get-Acl -LiteralPath $Path
+    if (-not $acl.AreAccessRulesProtected) { throw 'Cleanup refuses a test directory with inherited ACLs.' }
+    $allowedSids = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $expectedSids = @(
+        [Security.Principal.WindowsIdentity]::GetCurrent().User.Value,
+        'S-1-5-18',
+        'S-1-5-32-544'
+    )
+    foreach ($sid in $expectedSids) { $null = $allowedSids.Add($sid) }
+    $observedSids = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($rule in $acl.Access) {
+        try { $sid = $rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }
+        catch { throw 'Cleanup refuses a test directory ACL with an unresolvable identity.' }
+        if ($sid -notin $allowedSids -or $rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow -or
+            [int]$rule.FileSystemRights -ne [int][Security.AccessControl.FileSystemRights]::FullControl) {
+            throw 'Cleanup refuses a test directory ACL with an unexpected access rule.'
+        }
+        $null = $observedSids.Add($sid)
+    }
+    if ($observedSids.Count -ne $allowedSids.Count) { throw 'Cleanup refuses a test directory missing a required protected ACL principal.' }
+}
+
 function Assert-ManualTestTreeHasNoReparsePoint {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
@@ -67,20 +177,28 @@ function Assert-ManualTestTreeHasNoReparsePoint {
 }
 
 $sourceRoot = [IO.Path]::GetFullPath($RepositoryRoot)
-$tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+$manualTestBase = [IO.Path]::GetFullPath([Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)).TrimEnd([IO.Path]::DirectorySeparatorChar)
+Assert-ManualTestParentIsSafe -Path $manualTestBase
+$manualTestBasePrefix = $manualTestBase + [IO.Path]::DirectorySeparatorChar
 
 if ($Cleanup) {
     if ([string]::IsNullOrWhiteSpace($TestRoot)) { throw '-TestRoot is required with -Cleanup.' }
     $targetRoot = [IO.Path]::GetFullPath($TestRoot).TrimEnd([IO.Path]::DirectorySeparatorChar)
+    $targetName = [IO.Path]::GetFileName($targetRoot)
+    if ($targetName -cnotmatch '^MyCodexAgent-HookTest-[0-9a-f]{32}$') {
+        throw 'Cleanup requires the exact MyCodexAgent-HookTest-<32 hex GUID> directory name.'
+    }
     $markerPath = Join-Path $targetRoot '.mycodexagent-hook-test'
     $homeRoot = $targetRoot + '-CODEX_HOME'
     $homeMarkerPath = Join-Path $homeRoot '.mycodexagent-codex-home'
-    if (-not $targetRoot.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $markerPath -PathType Leaf) -or -not (Test-Path -LiteralPath $homeMarkerPath -PathType Leaf)) {
-        throw 'Cleanup is restricted to a marked MyCodexAgent Hook test directory under the system temporary directory.'
+    if (-not $targetRoot.StartsWith($manualTestBasePrefix, [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $markerPath -PathType Leaf) -or -not (Test-Path -LiteralPath $homeMarkerPath -PathType Leaf)) {
+        throw 'Cleanup is restricted to a marked MyCodexAgent Hook test directory under current-user LocalAppData.'
     }
-    if ([IO.Path]::GetDirectoryName($targetRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) -ine $tempRoot.TrimEnd([IO.Path]::DirectorySeparatorChar)) {
-        throw 'Cleanup is restricted to a direct child of the system temporary directory.'
+    if ([IO.Path]::GetDirectoryName($targetRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) -ine $manualTestBase) {
+        throw 'Cleanup is restricted to a direct child of current-user LocalAppData.'
     }
+    Assert-ManualTestDirectorySafeToRemove -Path $targetRoot
+    Assert-ManualTestDirectorySafeToRemove -Path $homeRoot
     Assert-ManualTestTreeHasNoReparsePoint -Path $targetRoot
     Assert-ManualTestTreeHasNoReparsePoint -Path $homeRoot
     foreach ($markerPathToCheck in @($markerPath, $homeMarkerPath)) {
@@ -98,33 +216,40 @@ if ($Cleanup) {
 }
 
 if ([string]::IsNullOrWhiteSpace($TestRoot)) {
-    $TestRoot = Join-Path $tempRoot ('MyCodexAgent-HookTest-' + [guid]::NewGuid().ToString('N'))
+    $TestRoot = Join-Path $manualTestBase ('MyCodexAgent-HookTest-' + [guid]::NewGuid().ToString('N'))
 }
 $targetRoot = [IO.Path]::GetFullPath($TestRoot).TrimEnd([IO.Path]::DirectorySeparatorChar)
-if (-not $targetRoot.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase)) { throw 'The isolated Hook test repository must be created under the system temporary directory.' }
-if ([IO.Path]::GetDirectoryName($targetRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) -ine $tempRoot.TrimEnd([IO.Path]::DirectorySeparatorChar)) {
-    throw 'The isolated Hook test repository must be a direct child of the system temporary directory.'
+$targetName = [IO.Path]::GetFileName($targetRoot)
+if ($targetName -cnotmatch '^MyCodexAgent-HookTest-[0-9a-f]{32}$') {
+    throw 'The isolated Hook test repository name must be MyCodexAgent-HookTest-<32 hex GUID>.'
+}
+if (-not $targetRoot.StartsWith($manualTestBasePrefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'The isolated Hook test repository must be created under current-user LocalAppData.' }
+if ([IO.Path]::GetDirectoryName($targetRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) -ine $manualTestBase) {
+    throw 'The isolated Hook test repository must be a direct child of current-user LocalAppData.'
 }
 if (Test-Path -LiteralPath $targetRoot) { throw 'The requested Hook test repository already exists; choose a new temporary path.' }
 $homeRoot = $targetRoot + '-CODEX_HOME'
 if (Test-Path -LiteralPath $homeRoot) { throw 'The requested temporary CODEX_HOME already exists; choose another test path.' }
 
 $null = New-Item -ItemType Directory -Path $targetRoot
+Assert-ManualTestDirectoryOwner -Path $targetRoot
 Protect-ManualTestDirectory -Path $targetRoot
 [IO.File]::WriteAllText((Join-Path $targetRoot '.mycodexagent-hook-test'), 'MyCodexAgent isolated Hook test repository', [Text.UTF8Encoding]::new($false))
 $null = New-Item -ItemType Directory -Path $homeRoot
-[IO.File]::WriteAllText((Join-Path $homeRoot '.mycodexagent-codex-home'), 'MyCodexAgent isolated Codex home', [Text.UTF8Encoding]::new($false))
+Assert-ManualTestDirectoryOwner -Path $homeRoot
 Protect-ManualTestDirectory -Path $homeRoot
+[IO.File]::WriteAllText((Join-Path $homeRoot '.mycodexagent-codex-home'), 'MyCodexAgent isolated Codex home', [Text.UTF8Encoding]::new($false))
 $null = New-Item -ItemType Directory -Path (Join-Path $targetRoot '.codex')
 $null = New-Item -ItemType Directory -Path (Join-Path $targetRoot 'scripts')
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'hooks/hooks.json') -Destination (Join-Path $targetRoot '.codex/hooks.json')
+Copy-Item -LiteralPath (Join-Path $sourceRoot 'scripts/StateHook.psm1') -Destination (Join-Path $targetRoot 'scripts/StateHook.psm1')
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'scripts/Invoke-StateHook.ps1') -Destination (Join-Path $targetRoot 'scripts/Invoke-StateHook.ps1')
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'scripts/StateStore.psm1') -Destination (Join-Path $targetRoot 'scripts/StateStore.psm1')
 [IO.File]::WriteAllText((Join-Path $targetRoot '.gitignore'), ".codex/state/`r`n", [Text.UTF8Encoding]::new($false))
 
 & git -C $targetRoot init --quiet
 if ($LASTEXITCODE -ne 0) { throw 'Could not initialize the isolated Git repository.' }
-& git -C $targetRoot add -- .codex/hooks.json .gitignore scripts/Invoke-StateHook.ps1 scripts/StateStore.psm1
+& git -C $targetRoot add -- .codex/hooks.json .gitignore scripts/StateHook.psm1 scripts/Invoke-StateHook.ps1 scripts/StateStore.psm1
 if ($LASTEXITCODE -ne 0) { throw 'Could not stage isolated Hook test files.' }
 & git -C $targetRoot -c user.name='MyCodexAgent isolated test' -c user.email='mycodexagent-test@example.invalid' -c commit.gpgsign=false commit --quiet -m 'Prepare isolated MyCodexAgent Hook test'
 if ($LASTEXITCODE -ne 0) { throw 'Could not commit isolated Hook test files.' }

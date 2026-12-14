@@ -1,6 +1,8 @@
 # Isolated Codex Hook manual test
 
-This procedure tests the project-local Hook trust prompt without writing to the normal user Codex home or any existing project. It creates a fresh repository and a separate `CODEX_HOME` under the system temporary directory. Codex credentials, if needed, are entered through Codex in that temporary home and removed by cleanup; do not copy credentials from the regular Codex home.
+This procedure tests the project-local Hook trust prompt without writing to the normal user Codex home or any existing project. It creates a fresh repository and a separate `CODEX_HOME` as sibling directories directly under the current user's `%LOCALAPPDATA%`. It does not change ACLs on `%LOCALAPPDATA%`, other existing user directories, or the regular Codex home. Do not copy credentials from the regular Codex home.
+
+Before creating either directory, the helper checks `%LOCALAPPDATA%` and every ancestor for reparse points, resolvable trusted owners, and ACL rights that could change an ancestor's DACL/owner, replace a path component, or race creation in `%LOCALAPPDATA%`. Unresolvable ACL principals and nontrusted allow rules with relevant rights cause a fail-closed refusal. After creation, it verifies that each directory is a plain directory owned by the current user, then disables inherited ACLs and verifies the resulting rules before copying repository content. If any check cannot be completed, preparation fails closed and no ACL on an existing user directory is changed. Do not work around a refusal by loosening ACLs or moving the test to the system temporary directory; have the parent ACL reviewed through the normal project process.
 
 ## Prepare the disposable repository
 
@@ -10,7 +12,7 @@ From the repository root, run:
 pwsh -NoProfile -File docs/verification/Prepare-HookManualTest.ps1
 ```
 
-The script creates a unique temporary Git repository containing only `.codex/hooks.json`, `.gitignore`, `scripts/Invoke-StateHook.ps1`, and `scripts/StateStore.psm1`, then makes an isolated local commit. It also creates an empty temporary Codex home. Copy the emitted `repository`, `codexHome`, and `commit` values into the test notes. Do not push this repository.
+The script creates a unique disposable Git repository under `%LOCALAPPDATA%` containing only `.codex/hooks.json`, `.gitignore`, `scripts/Invoke-StateHook.ps1`, `scripts/StateHook.psm1`, and `scripts/StateStore.psm1`, then makes an isolated local commit. It also creates an empty sibling `CODEX_HOME`. Copy the emitted `repository`, `codexHome`, and `commit` values into the test notes. Verify both paths are beneath the current user's `%LOCALAPPDATA%` and are the helper's newly created paths. Do not push this repository.
 
 ## Trust and run the normal path
 
@@ -41,4 +43,4 @@ Record only: Windows build, `codex --version`, PowerShell version, isolated repo
 
 ## Restore / cleanup
 
-Exit Codex and close the PowerShell window using the temporary `CODEX_HOME`. Then run the emitted cleanup command. The cleanup helper refuses paths outside the system temporary directory and directories without its marker file. Confirm both emitted paths no longer exist. The script does not alter or remove the regular `%USERPROFILE%\.codex` directory.
+Exit Codex and close the PowerShell window using the temporary `CODEX_HOME`. Then run the emitted cleanup command. The cleanup helper accepts only a direct-child repository named exactly `MyCodexAgent-HookTest-<32 hex GUID>` and its matching `-CODEX_HOME` sibling. Before deletion it verifies both directory owners are the current user, both ACLs are protected and contain exactly the expected full-control principals, both marker files match, and neither tree contains reparse points. Confirm both emitted paths no longer exist. The script does not alter or remove the regular `%USERPROFILE%\.codex` directory, and it does not modify ACLs on pre-existing directories.

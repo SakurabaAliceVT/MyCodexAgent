@@ -4,12 +4,14 @@ BeforeAll {
 
 Describe 'Isolated Hook manual-test preparation' {
     It 'protects the temporary Codex home, escapes emitted commands, and refuses reparse-point cleanup' {
-        $testRoot = Join-Path ([IO.Path]::GetTempPath()) ("MyCodexAgent-HookTest-'" + [guid]::NewGuid().ToString('N'))
+        $manualTestBase = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
+        $testRoot = Join-Path $manualTestBase ('MyCodexAgent-HookTest-' + [guid]::NewGuid().ToString('N'))
         $json = & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -TestRoot $testRoot
         $LASTEXITCODE | Should -Be 0
         $prepared = ($json -join "`n") | ConvertFrom-Json
         $prepared.repository | Should -Be $testRoot
         $prepared.codexHome | Should -Be ($testRoot + '-CODEX_HOME')
+        (Test-Path -LiteralPath (Join-Path $testRoot 'scripts/StateHook.psm1') -PathType Leaf) | Should -BeTrue
 
         $expectedRootLiteral = $testRoot.Replace("'", "''")
         $expectedHomeLiteral = $prepared.codexHome.Replace("'", "''")
@@ -26,8 +28,12 @@ Describe 'Isolated Hook manual-test preparation' {
         $homeAcl.AreAccessRulesProtected | Should -BeTrue
         $repositoryAcl = Get-Acl -LiteralPath $prepared.repository
         $repositoryAcl.AreAccessRulesProtected | Should -BeTrue
+        $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        foreach ($acl in @($homeAcl, $repositoryAcl)) {
+            ([Security.Principal.NTAccount]::new($acl.Owner).Translate([Security.Principal.SecurityIdentifier]).Value) | Should -Be $currentSid
+        }
         $allowedSids = @(
-            [Security.Principal.WindowsIdentity]::GetCurrent().User.Value,
+            $currentSid,
             'S-1-5-18',
             'S-1-5-32-544'
         )
@@ -53,14 +59,9 @@ Describe 'Isolated Hook manual-test preparation' {
         (Test-Path -LiteralPath $prepared.codexHome -PathType Container) | Should -BeTrue
 
         Remove-Item -LiteralPath $linkPath -Force
-        & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -Cleanup -TestRoot $testRoot
-        $LASTEXITCODE | Should -Be 0
-        (Test-Path -LiteralPath $prepared.repository) | Should -BeFalse
-        (Test-Path -LiteralPath $prepared.codexHome) | Should -BeFalse
-        (Test-Path -LiteralPath $sentinel) | Should -BeTrue
 
         $junctionTarget = Join-Path $TestDrive 'hook-root-junction-target'
-        $junctionPath = Join-Path ([IO.Path]::GetTempPath()) ('MyCodexAgent-HookTest-junction-' + [guid]::NewGuid().ToString('N'))
+        $junctionPath = Join-Path $manualTestBase ('MyCodexAgent-HookTest-' + [guid]::NewGuid().ToString('N'))
         $junctionHome = $junctionPath + '-CODEX_HOME'
         $null = New-Item -ItemType Directory -Path $junctionTarget
         [IO.File]::WriteAllText((Join-Path $junctionTarget '.mycodexagent-hook-test'), 'MyCodexAgent isolated Hook test repository')
@@ -77,5 +78,57 @@ Describe 'Isolated Hook manual-test preparation' {
         Remove-Item -LiteralPath $junctionPath -Force
         Remove-Item -LiteralPath $junctionHome -Recurse -Force
         Remove-Item -LiteralPath $junctionTarget -Recurse -Force
+
+        $collisionTarget = Join-Path $TestDrive 'hook-creation-race-target'
+        $null = New-Item -ItemType Directory -Path $collisionTarget
+        $collisionSentinel = Join-Path $collisionTarget 'must-survive.txt'
+        [IO.File]::WriteAllText($collisionSentinel, 'preserve')
+        $collisionPath = Join-Path $manualTestBase ('MyCodexAgent-HookTest-' + [guid]::NewGuid().ToString('N'))
+        $collisionHome = $collisionPath + '-CODEX_HOME'
+        $null = New-Item -ItemType Junction -Path $collisionPath -Target $collisionTarget
+        $collisionRejected = & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -TestRoot $collisionPath 2>&1
+        $LASTEXITCODE | Should -Not -Be 0
+        ($collisionRejected -join "`n") | Should -Match 'already exists'
+        (Test-Path -LiteralPath $collisionSentinel -PathType Leaf) | Should -BeTrue
+        (Test-Path -LiteralPath $collisionHome) | Should -BeFalse
+        Remove-Item -LiteralPath $collisionPath -Force
+        Remove-Item -LiteralPath $collisionTarget -Recurse -Force
+
+        $invalidName = Join-Path $manualTestBase ('MyCodexAgent-HookTest-invalid-' + [guid]::NewGuid().ToString('N'))
+        $invalidHome = $invalidName + '-CODEX_HOME'
+        $null = New-Item -ItemType Directory -Path $invalidName
+        $null = New-Item -ItemType Directory -Path $invalidHome
+        [IO.File]::WriteAllText((Join-Path $invalidName '.mycodexagent-hook-test'), 'MyCodexAgent isolated Hook test repository')
+        [IO.File]::WriteAllText((Join-Path $invalidHome '.mycodexagent-codex-home'), 'MyCodexAgent isolated Codex home')
+        $invalidNameRejected = & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -Cleanup -TestRoot $invalidName 2>&1
+        $LASTEXITCODE | Should -Not -Be 0
+        ($invalidNameRejected -join "`n") | Should -Match 'exact MyCodexAgent-HookTest'
+        (Test-Path -LiteralPath $invalidName) | Should -BeTrue
+        Remove-Item -LiteralPath $invalidName -Recurse -Force
+        Remove-Item -LiteralPath $invalidHome -Recurse -Force
+
+        & "$env:SystemRoot\System32\icacls.exe" $testRoot '/grant' '*S-1-5-32-545:(M)' | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        $unsafeAclRejected = & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -Cleanup -TestRoot $testRoot 2>&1
+        $LASTEXITCODE | Should -Not -Be 0
+        ($unsafeAclRejected -join "`n") | Should -Match 'unexpected access rule'
+        (Test-Path -LiteralPath $testRoot) | Should -BeTrue
+        & "$env:SystemRoot\System32\icacls.exe" $testRoot '/remove:g' '*S-1-5-32-545' | Out-Null
+        $LASTEXITCODE | Should -Be 0
+
+        & "$env:SystemRoot\System32\icacls.exe" $testRoot '/inheritance:e' | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        $inheritedAclRejected = & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -Cleanup -TestRoot $testRoot 2>&1
+        $LASTEXITCODE | Should -Not -Be 0
+        ($inheritedAclRejected -join "`n") | Should -Match 'inherited ACLs'
+        (Test-Path -LiteralPath $testRoot) | Should -BeTrue
+        & "$env:SystemRoot\System32\icacls.exe" $testRoot '/inheritance:r' | Out-Null
+        $LASTEXITCODE | Should -Be 0
+
+        & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -Cleanup -TestRoot $testRoot
+        $LASTEXITCODE | Should -Be 0
+        (Test-Path -LiteralPath $prepared.repository) | Should -BeFalse
+        (Test-Path -LiteralPath $prepared.codexHome) | Should -BeFalse
+        (Test-Path -LiteralPath $sentinel) | Should -BeTrue
     }
 }
