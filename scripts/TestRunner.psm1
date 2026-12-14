@@ -309,6 +309,8 @@ function Invoke-RepositoryTestRunner {
     $pythonPaths = @($preflightResult.PythonPaths)
     $templateEvidence = $preflightResult.TemplateEvidence
 
+    $pesterStageCommand = if ($PesterStageResolver) { & $PesterStageResolver } else { Get-Command -Name Invoke-PesterQualityStage -ErrorAction Stop }
+    if ($null -eq $pesterStageCommand) { throw 'The Pester quality stage could not be resolved.' }
     if ($PesterStage) {
         $pesterResult = & $PesterStage $ScriptsDirectory $repositoryRoot $evidenceDirectory $powerShellPaths $powerShellTargets
         $result = $pesterResult.Result
@@ -318,8 +320,6 @@ function Invoke-RepositoryTestRunner {
         $coveragePath = $pesterResult.CoveragePath
     }
     else {
-        $pesterStageCommand = if ($PesterStageResolver) { & $PesterStageResolver } else { Get-Command -Name Invoke-PesterQualityStage -ErrorAction Stop }
-        if ($null -eq $pesterStageCommand) { throw 'The Pester quality stage could not be resolved.' }
         $pesterResult = & $pesterStageCommand -ScriptsDirectory $ScriptsDirectory -RepositoryRoot $repositoryRoot -EvidenceDirectory $evidenceDirectory -PowerShellPaths $powerShellPaths -PowerShellTargets $powerShellTargets
         $result = $pesterResult.Result
         $testValidation = $pesterResult.TestValidation

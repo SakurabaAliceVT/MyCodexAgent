@@ -167,20 +167,18 @@ Describe 'Test runner command and process boundaries' {
             }
         }
         $pesterResult = [pscustomobject]@{ Result = [pscustomobject]@{ FailedCount = 0 }; TestValidation = [pscustomobject]@{ IsValid = $true; Errors = @() }; CoverageValidation = [pscustomobject]@{ IsValid = $true; Errors = @(); Metrics = @() }; TestResultPath = 'pester.xml'; CoveragePath = 'coverage.xml' }
-        $stageResolver = {
-            {
-                param($ScriptsDirectory, $RepositoryRoot, $EvidenceDirectory, $PowerShellPaths, $PowerShellTargets)
-                $ScriptsDirectory | Should -Be (Join-Path $PSScriptRoot '..\scripts')
-                [IO.Path]::GetFullPath($RepositoryRoot) | Should -Be ([IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot)))
-                $PowerShellPaths | Should -Contain 'scripts/TestRunner.psm1'
-                $PowerShellTargets.Count | Should -Be 1
-                Test-Path -LiteralPath $EvidenceDirectory -PathType Container | Should -BeTrue
-                $pesterResult
-            }
+        $pesterStage = {
+            param($ScriptsDirectory, $RepositoryRoot, $EvidenceDirectory, $PowerShellPaths, $PowerShellTargets)
+            $ScriptsDirectory | Should -Be (Join-Path $PSScriptRoot '..\scripts')
+            [IO.Path]::GetFullPath($RepositoryRoot) | Should -Be ([IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot)))
+            $PowerShellPaths | Should -Contain 'scripts/TestRunner.psm1'
+            $PowerShellTargets.Count | Should -Be 1
+            Test-Path -LiteralPath $EvidenceDirectory -PathType Container | Should -BeTrue
+            $pesterResult
         }
         $python = { [pscustomobject]@{ TestValidation = [pscustomobject]@{ IsValid = $true; Errors = @() }; CoverageValidation = [pscustomobject]@{ IsValid = $true; Errors = @(); Metrics = @() }; TestsPassed = $true } }
 
-        $result = Invoke-RepositoryTestRunner -ScriptsDirectory (Join-Path $PSScriptRoot '..\scripts') -Preflight $preflight -PesterStageResolver $stageResolver -PythonStage $python
+        $result = Invoke-RepositoryTestRunner -ScriptsDirectory (Join-Path $PSScriptRoot '..\scripts') -Preflight $preflight -PesterStage $pesterStage -PythonStage $python
 
         $result | Should -Be 1 -Because 'an injected preflight does not supply the real template evidence report'
     }
