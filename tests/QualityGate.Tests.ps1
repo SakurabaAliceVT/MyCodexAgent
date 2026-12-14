@@ -312,4 +312,62 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $Classification.IsText | Should -BeFalse
         $Classification.SecretScanContent | Should -Match $Secret
     }
+
+    It 'validates evidence for every supported template verification method and raw report integrity' {
+        $Root = Join-Path $TestDrive 'template-evidence'
+        $null = New-Item -ItemType Directory -Path $Root
+        $Commit = 'a' * 40
+        $RunId = 'run-123'
+        $Definitions = @(
+            @{ path='templates/app'; method='application-quality'; metrics=@{ testsDiscovered=1; testsRun=1; testsPassed=1; testsFailed=0; coverageStatementsCovered=2; coverageStatementsTotal=2; coverageBranchesCovered=1; coverageBranchesTotal=1; coverageFunctionsCovered=1; coverageFunctionsTotal=1 } },
+            @{ path='templates/config'; method='consumer-configuration'; metrics=@{ syntaxParsePassed=1; consumerLoadPassed=1; consumerAssertionsPassed=1; consumerAssertionsFailed=0 } },
+            @{ path='templates/docs'; method='markdown-reference'; metrics=@{ markdownParsed=1; localLinksChecked=1; localLinksBroken=0 } },
+            @{ path='templates/ignore'; method='ignore-semantics'; metrics=@{ ignoredPathsExpected=1; ignoredPathsObserved=1; retainedPathsExpected=1; retainedPathsObserved=1; unexpectedTrackedPaths=0 } },
+            @{ path='templates/fixture'; method='fixture-consumer'; metrics=@{ consumerLoaded=1; consumerAssertionsPassed=1; consumerAssertionsFailed=0 } }
+        )
+        $Contracts = foreach ($Definition in $Definitions) { [pscustomobject]@{ path=$Definition.path; method_id=$Definition.method; required_metrics=(@($Definition.metrics.Keys | Sort-Object) -join ';') } }
+        $ContractPath = Join-Path $Root 'contract.csv'
+        $Contracts | Export-Csv -LiteralPath $ContractPath -NoTypeInformation
+        $Rows = foreach ($Definition in $Definitions) {
+            $Raw = [ordered]@{ path=$Definition.path; commit=$Commit; runId=$RunId; methodId=$Definition.method; tool='validator'; toolVersion='1.0.0'; result='pass'; metrics=$Definition.metrics }
+            $RawPath = Join-Path $Root ($Definition.path.Replace('/', '_') + '.json')
+            $RawJson = ConvertTo-Json -InputObject $Raw -Compress -Depth 8
+            [IO.File]::WriteAllText($RawPath, $RawJson, [Text.UTF8Encoding]::new($false))
+            [pscustomobject]@{ path=$Definition.path; commit=$Commit; runId=$RunId; methodId=$Definition.method; tool='validator'; toolVersion='1.0.0'; result='pass'; metrics=$Definition.metrics; rawReport=@{ path=[IO.Path]::GetFileName($RawPath); sha256=(Get-FileHash $RawPath -Algorithm SHA256).Hash.ToLowerInvariant() } }
+        }
+        $ReportPath = Join-Path $Root 'report.json'
+        $Report = @{ schemaVersion=1; status='complete'; commit=$Commit; runId=$RunId; results=@($Rows) }
+        $Report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+
+        $Valid = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Definitions.path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
+
+        $Valid.IsValid | Should -BeTrue -Because ($Valid.Errors -join '; ')
+        $Valid.VerifiedCount | Should -Be 5
+        $Report.results[0].rawReport.sha256 = '0' * 64
+        $Report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        $Tampered = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Definitions.path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
+        $Tampered.IsValid | Should -BeFalse
+        $Tampered.Errors -join ' ' | Should -Match 'SHA-256'
+    }
+
+    It 'rejects missing, malformed, mismatched, skipped, and incomplete Python test reports' {
+        $ReportPath = Join-Path $TestDrive 'python-tests.json'
+        $Commit = 'b' * 40
+        $ValidReport = @{ schemaVersion=1; commit=$Commit; discovered=@('test_parser.a','test_parser.b'); testsRun=2; failures=0; errors=0; skipped=0; expectedFailures=0; unexpectedSuccesses=0; manifestErrors=@() }
+        (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.a') -ExpectedCommit $Commit).IsValid | Should -BeFalse
+        $ValidReport | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        $Good = Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.a','test_parser.b') -ExpectedCommit $Commit
+        $Good.IsValid | Should -BeTrue -Because ($Good.Errors -join '; ')
+        $Good.Passed | Should -Be 2
+        $ValidReport.skipped = 1
+        $ValidReport | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        $Skipped = Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.a','test_parser.b') -ExpectedCommit $Commit
+        $Skipped.IsValid | Should -BeFalse
+        $Skipped.Skipped | Should -Be 1
+        $ValidReport.skipped = 0; $ValidReport.discovered = @('test_parser.a','test_parser.a')
+        $ValidReport | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+        (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.a','test_parser.b') -ExpectedCommit $Commit).Errors -join ' ' | Should -Match 'duplicate|match'
+        Set-Content -LiteralPath $ReportPath -Value '{broken' -Encoding utf8
+        (Get-PythonTestReportValidation -ReportPath $ReportPath -RequiredTests @('test_parser.a') -ExpectedCommit $Commit).IsValid | Should -BeFalse
+    }
 }

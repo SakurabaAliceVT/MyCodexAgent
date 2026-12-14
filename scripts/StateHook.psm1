@@ -15,6 +15,29 @@ function ConvertTo-StateHookResponse {
     }
 }
 
+function Test-StateHookStatePath {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Repository,
+        [Parameter(Mandatory)][string]$StateRoot
+    )
+
+    $relativeStateRoot = [IO.Path]::GetRelativePath([IO.Path]::GetFullPath($Repository), [IO.Path]::GetFullPath($StateRoot))
+    return ($relativeStateRoot -replace '\\', '/') -ceq '.codex/state'
+}
+
+function Assert-StateHookStatePath {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Repository,
+        [Parameter(Mandatory)][string]$StateRoot
+    )
+
+    if (-not (Test-StateHookStatePath -Repository $Repository -StateRoot $StateRoot)) {
+        throw 'State path escaped the repository.'
+    }
+}
+
 function Invoke-StateHookValidation {
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$HookEvent)
@@ -41,10 +64,7 @@ function Invoke-StateHookValidation {
         $stateRoot = Join-Path $repository '.codex/state'
         $source = if ($HookEvent.Contains('source')) { [string]$HookEvent['source'] } else { '' }
         $isFreshStartup = $HookEvent.hook_event_name -ceq 'SessionStart' -and $source -ceq 'startup'
-        $relativeStateRoot = [IO.Path]::GetRelativePath($repository, [IO.Path]::GetFullPath($stateRoot))
-        if (($relativeStateRoot -replace '\\', '/') -cne '.codex/state') {
-            throw 'State path escaped the repository.'
-        }
+        Assert-StateHookStatePath -Repository $repository -StateRoot $stateRoot
 
         $trackedState = @(& git -C $repository ls-files -- '.codex/state/' 2>$null)
         if ($trackedState.Count -gt 0) {
@@ -66,9 +86,13 @@ function Invoke-StateHookValidation {
 
         $status = Test-WorkState -StateRoot $stateRoot -WorkId $workId
         if (-not $status.IsValid -and $isFreshStartup -and $status.Error -ceq 'Current state is missing.' -and -not (Test-Path -LiteralPath (Join-Path $stateRoot "$workId.previous.json"))) {
-            $branch = @(& git -C $repository branch --show-current 2>$null) | Select-Object -First 1
-            $commit = @(& git -C $repository rev-parse HEAD 2>$null) | Select-Object -First 1
-            if ([string]::IsNullOrWhiteSpace($branch) -or [string]::IsNullOrWhiteSpace($commit)) {
+            $branchLines = @(& git -C $repository branch --show-current 2>$null)
+            $branchExitCode = $LASTEXITCODE
+            $branch = $branchLines | Select-Object -First 1
+            $commitLines = @(& git -C $repository rev-parse HEAD 2>$null)
+            $commitExitCode = $LASTEXITCODE
+            $commit = $commitLines | Select-Object -First 1
+            if ($branchExitCode -ne 0 -or $commitExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($branch) -or [string]::IsNullOrWhiteSpace($commit)) {
                 throw 'A new session needs an attached Git branch and commit before its initial state can be recorded.'
             }
 

@@ -51,6 +51,8 @@ Describe 'MyCodexAgent lifecycle hook' {
 
     It 'creates a minimal unapproved state only for a new startup session' {
         Remove-Item -LiteralPath $StateRoot -Recurse -Force
+        & git -C $ProjectRoot -c user.name='MyCodexAgent Hook test' -c user.email='hook-test@example.invalid' -c commit.gpgsign=false commit --allow-empty --quiet -m 'Hook startup test baseline'
+        $LASTEXITCODE | Should -Be 0
         $result = Invoke-TestHook -RepositoryRoot $ProjectRoot -SessionId 'session_new' -Source 'startup'
 
         $result.ExitCode | Should -Be 0
@@ -110,15 +112,25 @@ Describe 'MyCodexAgent lifecycle hook' {
     It 'returns a structured denial for malformed event data in the in-process handler' {
         $response = Invoke-StateHookValidation -HookEvent ([ordered]@{ session_id = '../escape'; cwd = $ProjectRoot; hook_event_name = 'SessionStart' })
 
-        $response.continue | Should -BeFalse
+        $response.continue | Should -BeFalse -Because $response.stopReason
         $response.stopReason | Should -Match 'unsupported format'
         $response.systemMessage | Should -Be $response.stopReason
+    }
+
+    It 'accepts only the canonical state directory below the repository root' {
+        InModuleScope StateHook {
+            $repository = [IO.Path]::GetFullPath((Join-Path $TestDrive 'path-check'))
+            (Test-StateHookStatePath -Repository $repository -StateRoot (Join-Path $repository '.codex/state')) | Should -BeTrue
+            (Test-StateHookStatePath -Repository $repository -StateRoot (Join-Path $repository '..\outside\state')) | Should -BeFalse
+            { Assert-StateHookStatePath -Repository $repository -StateRoot (Join-Path $repository '.codex/state') } | Should -Not -Throw
+            { Assert-StateHookStatePath -Repository $repository -StateRoot (Join-Path $repository '..\outside\state') } | Should -Throw '*State path escaped the repository*'
+        }
     }
 
     It 'validates a healthy state in-process before the protocol adapter is invoked' {
         $state = [ordered]@{ workId = 'session_direct'; branch = 'codex/test'; commit = 'abc'; policyRevision = 'v1'; phase = 'test'; tasks = @(); nextAction = 'continue'; approvals = @() }
         Save-WorkState -StateRoot $StateRoot -WorkId 'session_direct' -State $state -Confirm:$false
-        foreach ($eventName in @('SessionStart', 'PreCompact', 'SessionEnd')) {
+        foreach ($eventName in @('SessionStart', 'PreCompact', 'PostCompact', 'SessionEnd')) {
             $hookEvent = [ordered]@{ session_id = 'session_direct'; cwd = $ProjectRoot; hook_event_name = $eventName }
             if ($eventName -eq 'SessionStart') { $hookEvent.source = 'resume' }
 
@@ -137,5 +149,142 @@ Describe 'MyCodexAgent lifecycle hook' {
         $exitCode | Should -Be 0
         $outputLines.Count | Should -Be 1
         ($outputLines[0] | ConvertFrom-Json).continue | Should -BeFalse
+    }
+
+    It 'fails closed for every non-startup lifecycle event when the state directory is missing' {
+        Remove-Item -LiteralPath $StateRoot -Recurse -Force
+        foreach ($eventName in @('SessionStart', 'PreCompact', 'PostCompact', 'SessionEnd')) {
+            $hookEvent = [ordered]@{ session_id = 'session_resume'; cwd = $ProjectRoot; hook_event_name = $eventName }
+            if ($eventName -eq 'SessionStart') { $hookEvent.source = 'resume' }
+
+            $response = Invoke-StateHookValidation -HookEvent $hookEvent
+
+            $response.continue | Should -BeFalse -Because "$eventName must not initialize state implicitly"
+            $response.stopReason | Should -Match 'State directory is missing'
+        }
+        (Test-Path -LiteralPath (Join-Path $ProjectRoot '.codex/state/session_resume.json')) | Should -BeFalse
+    }
+
+    It 'fails closed for an empty event, missing fields, invalid session identifiers, and a non-repository cwd' {
+        $empty = Invoke-StateHookValidation -HookEvent ([ordered]@{})
+        $empty.continue | Should -BeFalse
+        $empty.stopReason | Should -Match 'missing session_id'
+
+        foreach ($missingKey in @('session_id', 'cwd', 'hook_event_name')) {
+            $hookEvent = [ordered]@{ session_id = 'valid_session'; cwd = $ProjectRoot; hook_event_name = 'PreCompact' }
+            $hookEvent.Remove($missingKey)
+            $response = Invoke-StateHookValidation -HookEvent $hookEvent
+            $response.continue | Should -BeFalse
+            $response.stopReason | Should -Match "missing $missingKey"
+        }
+
+        $invalidSession = Invoke-StateHookValidation -HookEvent ([ordered]@{ session_id = 'bad/id'; cwd = $ProjectRoot; hook_event_name = 'SessionStart' })
+        $invalidSession.continue | Should -BeFalse
+        $invalidSession.stopReason | Should -Match 'unsupported format'
+
+        $outside = Invoke-StateHookValidation -HookEvent ([ordered]@{ session_id = 'valid_session'; cwd = $TestDrive; hook_event_name = 'PreCompact' })
+        $outside.continue | Should -BeFalse
+        $outside.stopReason | Should -Match 'Cannot resolve repository root'
+    }
+
+    It 'fails closed when state reading throws an access or I/O error' {
+        Mock Test-WorkState -ModuleName StateHook { throw 'synthetic state read access failure' }
+        $response = Invoke-StateHookValidation -HookEvent ([ordered]@{ session_id = 'session_io'; cwd = $ProjectRoot; hook_event_name = 'SessionEnd' })
+
+        $response.continue | Should -BeFalse
+        $response.stopReason | Should -Match 'synthetic state read access failure'
+    }
+
+    It 'initializes state in-process only for a committed startup event' {
+        & git -C $ProjectRoot -c user.name='MyCodexAgent Hook test' -c user.email='hook-test@example.invalid' -c commit.gpgsign=false commit --allow-empty --quiet -m 'Hook startup test baseline'
+        $LASTEXITCODE | Should -Be 0
+        Remove-Item -LiteralPath $StateRoot -Recurse -Force
+        $response = Invoke-StateHookValidation -HookEvent ([ordered]@{ session_id = 'session_inprocess_startup'; cwd = $ProjectRoot; hook_event_name = 'SessionStart'; source = 'startup' })
+
+        $response.continue | Should -BeTrue
+        (Test-WorkState -StateRoot (Join-Path $ProjectRoot '.codex/state') -WorkId 'session_inprocess_startup').IsValid | Should -BeTrue
+    }
+
+    It 'rejects tracked and unignored state in-process' {
+        $state = [ordered]@{ workId = 'session_policy'; branch = 'codex/test'; commit = 'abc'; policyRevision = 'v1'; phase = 'test'; tasks = @(); nextAction = 'continue'; approvals = @() }
+        Save-WorkState -StateRoot $StateRoot -WorkId 'session_policy' -State $state -Confirm:$false
+        & git -C $ProjectRoot add -f -- '.codex/state/session_policy.json'
+        $LASTEXITCODE | Should -Be 0
+        $tracked = Invoke-StateHookValidation -HookEvent ([ordered]@{ session_id = 'session_policy'; cwd = $ProjectRoot; hook_event_name = 'SessionEnd' })
+        $tracked.continue | Should -BeFalse
+        $tracked.stopReason | Should -Match 'must not be tracked'
+
+        & git -C $ProjectRoot rm --cached --quiet -- '.codex/state/session_policy.json'
+        $LASTEXITCODE | Should -Be 0
+        Set-Content -LiteralPath (Join-Path $ProjectRoot '.gitignore') -Value 'other/' -NoNewline
+        $unignored = Invoke-StateHookValidation -HookEvent ([ordered]@{ session_id = 'session_policy'; cwd = $ProjectRoot; hook_event_name = 'SessionEnd' })
+        $unignored.continue | Should -BeFalse
+        $unignored.stopReason | Should -Match 'must be ignored by Git'
+    }
+
+    It 'requests explicit restoration for a damaged current generation with a valid previous generation in-process' {
+        $first = [ordered]@{ workId = 'session_restore'; branch = 'codex/test'; commit = 'one'; policyRevision = 'v1'; phase = 'one'; tasks = @(); nextAction = 'continue'; approvals = @() }
+        $second = [ordered]@{ workId = 'session_restore'; branch = 'codex/test'; commit = 'two'; policyRevision = 'v1'; phase = 'two'; tasks = @(); nextAction = 'continue'; approvals = @() }
+        Save-WorkState -StateRoot $StateRoot -WorkId 'session_restore' -State $first -Confirm:$false
+        Save-WorkState -StateRoot $StateRoot -WorkId 'session_restore' -State $second -Confirm:$false
+        [IO.File]::WriteAllText((Join-Path $StateRoot 'session_restore.json'), '{broken', [Text.UTF8Encoding]::new($false))
+        $response = Invoke-StateHookValidation -HookEvent ([ordered]@{ session_id = 'session_restore'; cwd = $ProjectRoot; hook_event_name = 'PostCompact' })
+
+        $response.continue | Should -BeFalse
+        $response.stopReason | Should -Match 'previous generation is readable'
+    }
+
+    It 'denies a damaged current generation when no valid previous generation can be read' {
+        $state = [ordered]@{ workId = 'session_no_previous'; branch = 'codex/test'; commit = 'one'; policyRevision = 'v1'; phase = 'one'; tasks = @(); nextAction = 'continue'; approvals = @() }
+        Save-WorkState -StateRoot $StateRoot -WorkId 'session_no_previous' -State $state -Confirm:$false
+        Remove-Item -LiteralPath (Join-Path $StateRoot 'session_no_previous.previous.json') -ErrorAction SilentlyContinue
+        [IO.File]::WriteAllText((Join-Path $StateRoot 'session_no_previous.json'), '{broken', [Text.UTF8Encoding]::new($false))
+        $response = Invoke-StateHookValidation -HookEvent ([ordered]@{ session_id = 'session_no_previous'; cwd = $ProjectRoot; hook_event_name = 'SessionEnd' })
+
+        $response.continue | Should -BeFalse
+        $response.stopReason | Should -Match 'invalid and no previous generation exists'
+    }
+
+    It 'converts a non-object protocol payload and input-reader exceptions into denial responses' {
+        foreach ($raw in @('null', '"event"', '42', '')) {
+            $outputLines = [Collections.Generic.List[string]]::new()
+            $exitCode = Invoke-StateHookProtocol -ReadInput { $raw } -WriteOutput { param($line) $outputLines.Add($line) }
+            $exitCode | Should -Be 0
+            $outputLines.Count | Should -Be 1
+            ($outputLines[0] | ConvertFrom-Json).continue | Should -BeFalse
+        }
+
+        $outputLines = [Collections.Generic.List[string]]::new()
+        $exitCode = Invoke-StateHookProtocol -ReadInput { throw 'synthetic stdin failure' } -WriteOutput { param($line) $outputLines.Add($line) }
+        $exitCode | Should -Be 0
+        $outputLines.Count | Should -Be 1
+        $response = $outputLines[0] | ConvertFrom-Json
+        $response.continue | Should -BeFalse
+        $response.stopReason | Should -Match 'synthetic stdin failure'
+    }
+
+    It 'propagates output-writer failures because no protocol response can be delivered' {
+        { Invoke-StateHookProtocol -ReadInput { '{' } -WriteOutput { throw 'synthetic stdout failure' } } | Should -Throw '*synthetic stdout failure*'
+    }
+
+    It 'writes a positive protocol response after validating a healthy lifecycle event' {
+        $state = [ordered]@{ workId = 'session_protocol'; branch = 'codex/test'; commit = 'abc'; policyRevision = 'v1'; phase = 'test'; tasks = @(); nextAction = 'continue'; approvals = @() }
+        Save-WorkState -StateRoot $StateRoot -WorkId 'session_protocol' -State $state -Confirm:$false
+        $payload = ConvertTo-Json -InputObject ([ordered]@{ session_id = 'session_protocol'; cwd = $ProjectRoot; hook_event_name = 'PostCompact' }) -Compress
+        $outputLines = [Collections.Generic.List[string]]::new()
+        $exitCode = Invoke-StateHookProtocol -ReadInput { $payload } -WriteOutput { param($line) $outputLines.Add($line) }
+
+        $exitCode | Should -Be 0
+        $outputLines.Count | Should -Be 1
+        ($outputLines[0] | ConvertFrom-Json).continue | Should -BeTrue
+    }
+
+    It 'does not fabricate an initial state when startup has no committed Git revision' {
+        Remove-Item -LiteralPath $StateRoot -Recurse -Force
+        $response = Invoke-StateHookValidation -HookEvent ([ordered]@{ session_id = 'session_uncommitted'; cwd = $ProjectRoot; hook_event_name = 'SessionStart'; source = 'startup' })
+
+        $response.continue | Should -BeFalse
+        $response.stopReason | Should -Match 'attached Git branch and commit'
+        (Test-Path -LiteralPath (Join-Path $ProjectRoot '.codex/state/session_uncommitted.json')) | Should -BeFalse
     }
 }

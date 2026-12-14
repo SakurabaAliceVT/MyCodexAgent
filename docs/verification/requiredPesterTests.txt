@@ -57,6 +57,8 @@ Quality report validation.rejects missing required tests, skipped tests, and dec
 Quality report validation.rejects omitted targets, missed metrics, empty metrics, and duplicate report sources
 Quality report validation.rejects unknown and duplicate tests and malformed or missing NUnit reports
 Quality report validation.rejects unregistered tracked code and exclusions without a reason
+Quality report validation.validates evidence for every supported template verification method and raw report integrity
+Quality report validation.rejects missing, malformed, mismatched, skipped, and incomplete Python test reports
 Quality report validation.requires nonempty instruction, line, and method metrics for every expected source
 Quality report validation.classifies executable modules and configuration templates by their actual role
 Quality report validation.scans recognized binary data for credential-shaped ASCII without exposing values
@@ -72,6 +74,7 @@ Cross-language product code inventory detection.accepts a registered JavaScript 
 Isolated Hook manual-test preparation.protects the temporary Codex home, escapes emitted commands, and refuses reparse-point cleanup
 Quality test-run evidence isolation.creates a unique invocation directory below the configured evidence root
 Quality test-run evidence isolation.binds quality evidence to one exact commit and rejects tracked or untracked worktree changes
+Quality test-run evidence isolation.distinguishes a real clean Git worktree from tracked and untracked changes
 Quality test-run evidence isolation.defaults to an invocation-specific child of the system temporary evidence root
 Quality test-run evidence isolation.fails when the configured evidence root is a file
 Quality test-run evidence isolation.honors WhatIf and does not create an evidence run directory
@@ -81,6 +84,7 @@ Quality test-run evidence isolation.fails the combined gate when required Pester
 Quality test-run evidence isolation.fails closed before running tests when preflight validation fails
 Quality test-run evidence isolation.fails the combined gate when Python tests or their report fail validation
 Quality test-run evidence isolation.fails the combined gate when template evidence is invalid
+Quality test-run evidence isolation.fails the integrated runner when the real template evidence validator finds no report
 Quality test-run evidence isolation.keeps template evidence output inside the isolated run even if a shared override is set
 Quality test-run evidence isolation.builds the Pester run configuration and validates both generated reports through injected tools
 Quality test-run evidence isolation.runs the Python coverage stage and validates test and coverage reports through injected tools
@@ -94,4 +98,16 @@ Quality test-run evidence isolation.fails the Python stage when the coverage com
 MyCodexAgent lifecycle hook.returns a structured denial for malformed event data in the in-process handler
 MyCodexAgent lifecycle hook.validates a healthy state in-process before the protocol adapter is invoked
 MyCodexAgent lifecycle hook.uses injected protocol streams and returns a failure-safe JSON response
+MyCodexAgent lifecycle hook.accepts only the canonical state directory below the repository root
+MyCodexAgent lifecycle hook.fails closed for every non-startup lifecycle event when the state directory is missing
+MyCodexAgent lifecycle hook.fails closed for an empty event, missing fields, invalid session identifiers, and a non-repository cwd
+MyCodexAgent lifecycle hook.fails closed when state reading throws an access or I/O error
+MyCodexAgent lifecycle hook.initializes state in-process only for a committed startup event
+MyCodexAgent lifecycle hook.rejects tracked and unignored state in-process
+MyCodexAgent lifecycle hook.requests explicit restoration for a damaged current generation with a valid previous generation in-process
+MyCodexAgent lifecycle hook.denies a damaged current generation when no valid previous generation can be read
+MyCodexAgent lifecycle hook.converts a non-object protocol payload and input-reader exceptions into denial responses
+MyCodexAgent lifecycle hook.propagates output-writer failures because no protocol response can be delivered
+MyCodexAgent lifecycle hook.writes a positive protocol response after validating a healthy lifecycle event
+MyCodexAgent lifecycle hook.does not fabricate an initial state when startup has no committed Git revision
 Python test report strict validation.rejects missing attributes, noninteger and negative counters, duplicate or missing identifiers, invalid manifests, and commit mismatch

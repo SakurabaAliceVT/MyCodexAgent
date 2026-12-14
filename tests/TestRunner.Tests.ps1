@@ -2,6 +2,7 @@ BeforeAll {
     $script:PreviousPythonExecutable = $env:MYCODEXAGENT_PYTHON
     Remove-Item Env:MYCODEXAGENT_PYTHON -ErrorAction SilentlyContinue
     Import-Module (Join-Path $PSScriptRoot '..\scripts\TestRunner.psm1') -Force
+    Import-Module (Join-Path $PSScriptRoot '..\scripts\QualityGate.psm1') -Force
 
     function Get-FakeRunnerPreflight {
         return [pscustomobject]@{
@@ -98,6 +99,31 @@ Describe 'Quality test-run evidence isolation' {
         (Get-QualityRepositoryState -RepositoryRoot $TestDrive -ProcessInvoker $invalidHead).IsClean | Should -BeFalse
     }
 
+    It 'distinguishes a real clean Git worktree from tracked and untracked changes' {
+        $repositoryRoot = Join-Path $TestDrive 'real-git-state'
+        $null = New-Item -ItemType Directory -Path $repositoryRoot
+        & git -C $repositoryRoot init --quiet
+        & git -C $repositoryRoot config user.name 'MyCodexAgent test'
+        & git -C $repositoryRoot config user.email 'mycodexagent-test@example.invalid'
+        [IO.File]::WriteAllText((Join-Path $repositoryRoot 'tracked.txt'), 'initial')
+        & git -C $repositoryRoot add -- tracked.txt
+        & git -C $repositoryRoot -c commit.gpgsign=false commit --quiet -m 'isolated test baseline'
+        if ($LASTEXITCODE -ne 0) { throw 'Could not create the isolated repository commit.' }
+
+        $clean = Get-QualityRepositoryState -RepositoryRoot $repositoryRoot
+        $clean.IsClean | Should -BeTrue
+        $clean.Commit | Should -Be ((& git -C $repositoryRoot rev-parse HEAD).Trim())
+
+        [IO.File]::WriteAllText((Join-Path $repositoryRoot 'tracked.txt'), 'modified')
+        [IO.File]::WriteAllText((Join-Path $repositoryRoot 'untracked.txt'), 'new')
+        $dirty = Get-QualityRepositoryState -RepositoryRoot $repositoryRoot
+
+        $dirty.IsClean | Should -BeFalse
+        $dirty.ChangedPaths.Count | Should -Be 2
+        $dirty.ChangedPaths | Should -Contain ' M tracked.txt'
+        $dirty.ChangedPaths | Should -Contain '?? untracked.txt'
+    }
+
     It 'defaults to an invocation-specific child of the system temporary evidence root' {
         $previous = $env:MYCODEXAGENT_EVIDENCE_DIR
         $directory = $null
@@ -191,6 +217,20 @@ Describe 'Quality test-run evidence isolation' {
         $evidenceStage = { [pscustomobject]@{ IsValid = $false; Errors = @('template evidence missing') } }
 
         Invoke-FakeRepositoryTestRunner -EvidenceStage $evidenceStage | Should -Be 1
+    }
+
+    It 'fails the integrated runner when the real template evidence validator finds no report' {
+        $preflight = {
+            param($repositoryRoot, $commit, $runId, $evidenceDirectory, $reportPath)
+            $rows = @(Import-Csv -LiteralPath (Join-Path $repositoryRoot 'docs/verification/templateInventory.csv'))
+            $evidence = Get-TemplateEvidenceValidation -ReportPath $reportPath -ExpectedPaths @($rows.path) -ExpectedCommit $commit -ContractPath (Join-Path $repositoryRoot 'docs/verification/templateVerificationContracts.csv') -EvidenceRoot $evidenceDirectory -ExpectedRunId $runId
+            $result = Get-FakeRunnerPreflight
+            $result.TemplateRows = $rows
+            $result.TemplateEvidence = $evidence
+            return $result
+        }
+
+        Invoke-FakeRepositoryTestRunner -Preflight $preflight -EvidenceStage $null | Should -Be 1
     }
 
     It 'builds the Pester run configuration and validates both generated reports through injected tools' {

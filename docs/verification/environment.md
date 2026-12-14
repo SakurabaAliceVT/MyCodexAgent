@@ -79,6 +79,8 @@ GitHub Actions Run 49214280421 (`4a69cc56d2ac9c47ae67d715b5556420090d752a`): `re
 
 GitHub Actions Run 49214917365 (`ac60b6d935843fb57f3d84835607e4c6ad89d967`): `repository-validation` success、`static-analysis` success、`powershell-tests` failure、`required-checks` failure、workflow failure。Pester 97/97（skip/inconclusive/notRun各0）、Python unittest 6/6、ParseFormats.py statement 149/149・branch 92/92。Hook owner修正後、該当manual preparation testを含むPester全件は成功。品質ゲートはPowerShell未カバー項目と全テンプレート実測証拠欠損を正しく拒否。Artifact metadataは各jobのtargetCommit/runID/attemptに一致。
 
+後続の未コミット作業ツリー検証: Pester 6.3.0で113/113成功、skip/inconclusive/notRun 0。実行された113ケースとrequiredPesterTests.txtの113識別子は完全一致。StateHook.psm1単体計測は104/104 commands。TestRunner.psm1 focused計測247/335 instructions、QualityGate.psm1 focused計測763/961 instructionsで、全製品コードcoverage 100%は未達。PSScriptAnalyzer 1.25.0はscripts/tests/docs/verification内24 PowerShellファイルを対象にWarning/Error 0。これらは未コミットworktreeの結果であり、最新候補SHAに対する統合品質証拠ではない。
+
 ## 公式仕様と範囲
 
 - [Codex hooks](https://developers.openai.com/codex/hooks/)、[Codex configuration reference](https://developers.openai.com/codex/config-reference/)、[Codex subagents](https://developers.openai.com/codex/subagents/) を構成キー・Hookイベント・Agent定義の照合資料とする。構文解析と仕様照合は実イベントの発火や全Agentの実行証拠を代替しない。
