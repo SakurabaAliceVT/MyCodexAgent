@@ -305,7 +305,7 @@ Describe 'Quality test-run evidence isolation' {
         $previousPython = $env:MYCODEXAGENT_PYTHON
         try {
             $env:MYCODEXAGENT_PYTHON = Join-Path $repositoryRoot 'missing-python.exe'
-            $defaultPesterStage = { param($scripts, $root, $evidence, $psPaths, $psTargets) Get-FakeRunnerPesterResult }
+            $defaultPesterStage = { Get-FakeRunnerPesterResult }
             $defaultStagesResult = Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory -PesterStage $defaultPesterStage
         }
         finally {
@@ -314,8 +314,8 @@ Describe 'Quality test-run evidence isolation' {
 
         $defaultStagesResult | Should -Be 1
 
-        Mock Get-Module -ModuleName TestRunner { @() }
-        { Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory } | Should -Throw '*Pester 6.3.0 or later is required*'
+        $missingPesterResolver = { @() }
+        { Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory -PesterModuleResolver $missingPesterResolver } | Should -Throw '*Pester 6.3.0 or later is required*'
     }
 
     It 'rejects an inventory that has no Python product-code targets' {

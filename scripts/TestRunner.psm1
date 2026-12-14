@@ -213,6 +213,7 @@ function Invoke-RepositoryTestRunner {
         [string]$ScriptsDirectory = $PSScriptRoot,
         [scriptblock]$Preflight,
         [scriptblock]$PesterStage,
+        [scriptblock]$PesterModuleResolver,
         [scriptblock]$PythonStage,
         [scriptblock]$EvidenceStage
     )
@@ -241,7 +242,12 @@ function Invoke-RepositoryTestRunner {
         $preflightResult = & $Preflight $repositoryRoot $commit $runId $evidenceDirectory $templateEvidencePath
     }
     else {
-        $pester = Get-Module Pester -ListAvailable | Where-Object Version -ge ([version]'6.3.0') | Sort-Object Version -Descending | Select-Object -First 1
+        if ($PesterModuleResolver) {
+            $pester = & $PesterModuleResolver
+        }
+        else {
+            $pester = Get-Module Pester -ListAvailable | Where-Object Version -ge ([version]'6.3.0') | Sort-Object Version -Descending | Select-Object -First 1
+        }
         if (-not $pester) {
             throw 'Pester 6.3.0 or later is required. Install only in an approved isolated environment.'
         }
