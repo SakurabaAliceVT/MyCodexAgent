@@ -8,7 +8,7 @@
 - T02: 13 SkillのCodex prompt-input認識は確認したが、13 Agentと13 Skill全ての実動作、CLI/Desktopでの適用、MCP実接続は未確認。
 - T03/T04: C/C++の隔離サンプルは作成し、CMake 4.2.3・MSVC 19.51.36260.0で各CTest 1/1成功。既定のVS 17 2022 presetはこの端末にVS 2022がなく実行不能。その他の全言語・技術テンプレートconsumer試験と証拠生成は未完了。
 - T05/T06: 状態管理・Hookの単体および子プロセス試験は存在する。Codexの実イベント、trust操作、手動隔離試験は未完了。
-- T07/T08: 全製品コードの計測可能指標100%と統合自動品質ゲートは未達。基準候補`5563368503248b34f94385837d9fa9942f404d4d`のCI Run `49261187762`は失敗（repository-validation・static-analysis成功、powershell-tests・required-checks失敗）。CIの174 Pester/174成功、skip/inconclusive/notRun各0、Python unittest 6/6成功。CI PowerShell合計は2,553/2,594命令、1,258/1,267行、59/59 method。変更前の未達は`Invoke-Tests.ps1` 24/26命令、`QualityGate.psm1` 948/972命令・402/403行、`TemplateConsumerEvidence.psm1` 490/494命令、`TestRunner.psm1` 342/355命令・197/208行。今回の未コミットfocused実測は`QualityGate.psm1` 972/972命令・400/400行・10/10 method、`TestRunner.psm1` 355/355命令・208/208行・9/9 method。今回の変更全体をclean commit上で再計測した結果は未取得。Pythonは`ParseFormats.py` statements 149/149・branches 92/92。
+- T07/T08: 全製品コードの計測可能指標100%と統合自動品質ゲートは未達。候補`c7508ee4054011ebd8403a7277e9e7f910567ace`のCI Run `49266093781`は15分のCI job timeoutでpowershell-testsがcancelledとなり、required-checksも失敗。原因はPesterカバレッジ中に品質ランナー試験がInvoke-Pesterを実起動し、同じ11ファイルのPester suiteを再帰実行したこと。回帰テストを隔離fixtureの単一Pesterテストのみ実行するよう修正。修正後のローカル全Pesterは179/179成功、failed/skipped/inconclusive/notRun各0。Invoke-Tests統合実行のcoverageと修正を含む新候補CIは未取得。別のfocused実測では`QualityGate.psm1` 972/972命令・400/400行・10/10 method、`TestRunner.psm1` 355/355命令・208/208行・9/9 method。Pythonは`ParseFormats.py` statements 149/149・branches 92/92。
 - T09: README、導入・更新手順、対応版、CHANGELOGの候補最終整合確認が残る。
 - T10: Repository validatorで追跡490ファイル、code inventory 11製品コード/9実行可能または設定テンプレート、template inventory 99件を照合しpass。全99件のconsumer適用試験、Codex正式consumer/実スキーマ検証は未完了。
 - T11: Windows 11 Pro 26H2 x64 build 26300.9974の複数情報源による確認は記録済み。Windows 11上での全機能、CLI/Desktop、全Agent/Skill/MCP/Hookの正式実機試験は未完了。
@@ -18,7 +18,7 @@
 - PowerShell static analysis: scripts/tests 21ファイル、Warning/Error 0。AST parse error 0。
 - 最新ローカル統合実行の対象commitは `0d462eaba19138aa6a212df6d5a33363aa1ca230`（C/C++サンプル6件を台帳に加える前）。その実行でテンプレート証拠は93件中26件生成、3件失敗、64件未試行。失敗はDocker CLI consumerが2件、Go consumerが1件。新しいC/C++サンプル6件の試験は一時作業環境での実測であり、最終候補commitに結び付いた証拠ではない。
 - 実行環境はPython 3.12.7の一時venvでPyYAML 6.0.4、coverage.py 7.18.0。既存Anaconda環境は変更していない。Java/C# consumer試験時に.NET HTTPS開発証明書のインストール表示があったが、証明書の今回新規作成は確認できず、削除・変更していない。
-- Run `49261187762`のArtifactで実Python結果JSONは対象commit一致・6件実行成功を確認。PowerShellゲート失敗のログ内「Python report invalid」は失敗系回帰テストの期待出力であり、CI本体のPython不整合ではない。CIの自動品質ゲートはカバレッジ未達とテンプレート証拠欠損で不合格。CIで生成済みのテンプレート証拠は26/99件、Docker consumer 2件とGo consumer 1件失敗、残り未試行。5件のGit ignore隔離consumer実測は別runで取得したが、現行証拠状態・CIの全件ゲートには未統合。今回の追加変更を含む候補commitのCIは未実行。
+- Run `49261187762`のArtifactで実Python結果JSONは対象commit一致・6件実行成功を確認。PowerShellゲート失敗のログ内「Python report invalid」は失敗系回帰テストの期待出力であり、CI本体のPython不整合ではない。CIの自動品質ゲートはカバレッジ未達とテンプレート証拠欠損で不合格。CIで生成済みのテンプレート証拠は26/99件、Docker consumer 2件とGo consumer 1件失敗、残り未試行。5件のGit ignore隔離consumer実測は別runで取得したが、現行証拠状態・CIの全件ゲートには未統合。新候補のCIは未完了・未検証。
 - Codex隔離homeには認証がなく、Agent実行とMCP接続試行が401で生成開始前に停止。通常CODEX_HOMEは変更していない。一時Codex probe削除はツールポリシーに拒否され、`C:\Users\sakurahaarisu\AppData\Local\Temp\MyCodexAgent-CodexProbe-b2fd3300ede542788fa69fba50719fd0` が残存。
 
 ## 独立レビュー・次ゲート

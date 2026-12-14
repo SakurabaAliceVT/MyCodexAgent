@@ -421,23 +421,23 @@ Describe 'Quality test-run evidence isolation' {
     }
 
     It 'invokes the installed Pester command when no test invoker is injected' {
-        Mock Invoke-Pester -ModuleName TestRunner -MockWith {
-            param($Configuration)
-            if (-not $Configuration.Run.PassThru -or -not $Configuration.CodeCoverage.Enabled -or -not $Configuration.TestResult.Enabled) {
-                throw 'Default Pester invocation received an incomplete quality configuration.'
-            }
-            [pscustomobject]@{ FailedCount = 0; PassedCount = 7 }
-        }
-        $validReport = { param($path, $requiredPath, $repository) [pscustomobject]@{ IsValid = [bool]$path -and [bool]$requiredPath -and [bool]$repository; Errors = @() } }
-        $validCoverage = { param($path, $files, $repository) [pscustomobject]@{ IsValid = [bool]$path -and $files.Count -gt 0 -and [bool]$repository; Errors = @(); Metrics = @() } }
+        $fixtureRoot = Join-Path $TestDrive 'default-pester-command-fixture'
+        $scriptsDirectory = Join-Path $fixtureRoot 'scripts'
+        $testsDirectory = Join-Path $fixtureRoot 'tests'
+        $null = New-Item -ItemType Directory -Path $scriptsDirectory,$testsDirectory -Force
+        $fixtureModule = Join-Path $scriptsDirectory 'fixture.psm1'
+        $testPath = Join-Path $testsDirectory 'fixture.Tests.ps1'
+        [IO.File]::WriteAllText($fixtureModule, "function Get-FixtureValue { 'fixture' }`nExport-ModuleMember -Function Get-FixtureValue`n", [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText($testPath, "Import-Module (Join-Path `$PSScriptRoot '..\scripts\fixture.psm1')`nDescribe 'isolated default Pester invocation' { It 'executes the fixture through Pester' { Get-FixtureValue | Should -Be 'fixture' } }`n", [Text.UTF8Encoding]::new($false))
+        $validReport = { param($path, $requiredPath, $repository) [pscustomobject]@{ IsValid = (Test-Path -LiteralPath $path -PathType Leaf) -and [bool]$requiredPath -and [bool]$repository; Errors = @() } }
+        $validCoverage = { param($path, $files, $repository) [pscustomobject]@{ IsValid = (Test-Path -LiteralPath $path -PathType Leaf) -and $files.Count -gt 0 -and [bool]$repository; Errors = @(); Metrics = @() } }
         $runDirectory = New-QualityEvidenceDirectory -BaseDirectory $TestDrive -Confirm:$false
 
-        $stage = Invoke-PesterQualityStage -ScriptsDirectory (Join-Path $PSScriptRoot '..\scripts') -RepositoryRoot (Split-Path -Parent $PSScriptRoot) -EvidenceDirectory $runDirectory -PowerShellPaths @('scripts/TestRunner.psm1') -PowerShellTargets @((Join-Path (Split-Path -Parent $PSScriptRoot) 'scripts/TestRunner.psm1')) -TestReportValidator $validReport -CoverageReportValidator $validCoverage
+        $stage = Invoke-PesterQualityStage -ScriptsDirectory $scriptsDirectory -RepositoryRoot $fixtureRoot -EvidenceDirectory $runDirectory -PowerShellPaths @('scripts/fixture.psm1') -PowerShellTargets @($fixtureModule) -TestReportValidator $validReport -CoverageReportValidator $validCoverage
 
-        $stage.Result.PassedCount | Should -Be 7
+        $stage.Result.PassedCount | Should -Be 1
         $stage.TestValidation.IsValid | Should -BeTrue
         $stage.CoverageValidation.IsValid | Should -BeTrue
-        Should -Invoke Invoke-Pester -ModuleName TestRunner -Times 1 -Exactly
     }
 
     It 'fails the Pester stage when the default report validators find missing reports' {
