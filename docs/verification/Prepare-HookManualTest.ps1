@@ -125,7 +125,8 @@ function Assert-ManualTestDirectoryOwner {
     $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     try { $ownerSid = ([Security.Principal.NTAccount]::new($acl.Owner)).Translate([Security.Principal.SecurityIdentifier]).Value }
     catch { throw 'The newly created test directory owner could not be resolved.' }
-    if ($ownerSid -cne $currentSid) { throw 'The newly created test directory is not owned by the current user.' }
+    $permittedOwners = @($currentSid, 'S-1-5-32-544')
+    if ($ownerSid -notin $permittedOwners) { throw 'The newly created test directory owner is neither the current user nor the trusted local Administrators group.' }
 }
 
 function Assert-ManualTestDirectorySafeToRemove {

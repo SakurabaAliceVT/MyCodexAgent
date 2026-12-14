@@ -29,8 +29,9 @@ Describe 'Isolated Hook manual-test preparation' {
         $repositoryAcl = Get-Acl -LiteralPath $prepared.repository
         $repositoryAcl.AreAccessRulesProtected | Should -BeTrue
         $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $permittedOwners = @($currentSid, 'S-1-5-32-544')
         foreach ($acl in @($homeAcl, $repositoryAcl)) {
-            ([Security.Principal.NTAccount]::new($acl.Owner).Translate([Security.Principal.SecurityIdentifier]).Value) | Should -Be $currentSid
+            ([Security.Principal.NTAccount]::new($acl.Owner).Translate([Security.Principal.SecurityIdentifier]).Value) | Should -BeIn $permittedOwners
         }
         $allowedSids = @(
             $currentSid,

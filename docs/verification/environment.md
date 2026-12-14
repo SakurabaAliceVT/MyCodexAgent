@@ -75,6 +75,8 @@
 - Python結果JSONを別途同じcommit `929bbaa48d33c7b4eb83814352da7d1f58e9b4a` で再読込し、必須試験6件、failure/error/skip 0、manifest error 0として検証pass。
 - Repository validatorは481追跡ファイルpass。PSScriptAnalyzer 1.25.0は24ファイルWarning/Error 0。GitHub Actionsで同一commitを再検証する結果は未取得。
 
+GitHub Actions Run 49214280421 (`4a69cc56d2ac9c47ae67d715b5556420090d752a`): `repository-validation` と `static-analysis` はsuccess。`powershell-tests` はHook manual-test preparationの新規ディレクトリownerがcurrent-user SIDと異なることを理由にfailし、`required-checks` とworkflow全体もfail。Windows hosted runnerの昇格実行ではownerがAdministrators SIDになるため、owner許容をcurrent userまたはbuilt-in Administratorsに限定する修正を入れた。securityReviewer再レビューapproved。修正commitのCI検証は未実施。
+
 ## 公式仕様と範囲
 
 - [Codex hooks](https://developers.openai.com/codex/hooks/)、[Codex configuration reference](https://developers.openai.com/codex/config-reference/)、[Codex subagents](https://developers.openai.com/codex/subagents/) を構成キー・Hookイベント・Agent定義の照合資料とする。構文解析と仕様照合は実イベントの発火や全Agentの実行証拠を代替しない。
