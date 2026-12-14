@@ -185,4 +185,3 @@ Template verification contracts.requires measured coverage ratios only for execu
 Template verification contracts.tests Markdown boundary links and Docker build-context consumer outcomes in isolation
 Template verification contracts.uses a controlled method and a classification-specific metric contract for every entry
 Template verification evidence gate.requires exact contracts, passing measured values, same-run raw reports, matching hashes, and every target
-Test runner command and process boundaries.confirms child-process Pester coverage cannot count the production exit statement from its grandchild

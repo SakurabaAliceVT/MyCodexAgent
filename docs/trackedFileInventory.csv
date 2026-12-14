@@ -490,3 +490,4 @@
 "tests/PythonTestReport.Tests.ps1","PowerShell","QualityGate Python report validation regression tests","assigned; assignment is not a semantic/runtime pass"
 "docs/verification/templateVerificationContracts.csv","Other tracked","Template verification method and metrics contract","assigned; assignment is not a semantic/runtime pass"
 "tests/TemplateContracts.Tests.ps1","PowerShell","Template evidence contract coverage tests","assigned; assignment is not a semantic/runtime pass"
+"tests/InvokeTestsEntry.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"

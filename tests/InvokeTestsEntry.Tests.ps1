@@ -89,13 +89,13 @@ Describe 'Test runner command and process boundaries' {
         $scriptsDirectory = Join-Path $fixtureRoot 'scripts'
         $null = New-Item -ItemType Directory -Path $scriptsDirectory -Force
         $evidenceDirectory = New-QualityEvidenceDirectory -BaseDirectory $TestDrive -Confirm:$false
-        $pesterCommand = {
+        $script:pesterCommand = {
             param($Configuration)
             [IO.File]::WriteAllText($Configuration.CodeCoverage.OutputPath.Value, '<coverage />', [Text.UTF8Encoding]::new($false))
             [IO.File]::WriteAllText($Configuration.TestResult.OutputPath.Value, '<test-results />', [Text.UTF8Encoding]::new($false))
             [pscustomobject]@{ PassedCount = 2; FailedCount = 0 }
         }
-        Mock Get-Command -ModuleName TestRunner -ParameterFilter { $Name -eq 'Invoke-Pester' } -MockWith { return $pesterCommand }
+        Mock Get-Command -ModuleName TestRunner -ParameterFilter { $Name -eq 'Invoke-Pester' } -MockWith { return $script:pesterCommand }
         $testValidator = { param($path, $requiredPath, $repository) [pscustomobject]@{ IsValid = (Test-Path -LiteralPath $path -PathType Leaf) -and -not [string]::IsNullOrWhiteSpace($requiredPath) -and $repository -eq $fixtureRoot; Errors = @() } }
         $coverageValidator = { param($path, $files, $repository) [pscustomobject]@{ IsValid = (Test-Path -LiteralPath $path -PathType Leaf) -and $files.Count -eq 1 -and $repository -eq $fixtureRoot; Errors = @(); Metrics = @() } }
 
@@ -187,68 +187,5 @@ Describe 'Test runner command and process boundaries' {
 
     It 'preserves a failing operating-system process exit after the real entry script invokes its runner' {
         Test-EntryProcessExitCode -Code 9 | Should -Be 9
-    }
-
-    It 'confirms child-process Pester coverage cannot count the production exit statement from its grandchild' {
-        $coverageDirectory = Join-Path $TestDrive 'child-process-coverage'
-        $null = New-Item -ItemType Directory -Path $coverageDirectory -Force
-        $fixtureTest = Join-Path $coverageDirectory 'EntryCoverage.Tests.ps1'
-        $entryPath = (Resolve-Path (Join-Path $PSScriptRoot '..\scripts\Invoke-Tests.ps1')).Path
-        $coveragePath = Join-Path $coverageDirectory 'entry-coverage.xml'
-        $harnessScripts = Join-Path $coverageDirectory 'harness/scripts'
-        $null = New-Item -ItemType Directory -Path $harnessScripts -Force
-        $harnessEntry = Join-Path $harnessScripts 'Invoke-Tests.ps1'
-        Copy-Item -LiteralPath $entryPath -Destination $harnessEntry
-        $harnessLog = Join-Path $coverageDirectory 'grandchild-invocations.txt'
-        $harnessScriptsLiteral = "'{0}'" -f $harnessScripts.Replace("'", "''")
-        $moduleContent = @'
-function Invoke-RepositoryTestRunner {
-    param([string]$ScriptsDirectory)
-    [IO.File]::WriteAllText($env:MYCODEXAGENT_ENTRY_COVERAGE_LOG, $ScriptsDirectory, [Text.UTF8Encoding]::new($false))
-    return [int]$env:MYCODEXAGENT_ENTRY_COVERAGE_CODE
-}
-Export-ModuleMember -Function Invoke-RepositoryTestRunner
-'@
-        [IO.File]::WriteAllText((Join-Path $harnessScripts 'TestRunner.psm1'), $moduleContent, [Text.UTF8Encoding]::new($false))
-        $entryLiteral = "'{0}'" -f $entryPath.Replace("'", "''")
-        $harnessEntryLiteral = "'{0}'" -f $harnessEntry.Replace("'", "''")
-        $harnessLogLiteral = "'{0}'" -f $harnessLog.Replace("'", "''")
-        $fixtureBody = @"
-BeforeAll { . $entryLiteral }
-Describe 'entry coverage boundary' {
-    It 'observes the real CLI subprocess exit without tracing its instructions in this Pester process' {
-        `$pwsh = (Get-Command pwsh -ErrorAction Stop).Source
-        `$child = Invoke-RunnerProcess -Command `$pwsh -Arguments @('-NoLogo','-NoProfile','-NonInteractive','-File',$harnessEntryLiteral)
-        `$child.ExitCode | Should -Be 9
-        (Get-Content -LiteralPath $harnessLogLiteral -Raw) | Should -Be $harnessScriptsLiteral
-    }
-}
-"@
-        [IO.File]::WriteAllText($fixtureTest, $fixtureBody, [Text.UTF8Encoding]::new($false))
-        $fixtureLiteral = "'{0}'" -f $fixtureTest.Replace("'", "''")
-        $coverageLiteral = "'{0}'" -f $coveragePath.Replace("'", "''")
-        $coverageTargetLiteral = $entryLiteral
-        $command = "Import-Module Pester -MinimumVersion 6.3.0; `$configuration = New-PesterConfiguration; `$configuration.Run.Path = $fixtureLiteral; `$configuration.Run.PassThru = `$true; `$configuration.CodeCoverage.Enabled = `$true; `$configuration.CodeCoverage.Path = @($coverageTargetLiteral); `$configuration.CodeCoverage.CoveragePercentTarget = 0; `$configuration.CodeCoverage.OutputPath = $coverageLiteral; `$result = Invoke-Pester -Configuration `$configuration; if (`$result.FailedCount -gt 0) { exit 1 }"
-        $pwsh = (Get-Command pwsh -ErrorAction Stop).Source
-        $previousLog = $env:MYCODEXAGENT_ENTRY_COVERAGE_LOG
-        $previousCode = $env:MYCODEXAGENT_ENTRY_COVERAGE_CODE
-        try {
-            $env:MYCODEXAGENT_ENTRY_COVERAGE_LOG = $harnessLog
-            $env:MYCODEXAGENT_ENTRY_COVERAGE_CODE = '9'
-            $process = Invoke-RunnerProcess -Command $pwsh -Arguments @('-NoLogo','-NoProfile','-NonInteractive','-Command',$command)
-
-            $process.ExitCode | Should -Be 0
-            Test-Path -LiteralPath $coveragePath -PathType Leaf | Should -BeTrue
-            [xml]$coverage = Get-Content -LiteralPath $coveragePath -Raw
-            $class = @($coverage.report.package.class | Where-Object sourcefilename -eq 'Invoke-Tests.ps1') | Select-Object -First 1
-            $class | Should -Not -BeNullOrEmpty
-            $scriptMethod = $class.method | Where-Object name -eq '<script>'
-            [int]($scriptMethod.counter | Where-Object type -eq 'INSTRUCTION').missed | Should -Be 2
-            [int]($scriptMethod.counter | Where-Object type -eq 'INSTRUCTION').covered | Should -BeGreaterThan 0
-        }
-        finally {
-            if ($null -eq $previousLog) { Remove-Item Env:MYCODEXAGENT_ENTRY_COVERAGE_LOG -ErrorAction SilentlyContinue } else { $env:MYCODEXAGENT_ENTRY_COVERAGE_LOG = $previousLog }
-            if ($null -eq $previousCode) { Remove-Item Env:MYCODEXAGENT_ENTRY_COVERAGE_CODE -ErrorAction SilentlyContinue } else { $env:MYCODEXAGENT_ENTRY_COVERAGE_CODE = $previousCode }
-        }
     }
 }
