@@ -4,16 +4,16 @@
 
 ## 現候補の検証実績
 
-対象commit: `95519983c01e2f9d0670a4a4c3c02819375abc2c`。下記の証拠はこのcommitを対象とする。ローカル品質ランナー実行識別子は `438e6b9ab113442686e78dc470b3cc10`。GitHub Actions Run `49248486907`、試行1、Artifact ID: Repository `16732881705`、Static analysis `16732193294`、PowerShell tests `16731674654`。
+対象commit: `cab5a0dd3ba8fae5a520592be7556d5ab42d0af0`。下記の証拠はこのcommitを対象とする。ローカル品質ランナー実行識別子は `0acf6e41913e4b359b4b12d77b4df690`。GitHub Actions Run `49249512700`、試行1、Artifact ID: Repository `16733415733`、Static analysis `16732602816`、PowerShell tests `16732264612`。
 
 - ローカルWindows 11 Pro x64、PowerShell 7.7.0、Pester 6.3.0、Python 3.12.7、PyYAML 6.0.4、coverage.py 7.18.0。
 - Pester: 170成功、失敗0、skip0、inconclusive0、未実行0。Pester/NUnit結果と170件の必須台帳が一致。
 - Python unittest: 6成功、失敗0、error0、skip0。`ParseFormats.py`: statements 149/149、branches 92/92 (100%)。
-- ローカルPowerShell総計: instructions 2,518/2,582 (97.52%)、lines 1,245/1,270 (98.03%)、methods 58/58 (100%)。未達ファイルはInvoke-Tests.ps1 instructions15/20,lines11/13; QualityGate.psm1 926/972,394/403; TestRunner.psm1 342/355,197/208。各10ファイルのPowerShell製品コードのファイル別実測は品質Artifactに保存。
+- ローカルPowerShell総計: instructions 2,518/2,582 (97.52%)、lines 1,245/1,267 (98.26%)、methods 58/58 (100%)。未達ファイルはInvoke-Tests.ps1 instructions15/20,lines11/13; QualityGate.psm1 926/972,394/403; TestRunner.psm1 342/355,197/208。各10ファイルのPowerShell製品コードのファイル別実測は品質Artifactに保存。
 - CI PowerShell: Invoke-Tests.ps1 instructions15/20,lines11/13,methods3/3; QualityGate.psm1 926/972,394/403,10/10; TemplateConsumerEvidence.psm1 486/488,220/220,10/10; TestRunner.psm1 342/355,197/208,9/9。他の測定対象は全指標100%。計測差があるためCI値を独立の証拠として扱う。
 - テンプレートconsumer証拠はローカル19/93件(pass evidence)、失敗10、未試行64。CIは20/93、失敗9、未試行64。全件揃わず品質ゲート不合格。Docker CLI/Go consumer不足と一部Markdown測定条件未充足が主な阻害。
 - ローカルPSScriptAnalyzer: scripts/tests 21ファイル、Warning/Error 0（Information 44）。CI Static analysis success。Repository validationは484追跡ファイル、76通常テンプレート、93証拠契約を確認してsuccess。
-- CI Run `49248486907`: repository-validation success、static-analysis success、powershell-tests failure、required-checks failure。失敗原因はPowerShell coverage未達とtemplate evidence未完了。Artifactを含むRun URL: https://github.com/SakurabaAliceVT/MyCodexAgent/actions/runs/49248486907
+- CI Run `49249512700`: repository-validation success、static-analysis success、powershell-tests failure、required-checks failure。失敗原因はPowerShell coverage未達とtemplate evidence未完了。Artifactを含むRun URL: https://github.com/SakurabaAliceVT/MyCodexAgent/actions/runs/49249512700
 
 ## T01〜T11残件
 
