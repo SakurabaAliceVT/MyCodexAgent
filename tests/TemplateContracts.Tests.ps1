@@ -104,7 +104,7 @@ Describe 'Template verification contracts' {
 
         $evidence = Invoke-TemplateConsumerEvidence -RepositoryRoot $repositoryRoot -EvidenceDirectory $evidenceDirectory -ExpectedCommit $commit -ExpectedRunId $runId -ExpectedPaths $expectedPaths -RepositoryStateProvider $cleanState
 
-        $evidence.ExpectedCount | Should -Be 29
+        $evidence.ExpectedCount | Should -Be $expectedPaths.Count
         ($evidence.VerifiedCount + $evidence.Failures.Count) | Should -Be $expectedPaths.Count
         $evidence.ReportPath | Should -Exist
         $evidence.Report.status | Should -Be $(if ($evidence.Failures.Count -eq 0) { 'complete' } else { 'partial' })
