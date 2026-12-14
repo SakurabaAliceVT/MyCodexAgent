@@ -1,5 +1,6 @@
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'ParserRuntime.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'QualityGate.psm1') -Force
 
 function New-QualityEvidenceDirectory {
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Low')]
@@ -214,8 +215,6 @@ function Invoke-RepositoryTestRunner {
             throw 'Pester 6.3.0 or later is required. Install only in an approved isolated environment.'
         }
         Import-Module Pester -MinimumVersion 6.3.0 -ErrorAction Stop
-        Import-Module (Join-Path $ScriptsDirectory 'QualityGate.psm1') -Force
-
         $codeInventory = Get-CodeInventoryValidation -RepositoryRoot $repositoryRoot
         $templateInventory = Get-TemplateInventoryValidation -RepositoryRoot $repositoryRoot
         if (-not $codeInventory.IsValid -or -not $templateInventory.IsValid) {
