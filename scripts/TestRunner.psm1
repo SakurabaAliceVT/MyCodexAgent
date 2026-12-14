@@ -78,6 +78,7 @@ function Invoke-PesterQualityStage {
         [Parameter(Mandatory)][string[]]$PowerShellPaths,
         [Parameter(Mandatory)][string[]]$PowerShellTargets,
         [scriptblock]$TestInvoker,
+        [scriptblock]$PesterCommandResolver,
         [scriptblock]$TestReportValidator,
         [scriptblock]$CoverageReportValidator
     )
@@ -101,7 +102,9 @@ function Invoke-PesterQualityStage {
         $result = & $TestInvoker $configuration
     }
     else {
-        $result = Invoke-Pester -Configuration $configuration
+        $pesterCommand = if ($PesterCommandResolver) { & $PesterCommandResolver } else { Get-Command -Name Invoke-Pester -ErrorAction Stop }
+        if ($null -eq $pesterCommand) { throw 'The installed Pester command could not be resolved.' }
+        $result = & $pesterCommand -Configuration $configuration
     }
 
     $requiredTestsPath = Join-Path $RepositoryRoot 'docs/verification/requiredPesterTests.txt'
