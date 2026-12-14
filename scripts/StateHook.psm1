@@ -38,7 +38,8 @@ function Invoke-StateHookValidation {
 
         $repository = [IO.Path]::GetFullPath($repository.Trim())
         $stateRoot = Join-Path $repository '.codex/state'
-        $isFreshStartup = $HookEvent.hook_event_name -ceq 'SessionStart' -and [string]$HookEvent.source -ceq 'startup'
+        $source = if ($HookEvent.Contains('source')) { [string]$HookEvent['source'] } else { '' }
+        $isFreshStartup = $HookEvent.hook_event_name -ceq 'SessionStart' -and $source -ceq 'startup'
         $relativeStateRoot = [IO.Path]::GetRelativePath($repository, [IO.Path]::GetFullPath($stateRoot))
         if (($relativeStateRoot -replace '\\', '/') -cne '.codex/state') {
             throw 'State path escaped the repository.'

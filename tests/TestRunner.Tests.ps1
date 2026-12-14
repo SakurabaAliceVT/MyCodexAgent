@@ -1,4 +1,6 @@
 BeforeAll {
+    $script:PreviousPythonExecutable = $env:MYCODEXAGENT_PYTHON
+    Remove-Item Env:MYCODEXAGENT_PYTHON -ErrorAction SilentlyContinue
     Import-Module (Join-Path $PSScriptRoot '..\scripts\TestRunner.psm1') -Force
 
     function Get-FakeRunnerPreflight {
@@ -45,6 +47,11 @@ BeforeAll {
 
         return Invoke-RepositoryTestRunner -ScriptsDirectory (Join-Path $PSScriptRoot '..\scripts') -Preflight $Preflight -PesterStage $PesterStage -PythonStage $PythonStage -EvidenceStage $EvidenceStage
     }
+}
+
+AfterAll {
+    if ($null -eq $script:PreviousPythonExecutable) { Remove-Item Env:MYCODEXAGENT_PYTHON -ErrorAction SilentlyContinue }
+    else { $env:MYCODEXAGENT_PYTHON = $script:PreviousPythonExecutable }
 }
 
 Describe 'Quality test-run evidence isolation' {

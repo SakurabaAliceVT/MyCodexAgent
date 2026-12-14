@@ -42,7 +42,7 @@ Describe 'Template verification contracts' {
             $contract.method_id | Should -Be $expected.Method -Because "Uncontrolled method for $($contract.path)"
             $actualMetrics = @($contract.required_metrics -split ';')
             @($actualMetrics | Sort-Object -Unique).Count | Should -Be $actualMetrics.Count
-            (Compare-Object @($expected.Metrics | Sort-Object) @($actualMetrics | Sort-Object)).Count | Should -Be 0 -Because "Metric contract mismatch for $($contract.path)"
+            @(Compare-Object @($expected.Metrics | Sort-Object) @($actualMetrics | Sort-Object)).Count | Should -Be 0 -Because "Metric contract mismatch for $($contract.path)"
         }
     }
 

@@ -9,8 +9,9 @@ Describe 'Python test report strict validation' {
             schemaVersion = 1; commit = $commit; discovered = @($required); testsRun = 2
             failures = 0; errors = 0; skipped = 0; expectedFailures = 0; unexpectedSuccesses = 0; manifestErrors = @()
         }
+        $qualityGatePath = Join-Path $PSScriptRoot '../scripts/QualityGate.psm1'
         $write = { param($Value) [IO.File]::WriteAllText($reportPath, ($Value | ConvertTo-Json -Depth 10)) }.GetNewClosure()
-        $check = { (Get-PythonTestReportValidation -ReportPath $reportPath -RequiredTests $required -ExpectedCommit $commit).IsValid }.GetNewClosure()
+        $check = { param([AllowEmptyCollection()][string[]]$requiredTests = $required) Import-Module $qualityGatePath -Force; (Get-PythonTestReportValidation -ReportPath $reportPath -RequiredTests $requiredTests -ExpectedCommit $commit).IsValid }.GetNewClosure()
 
         & $write $valid
         & $check | Should -BeTrue
@@ -28,6 +29,6 @@ Describe 'Python test report strict validation' {
         $copy = $valid.Clone(); $copy.commit = 'b' * 40; & $write $copy; & $check | Should -BeFalse
         $copy = $valid.Clone(); $copy.manifestErrors = @('unexpected'); & $write $copy; & $check | Should -BeFalse
         [IO.File]::WriteAllText($reportPath, '{broken'); & $check | Should -BeFalse
-        (Get-PythonTestReportValidation -ReportPath $reportPath -RequiredTests @() -ExpectedCommit $commit).IsValid | Should -BeFalse
+        (& $check -requiredTests @()) | Should -BeFalse
     }
 }

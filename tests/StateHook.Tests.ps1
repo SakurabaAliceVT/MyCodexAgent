@@ -119,7 +119,8 @@ Describe 'MyCodexAgent lifecycle hook' {
         $state = [ordered]@{ workId = 'session_direct'; branch = 'codex/test'; commit = 'abc'; policyRevision = 'v1'; phase = 'test'; tasks = @(); nextAction = 'continue'; approvals = @() }
         Save-WorkState -StateRoot $StateRoot -WorkId 'session_direct' -State $state -Confirm:$false
         foreach ($eventName in @('SessionStart', 'PreCompact', 'SessionEnd')) {
-            $hookEvent = [ordered]@{ session_id = 'session_direct'; cwd = $ProjectRoot; hook_event_name = $eventName; source = 'resume' }
+            $hookEvent = [ordered]@{ session_id = 'session_direct'; cwd = $ProjectRoot; hook_event_name = $eventName }
+            if ($eventName -eq 'SessionStart') { $hookEvent.source = 'resume' }
 
             $response = Invoke-StateHookValidation -HookEvent $hookEvent
 

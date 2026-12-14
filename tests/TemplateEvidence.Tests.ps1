@@ -27,8 +27,9 @@ Describe 'Template verification evidence gate' {
             [IO.File]::WriteAllText($rawPath, ($raw | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
             $row.rawReport.sha256 = (Get-FileHash -LiteralPath $rawPath -Algorithm SHA256).Hash.ToLowerInvariant()
         }
+        $qualityGatePath = Join-Path $PSScriptRoot '../scripts/QualityGate.psm1'
         $write = { param($Rows, $TargetCommit = $commit, $TargetRun = $runId) [IO.File]::WriteAllText($reportPath, (@{ schemaVersion = 1; status = 'complete'; commit = $TargetCommit; runId = $TargetRun; results = @($Rows) } | ConvertTo-Json -Depth 15), [Text.UTF8Encoding]::new($false)) }.GetNewClosure()
-        $check = { param($Paths = $expected, $TargetCommit = $commit, $TargetRun = $runId) Get-TemplateEvidenceValidation -ReportPath $reportPath -ExpectedPaths $Paths -ExpectedCommit $TargetCommit -ContractPath $contractPath -EvidenceRoot $root -ExpectedRunId $TargetRun }.GetNewClosure()
+        $check = { param($Paths = $expected, $TargetCommit = $commit, $TargetRun = $runId) Import-Module $qualityGatePath -Force; Get-TemplateEvidenceValidation -ReportPath $reportPath -ExpectedPaths $Paths -ExpectedCommit $TargetCommit -ContractPath $contractPath -EvidenceRoot $root -ExpectedRunId $TargetRun }.GetNewClosure()
         $null = & $write $rows
         (& $check).IsValid | Should -BeTrue
 

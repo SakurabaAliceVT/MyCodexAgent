@@ -1,4 +1,5 @@
 Set-StrictMode -Version Latest
+Import-Module (Join-Path $PSScriptRoot 'ParserRuntime.psm1') -Force
 
 function New-QualityEvidenceDirectory {
     [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'Low')]
