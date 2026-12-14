@@ -350,6 +350,14 @@ Describe 'Quality test-run evidence isolation' {
         { Invoke-TestsEntryPoint -Runner $runner -ReturnExitCode } | Should -Throw '*nonnegative integer exit code*'
     }
 
+    It 'requires an explicit exit action when the entry point owns process termination' {
+        $entryPath = (Resolve-Path (Join-Path $PSScriptRoot '..\scripts\Invoke-Tests.ps1')).Path
+        $runner = { param($scriptsDirectory) if ([string]::IsNullOrWhiteSpace($scriptsDirectory)) { throw 'The entry point omitted its scripts directory.' }; return 0 }
+        . $entryPath
+
+        { Invoke-TestsEntryPoint -Runner $runner } | Should -Throw '*An exit action is required*'
+    }
+
     It 'fails the Python stage when its runtime is unavailable' {
         $runtime = { param($configured) if (-not [string]::IsNullOrWhiteSpace($configured)) { throw 'The fake runtime expects the default interpreter selection.' }; [pscustomobject]@{ IsAvailable = $false; Command = $null; Prefix = @(); Error = 'runtime missing' } }
         $unexpectedProcess = { throw 'Python process must not run without a validated runtime.' }
