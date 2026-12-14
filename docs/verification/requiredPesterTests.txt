@@ -97,6 +97,7 @@ Quality report validation.rejects malformed code inventories and overflow covera
 Quality report validation.rejects malformed Python coverage structures, duplicate paths, overflow, and zero measurements
 Quality report validation.rejects malformed Python required-test manifests and report counters at boundary values
 Quality report validation.rejects malformed reports, absent files, and an empty target list
+Quality report validation.rejects Python coverage documents with missing top-level objects and source summaries
 Quality report validation.rejects malformed required-test manifests and NUnit counters outside the tracked repository
 Quality report validation.rejects missing required tests, skipped tests, and declared failures
 Quality report validation.rejects missing, malformed, mismatched, skipped, and incomplete Python test reports
@@ -106,6 +107,7 @@ Quality report validation.rejects Python coverage paths, summaries, counters, an
 Quality report validation.rejects unknown and duplicate tests and malformed or missing NUnit reports
 Quality report validation.rejects unregistered tracked code and exclusions without a reason
 Quality report validation.rejects unsupported and missing template evidence records and invalid report schemas
+Quality report validation.rejects incomplete code classifications and language declarations that disagree with the file extension
 Quality report validation.reports tracked-file inventory omissions, untracked entries, and category mismatches
 Quality report validation.requires nonempty instruction, line, and method metrics for every expected source
 Quality report validation.scans recognized binary data for credential-shaped ASCII without exposing values
