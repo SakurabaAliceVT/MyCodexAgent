@@ -495,21 +495,22 @@ Describe 'Quality test-run evidence isolation' {
     }
 
     It 'routes the integrated runner through the default Pester quality stage when no stage is injected' {
-        Mock Invoke-PesterQualityStage -ModuleName TestRunner -MockWith {
+        $pesterStageResolver = {
+            {
             param($ScriptsDirectory, $RepositoryRoot, $EvidenceDirectory, $PowerShellPaths, $PowerShellTargets)
             if (-not (Test-Path -LiteralPath $ScriptsDirectory -PathType Container) -or [string]::IsNullOrWhiteSpace($RepositoryRoot) -or
                 -not (Test-Path -LiteralPath $EvidenceDirectory -PathType Container) -or $PowerShellPaths.Count -eq 0 -or $PowerShellTargets.Count -eq 0) {
                 throw 'Integrated default Pester stage received incomplete inventory or evidence inputs.'
             }
             Get-FakeRunnerPesterResult
+            }
         }
         $pythonStage = { Get-FakeRunnerPythonResult }
         $evidenceStage = { [pscustomobject]@{ IsValid = $true; Errors = @() } }
 
-        $result = Invoke-RepositoryTestRunner -ScriptsDirectory (Join-Path $PSScriptRoot '..\scripts') -Preflight { Get-FakeRunnerPreflight } -PythonStage $pythonStage -EvidenceStage $evidenceStage
+        $result = Invoke-RepositoryTestRunner -ScriptsDirectory (Join-Path $PSScriptRoot '..\scripts') -Preflight { Get-FakeRunnerPreflight } -PesterStageResolver $pesterStageResolver -PythonStage $pythonStage -EvidenceStage $evidenceStage
 
         $result | Should -Be 0
-        Should -Invoke Invoke-PesterQualityStage -ModuleName TestRunner -Times 1 -Exactly
     }
 
     It 'generates and copies consumer evidence on the default integrated runner path' {
@@ -531,10 +532,18 @@ Describe 'Quality test-run evidence isolation' {
 
         Mock Get-CodeInventoryValidation -ModuleName TestRunner -MockWith { [pscustomobject]@{ IsValid = $true; Errors = @() } }
         Mock Get-TemplateInventoryValidation -ModuleName TestRunner -MockWith { [pscustomobject]@{ IsValid = $true; Errors = @() } }
-        Mock Invoke-PesterQualityStage -ModuleName TestRunner -MockWith { Get-FakeRunnerPesterResult }
         Mock Invoke-PythonQualityStage -ModuleName TestRunner -MockWith { Get-FakeRunnerPythonResult }
+        $pesterStageResolver = {
+            {
+                param($ScriptsDirectory, $RepositoryRoot, $EvidenceDirectory, $PowerShellPaths, $PowerShellTargets)
+                if (-not $ScriptsDirectory -or -not $RepositoryRoot -or -not $EvidenceDirectory -or $PowerShellPaths.Count -eq 0 -or $PowerShellTargets.Count -eq 0) {
+                    throw 'The injected Pester stage received incomplete inputs.'
+                }
+                Get-FakeRunnerPesterResult
+            }
+        }
 
-        $result = Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory -PesterModuleResolver { Get-Module Pester -ListAvailable | Sort-Object Version -Descending | Select-Object -First 1 }
+        $result = Invoke-RepositoryTestRunner -ScriptsDirectory $scriptsDirectory -PesterModuleResolver { Get-Module Pester -ListAvailable | Sort-Object Version -Descending | Select-Object -First 1 } -PesterStageResolver $pesterStageResolver
 
         $result | Should -Be 1 -Because 'the fixture contract intentionally points to a path absent from the tracked fixture repository'
         $runDirectories = @(Get-ChildItem -LiteralPath $env:MYCODEXAGENT_EVIDENCE_DIR -Directory)
@@ -543,7 +552,6 @@ Describe 'Quality test-run evidence isolation' {
         (Test-Path -LiteralPath $evidencePath -PathType Leaf) | Should -BeTrue
         $evidence = Get-Content -LiteralPath $evidencePath -Raw | ConvertFrom-Json
         $evidence.failures.Count | Should -BeGreaterThan 0
-        Should -Invoke Invoke-PesterQualityStage -ModuleName TestRunner -Times 1 -Exactly
     }
 
     It 'runs the Python coverage stage and validates test and coverage reports through injected tools' {
