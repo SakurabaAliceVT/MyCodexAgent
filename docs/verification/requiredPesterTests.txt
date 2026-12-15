@@ -187,6 +187,7 @@ Linux ignore artifact import.rejects a different workflow attempt
 Linux ignore artifact import.rejects a directory in place of an artifact file
 Linux ignore artifact import.rejects a mismatched local identity and supports object reports
 Linux ignore artifact import.rejects a report bound to a different commit
+Linux ignore artifact import.rejects changed or missing ignore fragment identities
 Linux ignore artifact import.rejects ignore sample identity and failed test results
 Linux ignore artifact import.rejects inconsistent sample counts and coverage counters
 Linux ignore artifact import.rejects invalid workflow identifiers and non-directory artifacts

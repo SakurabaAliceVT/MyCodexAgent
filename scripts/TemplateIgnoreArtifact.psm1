@@ -129,6 +129,13 @@ function Import-IgnoreSampleArtifact {
     $text = [IO.File]::ReadAllText((Join-Path $repository $sourcePath)).Replace("`r`n", "`n")
     $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
     if ($data.schemaVersion -ne 1 -or $data.path -cne $sourcePath -or $data.commit -cne $ExpectedCommit -or $data.runId -cne $RunId -or $data.runAttempt -ne $RunAttempt -or $data.sourceSha256 -cne $hash -or [string]::IsNullOrWhiteSpace($data.toolVersion)) { throw 'Ignore sample identity mismatch.' }
+    $dependencies = @('templates/frameworks/unity/gitignore.fragment','templates/frameworks/minecraftMod/gitignore.fragment')
+    if ($null -eq $data.dependencySha256 -or $data.dependencySha256.Count -ne $dependencies.Count) { throw 'Ignore sample dependency identity mismatch.' }
+    foreach ($dependency in $dependencies) {
+        $content = [IO.File]::ReadAllText((Join-Path $repository $dependency)).Replace("`r`n", "`n")
+        $dependencyHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($content))).ToLowerInvariant()
+        if ($data.dependencySha256[$dependency] -cne $dependencyHash) { throw 'Ignore sample dependency identity mismatch.' }
+    }
     $settings = [Xml.XmlReaderSettings]::new()
     $settings.DtdProcessing = [Xml.DtdProcessing]::Ignore
     $settings.XmlResolver = $null
@@ -170,7 +177,7 @@ function Import-IgnoreSampleArtifact {
         Copy-Item -LiteralPath $source -Destination $destination -Force
         $hashes[$name] = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
     }
-    $raw = @{ path=$sourcePath; commit=$ExpectedCommit; runId="$RunId-$RunAttempt"; methodId='application-quality'; tool='Pester'; toolVersion=$data.toolVersion; result='pass'; metrics=$metrics; sourceSha256=$hash; reportHashes=$hashes }
+    $raw = @{ path=$sourcePath; commit=$ExpectedCommit; runId="$RunId-$RunAttempt"; methodId='application-quality'; tool='Pester'; toolVersion=$data.toolVersion; result='pass'; metrics=$metrics; sourceSha256=$hash; dependencySha256=$data.dependencySha256; reportHashes=$hashes }
     $rawPath = Join-Path $EvidenceDirectory $relative
     [IO.File]::WriteAllText($rawPath, ($raw | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
     [pscustomobject]@{ path=$sourcePath; commit=$ExpectedCommit; runId="$RunId-$RunAttempt"; methodId='application-quality'; tool='Pester'; toolVersion=$data.toolVersion; result='pass'; metrics=$metrics; rawReport=@{ path=$relative; sha256=(Get-FileHash -LiteralPath $rawPath -Algorithm SHA256).Hash.ToLowerInvariant() } }

@@ -93,7 +93,13 @@ Describe 'Linux ignore artifact import' {
         $samplePath = 'docs/verification/samples/frameworks/Test-IgnoreFragments.ps1'
         $sampleText = [IO.File]::ReadAllText((Join-Path (Split-Path (Split-Path (Split-Path $script:contract -Parent) -Parent) -Parent) $samplePath)).Replace("`r`n", "`n")
         $sampleHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($sampleText))).ToLowerInvariant()
-        @{ schemaVersion=1; path=$samplePath; commit=$commit; runId=$run; runAttempt=$attempt; toolVersion='6.3.0'; sourceSha256=$sampleHash } | ConvertTo-Json | Set-Content (Join-Path $artifact 'ignore-sample.json')
+        $repository = Split-Path (Split-Path (Split-Path $script:contract -Parent) -Parent) -Parent
+        $dependencies = @{}
+        foreach ($dependency in @('templates/frameworks/unity/gitignore.fragment','templates/frameworks/minecraftMod/gitignore.fragment')) {
+            $content = [IO.File]::ReadAllText((Join-Path $repository $dependency)).Replace("`r`n", "`n")
+            $dependencies[$dependency] = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($content))).ToLowerInvariant()
+        }
+        @{ schemaVersion=1; path=$samplePath; commit=$commit; runId=$run; runAttempt=$attempt; toolVersion='6.3.0'; sourceSha256=$sampleHash; dependencySha256=$dependencies } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $artifact 'ignore-sample.json')
         '<test-results total="1" errors="0" failures="0" not-run="0" inconclusive="0" ignored="0" skipped="0" invalid="0"><test-case name="sample" executed="True" success="True" result="Success" /></test-results>' | Set-Content (Join-Path $artifact 'ignore-sample-tests.xml')
         $counters = '<counter type="INSTRUCTION" covered="4" missed="0"/><counter type="LINE" covered="3" missed="0"/><counter type="METHOD" covered="1" missed="0"/>'
         "<report><package name=`"docs/verification/samples/frameworks`"><sourcefile name=`"Test-IgnoreFragments.ps1`">$counters</sourcefile></package>$counters</report>" | Set-Content (Join-Path $artifact 'ignore-sample-coverage.xml')
@@ -127,6 +133,17 @@ Describe 'Linux ignore artifact import' {
         $testFile = Join-Path $artifact 'ignore-sample-tests.xml'
         (Get-Content $testFile -Raw).Replace('success="True"', 'success="False"') | Set-Content $testFile
         { Import-IgnoreSampleArtifact @parameters } | Should -Throw '*tests did not pass*'
+    }
+
+    It 'rejects changed or missing ignore fragment identities' {
+        $identityFile = Join-Path $artifact 'ignore-sample.json'
+        $data = Get-Content $identityFile -Raw | ConvertFrom-Json -AsHashtable
+        $data.dependencySha256['templates/frameworks/unity/gitignore.fragment'] = 'b' * 64
+        $data | ConvertTo-Json -Depth 5 | Set-Content $identityFile
+        { Import-IgnoreSampleArtifact @parameters } | Should -Throw '*dependency identity mismatch*'
+        $data.dependencySha256.Remove('templates/frameworks/unity/gitignore.fragment')
+        $data | ConvertTo-Json -Depth 5 | Set-Content $identityFile
+        { Import-IgnoreSampleArtifact @parameters } | Should -Throw '*dependency identity mismatch*'
     }
 
     It 'rejects malformed sample contracts and non-file reports' {

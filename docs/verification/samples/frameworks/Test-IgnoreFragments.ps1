@@ -9,6 +9,7 @@ function Assert-GitIgnoreState {
     param([string]$Repository, [string]$RelativePath, [bool]$ExpectedIgnored)
 
     & git -C $Repository check-ignore --no-index --quiet -- $RelativePath
+    if ($LASTEXITCODE -notin @(0, 1)) { throw "Git check-ignore failed with exit code $LASTEXITCODE." }
     $wasIgnored = $LASTEXITCODE -eq 0
     if ($wasIgnored -ne $ExpectedIgnored) {
         throw "Ignore behavior mismatch for '$RelativePath'; expected ignored=$ExpectedIgnored, actual=$wasIgnored."

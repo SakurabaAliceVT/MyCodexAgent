@@ -344,6 +344,8 @@ jobs:
             }
             It 'rejects an unexpected ignore state' {
               . $source | Out-Null
+              & git -C $TestDrive init --quiet
+              if ($LASTEXITCODE -ne 0) { throw 'Unable to initialize mismatch fixture.' }
               { Assert-GitIgnoreState -Repository $TestDrive -RelativePath 'missing' -ExpectedIgnored $true } | Should -Throw '*Ignore behavior mismatch*'
             }
             It 'honors WhatIf and rejects failed git initialization' {
@@ -353,6 +355,11 @@ jobs:
               New-FixtureRepository -Name 'whatif' -FragmentPath $fragment -WhatIf | Should -BeNullOrEmpty
               function git { $global:LASTEXITCODE = 1 }
               { New-FixtureRepository -Name 'failure' -FragmentPath $fragment } | Should -Throw '*Unable to initialize*'
+            }
+            It 'rejects git check-ignore operational errors' {
+              . $source | Out-Null
+              function git { $global:LASTEXITCODE = 128 }
+              { Assert-GitIgnoreState -Repository $TestDrive -RelativePath 'missing' -ExpectedIgnored $false } | Should -Throw '*Git check-ignore failed*'
             }
           }
           '@ | Set-Content (Join-Path $temporary 'Sample.Tests.ps1')
@@ -368,10 +375,15 @@ jobs:
           $config.TestResult.OutputFormat = 'NUnitXml'
           $config.TestResult.OutputPath = Join-Path $root 'ignore-sample-tests.xml'
           $result = Invoke-Pester -Configuration $config
-          if ($result.FailedCount -ne 0 -or $result.PassedCount -ne 3) { throw 'Ignore sample Pester tests failed.' }
+          if ($result.FailedCount -ne 0 -or $result.PassedCount -ne 4) { throw 'Ignore sample Pester tests failed.' }
           $sourceText = [IO.File]::ReadAllText($source).Replace("`r`n", "`n")
           $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($sourceText))).ToLowerInvariant()
-          @{ schemaVersion=1; path='docs/verification/samples/frameworks/Test-IgnoreFragments.ps1'; commit=$env:GITHUB_SHA; runId=$env:GITHUB_RUN_ID; runAttempt=[int]$env:GITHUB_RUN_ATTEMPT; sourceSha256=$hash; toolVersion='6.3.0' } |
+          $dependencies = @{}
+          foreach ($path in @('templates/frameworks/unity/gitignore.fragment','templates/frameworks/minecraftMod/gitignore.fragment')) {
+            $content = [IO.File]::ReadAllText((Resolve-Path $path).Path).Replace("`r`n", "`n")
+            $dependencies[$path] = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($content))).ToLowerInvariant()
+          }
+          @{ schemaVersion=1; path='docs/verification/samples/frameworks/Test-IgnoreFragments.ps1'; commit=$env:GITHUB_SHA; runId=$env:GITHUB_RUN_ID; runAttempt=[int]$env:GITHUB_RUN_ATTEMPT; sourceSha256=$hash; dependencySha256=$dependencies; toolVersion='6.3.0' } |
             ConvertTo-Json | Set-Content (Join-Path $root 'ignore-sample.json') -Encoding utf8NoBOM
 
       - name: Apply Git and Docker ignore consumers to all available ignore templates
@@ -722,7 +734,10 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          curl --fail --location --retry 3 -o flyway.tar.gz https://repo.maven.apache.org/maven2/org/flywaydb/flyway-commandline/10.22.0/flyway-commandline-10.22.0-linux-x64.tar.gz
+          archive='org/flywaydb/flyway-commandline/10.22.0/flyway-commandline-10.22.0-linux-x64.tar.gz'
+          if ! curl --fail --location --retry 2 --max-time 120 -o flyway.tar.gz "https://repo.maven.apache.org/maven2/$archive"; then
+            curl --fail --location --retry 2 --max-time 120 -o flyway.tar.gz "https://repo1.maven.org/maven2/$archive"
+          fi
           echo '638df407be107e6b89318ec1b020f60e96290db64981e7308a0d9b674c7f2918  flyway.tar.gz' | sha256sum --check
           tar -xzf flyway.tar.gz
           echo "$RUNNER_TEMP/flyway-10.22.0" >> "$GITHUB_PATH"
