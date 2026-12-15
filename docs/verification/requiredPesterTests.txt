@@ -68,6 +68,7 @@ Compiled fixture evidence.rejects invalid .NET fixture control and missing execu
 Compiled fixture evidence.rejects missing .NET fixture controls
 Compiled fixture evidence.rejects unsupported fixture sources and missing JVM assertions
 Compiled fixture evidence.requires the matching executed JVM fixture method
+Compiled template artifact import.accepts only a bound Gradle mirror retry after Central throttling
 Compiled template artifact import.accepts only a CMake preset matched to its actual cache selection
 Compiled template artifact import.accepts only a documented Central throttling retry followed by successful Maven verify
 Compiled template artifact import.counts only the matching JVM fixture test when other tests pass

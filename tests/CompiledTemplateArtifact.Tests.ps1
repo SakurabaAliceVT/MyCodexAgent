@@ -507,6 +507,51 @@ Describe 'Compiled template artifact import' {
             [IO.File]::WriteAllText($file, $original)
         }
     }
+    It 'accepts only a bound Gradle mirror retry after Central throttling' {
+        $dir = Join-Path $root 'compiled-template-12345-2-java-gradle-template'
+        $file = Join-Path $dir 'report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $data.commands = @(
+            @{exitCode=1; arguments=@('gradle','--no-daemon','check'); failureReason='gradle-central-http-429'; failureDiagnostic='Could not GET https://repo.maven.apache.org/maven2/example. Received status code 429'}
+            @{exitCode=0; arguments=@('gradle','--no-daemon','--init-script','isolated-gradle-mirror.init.gradle','check')}
+        )
+        $init = @'
+settingsEvaluated { settings ->
+    settings.pluginManagement.repositories {
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        gradlePluginPortal()
+    }
+}
+allprojects {
+    repositories.whenObjectAdded { repository ->
+        if (repository instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository &&
+            repository.url.toString().startsWith("https://repo.maven.apache.org/maven2")) {
+            repository.url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
+    }
+}
+'@
+        $initFile = Join-Path $dir 'isolated-gradle-mirror.init.gradle'
+        [IO.File]::WriteAllText($initFile, $init.Replace("`r`n", "`n") + "`n")
+        $data.rawReports += @{path='isolated-gradle-mirror.init.gradle'; sha256=(Get-FileHash $initFile -Algorithm SHA256).Hash.ToLowerInvariant()}
+        $probeFile = Join-Path $dir 'compiled-configuration-probes.json'
+        $probes = @(Get-Content $probeFile -Raw | ConvertFrom-Json -AsHashtable)
+        foreach ($probe in $probes) { $probe.arguments = @('gradle','--no-daemon','--init-script','isolated-gradle-mirror.init.gradle') + @($probe.arguments | Select-Object -Skip 2) }
+        [IO.File]::WriteAllText($probeFile, (ConvertTo-Json -InputObject $probes -Depth 8))
+        ($data.rawReports | Where-Object path -EQ 'compiled-configuration-probes.json').sha256 = (Get-FileHash $probeFile -Algorithm SHA256).Hash.ToLowerInvariant()
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Not -Throw
+        $initReport = @($data.rawReports | Where-Object path -CEQ 'isolated-gradle-mirror.init.gradle')[0]
+        $data.rawReports = @($data.rawReports | Where-Object path -CNE 'isolated-gradle-mirror.init.gradle')
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Missing Gradle mirror initialization*'
+        $data.rawReports += $initReport
+        [IO.File]::WriteAllText($initFile, 'altered')
+        ($data.rawReports | Where-Object path -EQ 'isolated-gradle-mirror.init.gradle').sha256 = (Get-FileHash $initFile -Algorithm SHA256).Hash.ToLowerInvariant()
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Invalid Gradle mirror initialization*'
+    }
+
     It 'accepts only a documented Central throttling retry followed by successful Maven verify' {
         $file = Join-Path $root 'compiled-template-12345-2-java-maven-template/report.json'
         $original = Get-Content $file -Raw

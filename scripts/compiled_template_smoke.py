@@ -41,6 +41,36 @@ MAVEN_SETTINGS = '''<?xml version="1.0" encoding="UTF-8"?>
 </settings>
 '''
 
+GRADLE_MIRROR_INIT = '''settingsEvaluated { settings ->
+    settings.pluginManagement.repositories {
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        gradlePluginPortal()
+    }
+}
+allprojects {
+    repositories.whenObjectAdded { repository ->
+        if (repository instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository &&
+            repository.url.toString().startsWith("https://repo.maven.apache.org/maven2")) {
+            repository.url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
+    }
+}
+'''
+
+
+def gradle_check(directory):
+    try:
+        run(directory, "gradle", "--no-daemon", "check")
+    except subprocess.CalledProcessError as failure:
+        lines = (failure.stdout or "").splitlines()
+        diagnostic = next((line.strip() for line in lines if MAVEN_429.search(line) and
+                           "https://repo.maven.apache.org/maven2/" in line.lower()), None)
+        if not diagnostic:
+            raise
+        REPORT["commands"][-1].update(failureReason="gradle-central-http-429", failureDiagnostic=diagnostic[:2048])
+        (directory / "isolated-gradle-mirror.init.gradle").write_text(GRADLE_MIRROR_INIT, encoding="utf-8")
+        run(directory, "gradle", "--no-daemon", "--init-script", "isolated-gradle-mirror.init.gradle", "check")
+
 
 def maven_verify(directory):
     """Retry Central throttling once using a project-local mirror configuration."""
@@ -151,6 +181,8 @@ def configuration_probes(language, tool, directory):
     for name, staged_name, command, invalid in specs:
         if tool == "maven" and (directory / "isolated-maven-settings.xml").is_file():
             command = (*command[:2], "-s", "isolated-maven-settings.xml", *command[2:])
+        if tool == "gradle" and (directory / "isolated-gradle-mirror.init.gradle").is_file():
+            command = (*command[:2], "--init-script", "isolated-gradle-mirror.init.gradle", *command[2:])
         source = SAMPLES / language / name if SOURCE == "sample" and (SAMPLES / language / name).is_file() else TEMPLATES / language / name
         staged = directory / staged_name
         rendered = re.sub(r"@([A-Za-z][A-Za-z0-9]*)@", lambda m: VALUES[m[1]], source.read_text(encoding="utf-8"))
@@ -470,7 +502,7 @@ def jvm_sample(language, tool, directory):
         test.write_text(test.read_text(encoding="utf-8").replace("import kotlin.test.Test",
                         "import org.junit.jupiter.api.Test"), encoding="utf-8")
     if tool == "gradle":
-        run(directory, "gradle", "--no-daemon", "check")
+        gradle_check(directory)
         require_junit_reports(directory / "build/test-results/test")
         coverage = directory / "build/reports/jacoco/test/jacocoTestReport.xml"
     else:
@@ -535,7 +567,8 @@ def main():
                                     "**/*.dump", "**/*.dumpstream",
                                     "**/jacoco.xml", "**/jacocoTestReport.xml", "**/Test.xml",
                                     "**/cmake-cache-selection.json", "**/native-coverage.cobertura.xml",
-                                    "**/compiled-configuration-probes.json", "**/cmake-config-trace.jsonl", "**/csharp-fixture-control.json"):
+                                    "**/compiled-configuration-probes.json", "**/cmake-config-trace.jsonl", "**/csharp-fixture-control.json",
+                                    "**/isolated-gradle-mirror.init.gradle"):
                         for source in directory.glob(pattern):
                             relative = source.relative_to(directory)
                             target = evidence / relative

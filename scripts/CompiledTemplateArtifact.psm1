@@ -135,7 +135,7 @@ function Get-CMakeSourceCoverage {
 }
 
 function Get-CompiledConfigurationMetric {
-    param([string]$Path, [string]$Language, [string]$Tool, [array]$Probes, [bool]$MavenMirror = $false)
+    param([string]$Path, [string]$Language, [string]$Tool, [array]$Probes, [bool]$MavenMirror = $false, [bool]$GradleMirror = $false)
     $name = [IO.Path]::GetFileName($Path)
     $command = $null
     $staged = $name
@@ -170,6 +170,7 @@ function Get-CompiledConfigurationMetric {
     }
     if (-not $command) { return $null }
     if ($Tool -eq 'maven' -and $MavenMirror) { $command = $command.Replace('mvn -B ', 'mvn -B -s isolated-maven-settings.xml ') }
+    if ($Tool -eq 'gradle' -and $GradleMirror) { $command = $command.Replace('gradle --no-daemon ', 'gradle --no-daemon --init-script isolated-gradle-mirror.init.gradle ') }
     $probeMatches = @($Probes | Where-Object { $_.path -ceq $Path })
     if ($probeMatches.Count -ne 1) { throw "Missing or duplicate compiled configuration probe: $Path" }
     $probe = $probeMatches[0]
@@ -234,6 +235,12 @@ function Merge-CompiledTemplateEvidence {
             $execution = $executions[$index]
             if ($execution.exitCode -eq 0) { continue }
             $diagnostic = [string]$execution.failureDiagnostic
+            if ($tool -ceq 'gradle' -and ($execution.arguments -join ' ') -ceq 'gradle --no-daemon check' -and
+                $execution.failureReason -ceq 'gradle-central-http-429' -and
+                $diagnostic -match '\bstatus(?: code)?\s*:?\s*429\b|\bHTTP(?:/\d(?:\.\d)?)?\s+429\b|\b429\s+Too Many Requests\b' -and
+                $diagnostic -match 'https://repo\.maven\.apache\.org/maven2/' -and $index + 1 -lt $executions.Count -and
+                ($executions[$index + 1].arguments -join ' ') -ceq 'gradle --no-daemon --init-script isolated-gradle-mirror.init.gradle check' -and
+                $executions[$index + 1].exitCode -eq 0) { continue }
             $isThrottled = $diagnostic -match '(\bstatus(?: code)?\s*:?\s*429\b|\bHTTP(?:/\d(?:\.\d)?)?\s+429\b|\b429\s+Too Many Requests\b)' -and $diagnostic -match 'repo\.maven\.apache\.org|central|https://repo1\.maven\.org/maven2/'
             if ($tool -ceq 'maven' -and $index -gt 0 -and ($execution.arguments -join ' ') -ceq 'mvn -B -s isolated-maven-settings.xml verify' -and
                 $execution.failureReason -ceq 'maven-alternate-http-429' -and $isThrottled -and $diagnostic -match 'central-alternate|https://repo1\.maven\.org/maven2/' -and
@@ -299,7 +306,7 @@ function Merge-CompiledTemplateEvidence {
         $rawReports = @($consumer.rawReports)
         if ($rawReports.Count -eq 0 -or @($rawReports | ForEach-Object path | Sort-Object -Unique).Count -ne $rawReports.Count) { throw "Missing or duplicate raw compiled reports: $key" }
         foreach ($raw in $rawReports) {
-            if (([string]$raw.path -notmatch '^[A-Za-z0-9._/-]+\.(xml|trx|dump|dumpstream)$' -and $raw.path -cnotin @('cmake-cache-selection.json','compiled-configuration-probes.json','cmake-config-trace.jsonl','csharp-fixture-control.json')) -or [string]$raw.path -match '(^/|(^|/)\.\.?(/|$))' -or [string]$raw.sha256 -notmatch '^[0-9a-f]{64}$') { throw "Invalid raw compiled report reference: $key" }
+            if (([string]$raw.path -notmatch '^[A-Za-z0-9._/-]+\.(xml|trx|dump|dumpstream)$' -and $raw.path -cnotin @('cmake-cache-selection.json','compiled-configuration-probes.json','cmake-config-trace.jsonl','csharp-fixture-control.json','isolated-gradle-mirror.init.gradle')) -or [string]$raw.path -match '(^/|(^|/)\.\.?(/|$))' -or [string]$raw.sha256 -notmatch '^[0-9a-f]{64}$') { throw "Invalid raw compiled report reference: $key" }
             $rawPath = [IO.Path]::GetFullPath((Join-Path $directory $raw.path))
             # The validated relative path excludes rooted paths and dot segments.
             $prefix = [IO.Path]::GetFullPath($directory).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
@@ -310,6 +317,14 @@ function Merge-CompiledTemplateEvidence {
                 $ancestor = [IO.Path]::GetDirectoryName($ancestor)
             }
             if ((Get-FileHash -LiteralPath $rawPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $raw.sha256) { throw "Raw compiled report hash mismatch: $key" }
+        }
+        $gradleMirror = @($executions | Where-Object { ($_.arguments -join ' ') -ceq 'gradle --no-daemon --init-script isolated-gradle-mirror.init.gradle check' -and $_.exitCode -eq 0 }).Count -gt 0
+        if ($gradleMirror) {
+            $init = @($rawReports | Where-Object path -CEQ 'isolated-gradle-mirror.init.gradle')
+            if ($init.Count -ne 1) { throw 'Missing Gradle mirror initialization evidence.' }
+            $initText = (Get-Content -LiteralPath (Join-Path $directory $init[0].path) -Raw -Encoding utf8).Replace("`r`n", "`n")
+            $initHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($initText))).ToLowerInvariant()
+            if ($initHash -cne '45c2903f91515c13341cc9c86a682d1390f31fe26a6a4f1608cfa2de47f23fee') { throw 'Invalid Gradle mirror initialization evidence.' }
         }
 
         $testPaths = @()
@@ -463,7 +478,7 @@ function Merge-CompiledTemplateEvidence {
                     [ordered]@{ syntaxParsePassed=1; consumerLoadPassed=1; consumerAssertionsPassed=4; consumerAssertionsFailed=0 }
                 } else {
                     $mavenMirror = @($executions | Where-Object { ($_.arguments -join ' ') -ceq 'mvn -B -s isolated-maven-settings.xml verify' -and $_.exitCode -eq 0 }).Count -gt 0
-                    Get-CompiledConfigurationMetric -Path $path -Language $language -Tool $tool -Probes $configProbes -MavenMirror $mavenMirror
+                    Get-CompiledConfigurationMetric -Path $path -Language $language -Tool $tool -Probes $configProbes -MavenMirror $mavenMirror -GradleMirror $gradleMirror
                 }
                 if (-not $metrics) { $unverified += $path; continue }
                 # The shared Checkstyle file is applied by multiple projects. Use the Gradle template run as its canonical evidence.

@@ -75,6 +75,12 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
                 with patch.object(smoke, "run", side_effect=consumer):
                     smoke.configuration_probes(language, tool, directory)
                     probes = json.loads((directory / "compiled-configuration-probes.json").read_text(encoding="utf-8"))
+                    if tool == "gradle":
+                        (directory / "isolated-gradle-mirror.init.gradle").write_text(smoke.GRADLE_MIRROR_INIT, encoding="utf-8")
+                        smoke.configuration_probes(language, tool, directory)
+                        mirrored = json.loads((directory / "compiled-configuration-probes.json").read_text(encoding="utf-8"))
+                        self.assertTrue(all(probe["arguments"][2:4] == ["--init-script", "isolated-gradle-mirror.init.gradle"]
+                                            for probe in mirrored))
                     if tool == "cmake":
                         with patch.object(smoke, "SOURCE", "template"):
                             smoke.render(smoke.TEMPLATES / language / "CMakeLists.txt", directory / "CMakeLists.txt")
@@ -402,6 +408,28 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
                                  ("mvn", "-B", "-s", "isolated-maven-settings.xml", "verify")])
         self.assertIn("https://repo1.maven.org/maven2/", smoke.MAVEN_SETTINGS)
         self.assertEqual(smoke.REPORT["commands"][0]["failureReason"], "maven-central-http-429")
+
+    def test_gradle_retries_only_verified_central_throttling(self):
+        calls = []
+
+        def consumer(directory, *command):
+            calls.append(command)
+            smoke.REPORT["commands"].append({"arguments": list(command), "exitCode": int(len(calls) == 1)})
+            if len(calls) == 1:
+                raise subprocess.CalledProcessError(1, command, output="Could not GET https://repo.maven.apache.org/maven2/example. Received status code 429")
+
+        with patch.object(smoke, "run", side_effect=consumer):
+            smoke.gradle_check(self.directory)
+        self.assertEqual(calls[1], ("gradle", "--no-daemon", "--init-script", "isolated-gradle-mirror.init.gradle", "check"))
+        self.assertEqual((self.directory / "isolated-gradle-mirror.init.gradle").read_text(encoding="utf-8"), smoke.GRADLE_MIRROR_INIT)
+        self.assertEqual(smoke.REPORT["commands"][0]["failureReason"], "gradle-central-http-429")
+
+    def test_gradle_rejects_unrelated_throttling(self):
+        error = subprocess.CalledProcessError(1, "gradle", output="GET https://example.org/ failed with status code 429")
+        with patch.object(smoke, "run", side_effect=error) as run:
+            with self.assertRaises(subprocess.CalledProcessError):
+                smoke.gradle_check(self.directory)
+            self.assertEqual(run.call_count, 1)
 
     def test_maven_third_mirror_only_after_two_throttled_attempts(self):
         def invoke(directory, *arguments):
