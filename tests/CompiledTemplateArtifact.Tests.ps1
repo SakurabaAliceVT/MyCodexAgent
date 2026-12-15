@@ -525,10 +525,13 @@ Describe 'Compiled template artifact import' {
         $third = ($data | ConvertTo-Json -Depth 12) | ConvertFrom-Json -AsHashtable
         $third.commands[1].exitCode = 1
         $third.commands[1].failureReason = 'maven-alternate-http-429'
-        $third.commands[1].failureDiagnostic = 'central-alternate status code: 429'
+        $third.commands[1].failureDiagnostic = '[WARNING] GET request to https://repo1.maven.org/maven2/org/example failed due to status 429.'
         $third.commands += @{ exitCode=0; arguments=@('mvn','-B','-s','isolated-maven-settings.xml','verify') }
         $third | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
         { Merge-CompiledTemplateEvidence @parameters } | Should -Not -Throw
+        $third.commands[1].failureDiagnostic = 'GET https://example.org/maven2/ failed due to status 429.'
+        $third | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*identity or execution failed*'
         foreach ($case in @('diagnostic','reason','retry','exit','tool')) {
             $bad = ($data | ConvertTo-Json -Depth 12) | ConvertFrom-Json -AsHashtable
             switch ($case) {

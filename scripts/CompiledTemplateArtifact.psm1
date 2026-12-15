@@ -234,9 +234,9 @@ function Merge-CompiledTemplateEvidence {
             $execution = $executions[$index]
             if ($execution.exitCode -eq 0) { continue }
             $diagnostic = [string]$execution.failureDiagnostic
-            $isThrottled = $diagnostic -match '(status(?: code)?\s*:\s*429\b|HTTP(?:/\d(?:\.\d)?)?\s+429\b|\b429\s+Too Many Requests\b)' -and $diagnostic -match 'repo\.maven\.apache\.org|central'
+            $isThrottled = $diagnostic -match '(\bstatus(?: code)?\s*:?\s*429\b|\bHTTP(?:/\d(?:\.\d)?)?\s+429\b|\b429\s+Too Many Requests\b)' -and $diagnostic -match 'repo\.maven\.apache\.org|central|https://repo1\.maven\.org/maven2/'
             if ($tool -ceq 'maven' -and $index -gt 0 -and ($execution.arguments -join ' ') -ceq 'mvn -B -s isolated-maven-settings.xml verify' -and
-                $execution.failureReason -ceq 'maven-alternate-http-429' -and $isThrottled -and $diagnostic -match 'central-alternate' -and
+                $execution.failureReason -ceq 'maven-alternate-http-429' -and $isThrottled -and $diagnostic -match 'central-alternate|https://repo1\.maven\.org/maven2/' -and
                 ($executions[$index - 1].arguments -join ' ') -ceq 'mvn -B verify' -and $executions[$index - 1].exitCode -ne 0 -and
                 $index + 1 -lt $executions.Count -and ($executions[$index + 1].arguments -join ' ') -ceq 'mvn -B -s isolated-maven-settings.xml verify' -and
                 $executions[$index + 1].exitCode -eq 0) { continue }

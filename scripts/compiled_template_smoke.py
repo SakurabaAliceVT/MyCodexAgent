@@ -33,7 +33,7 @@ INVALID_CHECKSTYLE = (b'<?xml version="1.0"?>\n'
                       b'"https://checkstyle.org/dtds/configuration_1_3.dtd">\n'
                       b'<module name="Checker"><module name="MYCODEX_CONFIG_PROBE"/></module>')
 
-MAVEN_429 = re.compile(r"(?:status(?: code)?\s*:\s*429\b|HTTP(?:/\d(?:\.\d)?)?\s+429\b|\b429\s+Too Many Requests\b)", re.IGNORECASE)
+MAVEN_429 = re.compile(r"(?:\bstatus(?: code)?\s*:?\s*429\b|\bHTTP(?:/\d(?:\.\d)?)?\s+429\b|\b429\s+Too Many Requests\b)", re.IGNORECASE)
 MAVEN_SETTINGS = '''<?xml version="1.0" encoding="UTF-8"?>
 <settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">
   <mirrors><mirror><id>central-alternate</id><mirrorOf>central</mirrorOf>
@@ -59,7 +59,8 @@ def maven_verify(directory):
             run(directory, "mvn", "-B", "-s", "isolated-maven-settings.xml", "verify")
         except subprocess.CalledProcessError as alternate_failure:
             diagnostic = next((line.strip() for line in (alternate_failure.stdout or "").splitlines()
-                               if MAVEN_429.search(line) and "central-alternate" in line.lower()), None)
+                               if MAVEN_429.search(line) and
+                               ("central-alternate" in line.lower() or "https://repo1.maven.org/maven2/" in line.lower())), None)
             if not diagnostic:
                 raise
             REPORT["commands"][-1].update(failureReason="maven-alternate-http-429",

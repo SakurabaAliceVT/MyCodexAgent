@@ -410,7 +410,7 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
             if len(calls) == 1:
                 raise subprocess.CalledProcessError(1, arguments, output="Central status code: 429")
             if len(calls) == 2:
-                raise subprocess.CalledProcessError(1, arguments, output="central-alternate status code: 429")
+                raise subprocess.CalledProcessError(1, arguments, output="[WARNING] GET request to https://repo1.maven.org/maven2/org/example failed due to status 429.")
             self.assertIn("https://maven-central.storage-download.googleapis.com/maven2/",
                           (directory / "isolated-maven-settings.xml").read_text(encoding="utf-8"))
 
@@ -419,6 +419,16 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
             smoke.maven_verify(self.directory)
         self.assertEqual(len(calls), 3)
         self.assertEqual(smoke.REPORT["commands"][1]["failureReason"], "maven-alternate-http-429")
+
+    def test_maven_does_not_retry_foreign_alternate_429(self):
+        first = subprocess.CalledProcessError(1, "mvn", output="Central status code: 429")
+        second = subprocess.CalledProcessError(1, "mvn", output="GET https://example.org/maven2/ failed due to status 429.")
+        smoke.REPORT["commands"].append({"arguments": ["mvn", "-B", "verify"], "exitCode": 1})
+        with patch.object(smoke, "run", side_effect=[first, second]) as run:
+            with self.assertRaises(subprocess.CalledProcessError) as caught:
+                smoke.maven_verify(self.directory)
+            self.assertIs(caught.exception, second)
+            self.assertEqual(run.call_count, 2)
 
     def test_maven_does_not_retry_unrelated_failures(self):
         for diagnostic in ("Central status code: 503", "private repository status code: 429", "compilation failed"):
