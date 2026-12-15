@@ -315,6 +315,29 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 smoke.run(self.directory, "missing")
 
+    def test_dotnet_sdk_is_selected_from_staged_global_json(self):
+        with patch.object(smoke, "SOURCE", "template"):
+            with patch.object(smoke, "run", return_value=subprocess.CompletedProcess([], 0, "11.0.100")):
+                with self.assertRaisesRegex(RuntimeError, "SDK differs"):
+                    smoke.dotnet_sample(self.directory)
+            sdk = subprocess.CompletedProcess([], 0, smoke.VALUES["dotNetSdkVersion"])
+            with patch.object(smoke, "run", side_effect=[sdk, RuntimeError("stop after SDK selection")]):
+                with self.assertRaisesRegex(RuntimeError, "stop after SDK selection"):
+                    smoke.dotnet_sample(self.directory)
+            self.assertEqual(smoke.REPORT["toolVersion"], smoke.VALUES["dotNetSdkVersion"])
+
+    def test_csharp_fixture_control_accepts_normalized_line_endings(self):
+        staged = self.directory / "SampleApp/Program.cs"
+        staged.parent.mkdir()
+        source = smoke.SAMPLES / "cSharp/Program.cs"
+        staged.write_bytes(source.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+        results = [subprocess.CompletedProcess([], 0, "CSharp consumer assertion passed."),
+                   subprocess.CompletedProcess([], 0, ""), subprocess.CompletedProcess([], 1, "")]
+        with patch.object(smoke, "run", side_effect=results):
+            smoke.verify_csharp_program(self.directory)
+        control = json.loads((self.directory / "csharp-fixture-control.json").read_text(encoding="utf-8"))
+        self.assertEqual(control["sha256"], smoke.hashlib.sha256(source.read_bytes().replace(b"\r\n", b"\n")).hexdigest())
+
     def test_csharp_fixture_control_rejects_invalid_source_and_results(self):
         staged = self.directory / "SampleApp/Program.cs"
         staged.parent.mkdir()
@@ -379,6 +402,23 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
                                  ("mvn", "-B", "-s", "isolated-maven-settings.xml", "verify")])
         self.assertIn("https://repo1.maven.org/maven2/", smoke.MAVEN_SETTINGS)
         self.assertEqual(smoke.REPORT["commands"][0]["failureReason"], "maven-central-http-429")
+
+    def test_maven_third_mirror_only_after_two_throttled_attempts(self):
+        def invoke(directory, *arguments):
+            calls.append(arguments)
+            smoke.REPORT["commands"].append({"arguments": list(arguments), "exitCode": int(len(calls) < 3)})
+            if len(calls) == 1:
+                raise subprocess.CalledProcessError(1, arguments, output="Central status code: 429")
+            if len(calls) == 2:
+                raise subprocess.CalledProcessError(1, arguments, output="central-alternate status code: 429")
+            self.assertIn("https://maven-central.storage-download.googleapis.com/maven2/",
+                          (directory / "isolated-maven-settings.xml").read_text(encoding="utf-8"))
+
+        calls = []
+        with patch.object(smoke, "run", side_effect=invoke):
+            smoke.maven_verify(self.directory)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(smoke.REPORT["commands"][1]["failureReason"], "maven-alternate-http-429")
 
     def test_maven_does_not_retry_unrelated_failures(self):
         for diagnostic in ("Central status code: 503", "private repository status code: 429", "compilation failed"):

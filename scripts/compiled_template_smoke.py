@@ -55,7 +55,19 @@ def maven_verify(directory):
         REPORT["commands"][-1].update(failureReason="maven-central-http-429",
                                       failureDiagnostic=diagnostic[:2048])
         (directory / "isolated-maven-settings.xml").write_text(MAVEN_SETTINGS, encoding="utf-8")
-        run(directory, "mvn", "-B", "-s", "isolated-maven-settings.xml", "verify")
+        try:
+            run(directory, "mvn", "-B", "-s", "isolated-maven-settings.xml", "verify")
+        except subprocess.CalledProcessError as alternate_failure:
+            diagnostic = next((line.strip() for line in (alternate_failure.stdout or "").splitlines()
+                               if MAVEN_429.search(line) and "central-alternate" in line.lower()), None)
+            if not diagnostic:
+                raise
+            REPORT["commands"][-1].update(failureReason="maven-alternate-http-429",
+                                          failureDiagnostic=diagnostic[:2048])
+            settings = MAVEN_SETTINGS.replace("central-alternate", "central-google").replace(
+                "https://repo1.maven.org/maven2/", "https://maven-central.storage-download.googleapis.com/maven2/")
+            (directory / "isolated-maven-settings.xml").write_text(settings, encoding="utf-8")
+            run(directory, "mvn", "-B", "-s", "isolated-maven-settings.xml", "verify")
 
 def render(source, destination):
     text = source.read_text(encoding="utf-8")
@@ -320,7 +332,7 @@ def verify_csharp_program(directory):
     source = SAMPLES / "cSharp/Program.cs"
     staged = directory / "SampleApp/Program.cs"
     original = staged.read_bytes()
-    if original != source.read_bytes() or original.count(b"!= 42") != 1:
+    if original.replace(b"\r\n", b"\n") != source.read_bytes().replace(b"\r\n", b"\n") or original.count(b"!= 42") != 1:
         raise RuntimeError("C# fixture source differs or assertion is missing")
     positive = run(directory, "dotnet", "run", "--project", "SampleApp/VerificationSample.csproj")
     if "CSharp consumer assertion passed." not in positive.stdout:
@@ -347,6 +359,10 @@ def verify_csharp_program(directory):
 def dotnet_sample(directory):
     for name in ("Directory.Build.props", "Directory.Build.targets", "global.json"):
         render(configuration("cSharp", name), directory / name)
+    sdk = run(directory, "dotnet", "--version", record=False).stdout.strip()
+    if sdk != json.loads((directory / "global.json").read_text(encoding="utf-8"))["sdk"]["version"]:
+        raise RuntimeError("Selected .NET SDK differs from global.json")
+    REPORT["toolVersion"] = sdk
     editorconfig = (SAMPLES / "cSharp/.editorconfig" if SOURCE == "sample"
                     else TEMPLATES / "cSharp/editorconfig.fragment")
     render(editorconfig, directory / ".editorconfig")

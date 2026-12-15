@@ -73,7 +73,9 @@ class CompiledStagingTests(unittest.TestCase):
                     smoke.cmake_sample("c", directory)
 
     def test_dotnet_stages_and_checks_test_and_coverage_reports(self):
-        def consumer(path, *command):
+        def consumer(path, *command, **options):
+            if command == ("dotnet", "--version"):
+                return subprocess.CompletedProcess(command, 0, smoke.VALUES["dotNetSdkVersion"])
             if command[:2] == ("dotnet", "test"):
                 results = path / "Tests/TestResults"
                 results.mkdir()
@@ -96,7 +98,9 @@ class CompiledStagingTests(unittest.TestCase):
             directory = self.root / str(passed)
             directory.mkdir()
 
-            def consumer(path, *command):
+            def consumer(path, *command, **options):
+                if command == ("dotnet", "--version"):
+                    return subprocess.CompletedProcess(command, 0, smoke.VALUES["dotNetSdkVersion"])
                 if command[:2] == ("dotnet", "test"):
                     results = path / "Tests/TestResults"
                     results.mkdir()

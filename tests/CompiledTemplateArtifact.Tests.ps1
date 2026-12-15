@@ -522,6 +522,13 @@ Describe 'Compiled template artifact import' {
         )
         $data | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
         { Merge-CompiledTemplateEvidence @parameters } | Should -Not -Throw
+        $third = ($data | ConvertTo-Json -Depth 12) | ConvertFrom-Json -AsHashtable
+        $third.commands[1].exitCode = 1
+        $third.commands[1].failureReason = 'maven-alternate-http-429'
+        $third.commands[1].failureDiagnostic = 'central-alternate status code: 429'
+        $third.commands += @{ exitCode=0; arguments=@('mvn','-B','-s','isolated-maven-settings.xml','verify') }
+        $third | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Not -Throw
         foreach ($case in @('diagnostic','reason','retry','exit','tool')) {
             $bad = ($data | ConvertTo-Json -Depth 12) | ConvertFrom-Json -AsHashtable
             switch ($case) {

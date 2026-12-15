@@ -235,11 +235,18 @@ function Merge-CompiledTemplateEvidence {
             if ($execution.exitCode -eq 0) { continue }
             $diagnostic = [string]$execution.failureDiagnostic
             $isThrottled = $diagnostic -match '(status(?: code)?\s*:\s*429\b|HTTP(?:/\d(?:\.\d)?)?\s+429\b|\b429\s+Too Many Requests\b)' -and $diagnostic -match 'repo\.maven\.apache\.org|central'
+            if ($tool -ceq 'maven' -and $index -gt 0 -and ($execution.arguments -join ' ') -ceq 'mvn -B -s isolated-maven-settings.xml verify' -and
+                $execution.failureReason -ceq 'maven-alternate-http-429' -and $isThrottled -and $diagnostic -match 'central-alternate' -and
+                ($executions[$index - 1].arguments -join ' ') -ceq 'mvn -B verify' -and $executions[$index - 1].exitCode -ne 0 -and
+                $index + 1 -lt $executions.Count -and ($executions[$index + 1].arguments -join ' ') -ceq 'mvn -B -s isolated-maven-settings.xml verify' -and
+                $executions[$index + 1].exitCode -eq 0) { continue }
             if ($tool -cne 'maven' -or ($execution.arguments -join ' ') -cne 'mvn -B verify' -or
                 $execution.failureReason -cne 'maven-central-http-429' -or -not $isThrottled -or
                 $index + 1 -ge $executions.Count -or
                 ($executions[$index + 1].arguments -join ' ') -cne 'mvn -B -s isolated-maven-settings.xml verify' -or
-                $executions[$index + 1].exitCode -ne 0) { throw "Compiled report identity or execution failed: $key" }
+                ($executions[$index + 1].exitCode -ne 0 -and ($index + 2 -ge $executions.Count -or
+                    $executions[$index + 1].failureReason -cne 'maven-alternate-http-429' -or
+                    ($executions[$index + 2].arguments -join ' ') -cne 'mvn -B -s isolated-maven-settings.xml verify' -or $executions[$index + 2].exitCode -ne 0))) { throw "Compiled report identity or execution failed: $key" }
         }
         $applied = @($consumer.appliedTemplates)
         if ($applied.Count -eq 0 -or @($applied | Sort-Object -Unique).Count -ne $applied.Count) { throw "Invalid applied template list: $key" }

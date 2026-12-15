@@ -52,8 +52,10 @@ class CompiledConsumerPathsTests(unittest.TestCase):
     def test_sample_dotnet_runs_format_and_application(self):
         commands = []
 
-        def consumer(path, *command):
+        def consumer(path, *command, **options):
             commands.append(command)
+            if command == ("dotnet", "--version"):
+                return subprocess.CompletedProcess(command, 0, smoke.VALUES["dotNetSdkVersion"])
             if command[:2] == ("dotnet", "test"):
                 results = path / "Tests/TestResults"
                 results.mkdir()

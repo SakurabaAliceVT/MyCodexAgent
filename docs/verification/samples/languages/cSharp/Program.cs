@@ -1,9 +1,6 @@
-internal static class Program
-{
-    private static int Main()
-    {
-        if (Add(20, 22) != 42)
-        {
+internal static class Program {
+    private static int Main() {
+        if (Add(20, 22) != 42) {
             return 1;
         }
 
