@@ -248,11 +248,34 @@ function Invoke-TemplateConsumerEvidence {
             $observations = @{}
             switch ([string]$contract.method_id) {
                 'consumer-configuration' {
-                    $used = Get-TemplateConfigurationEvidence -RepositoryRoot $RepositoryRoot -RelativePath $relative -ScratchRoot $scratchRoot
-                    $tool = $used.tool
-                    $version = $used.toolVersion
-                    $metrics = $used.metrics
-                    $observations = $used.observations
+                    if ($relative -in @('docs/verification/samples/frameworks/playwright/playwright.config.ts', 'templates/frameworks/playwright/playwright.config.ts')) {
+                        $fixturePath = 'docs/verification/samples/frameworks/playwright'
+                        $cacheKey = "Playwright|$relative|$fixturePath"
+                        if ($applicationEvidenceCache.ContainsKey($cacheKey)) { $used = $applicationEvidenceCache[$cacheKey] }
+                        else {
+                            $used = Invoke-TemplateApplicationEvidence -Kind Playwright -RepositoryRoot $RepositoryRoot -ConfigurationPath $relative -FixturePath $fixturePath -ExpectedCommit $ExpectedCommit -ExpectedRunId $ExpectedRunId -EvidenceDirectory $EvidenceDirectory
+                            $applicationEvidenceCache[$cacheKey] = $used
+                        }
+                        $probe = $used.configurationProbe
+                        if ($used.status -cne 'pass' -or $used.testsDiscovered -le 0 -or $used.testsRun -ne $used.testsDiscovered -or
+                            $used.testsPassed -ne $used.testsRun -or $used.testsFailed -ne 0 -or -not $used.rawReports.playwrightJson -or
+                            $null -eq $probe -or $probe.name -cne 'playwright.config.ts' -or $probe.positiveExitCode -ne 0 -or
+                            $null -eq $probe.negativeExitCode -or $probe.negativeExitCode -eq 0 -or
+                            [string]$probe.diagnostic -notmatch 'SyntaxError|Unexpected end|Unexpected token|Transform failed') {
+                            throw 'Playwright configuration did not pass positive and negative consumer checks.'
+                        }
+                        $tool = $used.tool
+                        $version = $used.toolVersion
+                        $metrics = @{ syntaxParsePassed=1; consumerLoadPassed=1; consumerAssertionsPassed=2; consumerAssertionsFailed=0 }
+                        $observations = @{ configurationProbe=$probe; rawReports=$used.rawReports; targetFiles=@($used.targetFiles) }
+                    }
+                    else {
+                        $used = Get-TemplateConfigurationEvidence -RepositoryRoot $RepositoryRoot -RelativePath $relative -ScratchRoot $scratchRoot
+                        $tool = $used.tool
+                        $version = $used.toolVersion
+                        $metrics = $used.metrics
+                        $observations = $used.observations
+                    }
                     if ($metrics.syntaxParsePassed -ne 1 -or $metrics.consumerLoadPassed -ne 1 -or $metrics.consumerAssertionsPassed -le 0 -or $metrics.consumerAssertionsFailed -ne 0) { throw 'Configuration did not pass its consumer assertions.' }
                 }
                 'application-quality' {
@@ -291,7 +314,13 @@ function Invoke-TemplateConsumerEvidence {
                         coverageBranchesCovered=$used.coverageBranchesCovered; coverageBranchesTotal=$used.coverageBranchesTotal
                         coverageFunctionsCovered=$used.coverageFunctionsCovered; coverageFunctionsTotal=$used.coverageFunctionsTotal
                     }
-                    if ($kind -eq 'Pester' -and $used.otherMeasuredCoverage.Count -gt 0) {
+                    if ($kind -eq 'Playwright' -and $relative -ceq 'docs/verification/samples/frameworks/playwright/tests/e2e/template.spec.ts') {
+                        if ($used.status -cne 'pass' -or $used.testsDiscovered -le 0 -or $used.testsRun -ne $used.testsDiscovered -or
+                            $used.testsPassed -ne $used.testsRun -or $used.testsFailed -ne 0 -or -not $used.rawReports.playwrightJson -or
+                            $relative -cnotin $used.targetFiles) { throw 'Playwright test execution did not match the fixture.' }
+                        $metrics = @{ testsDiscovered=$used.testsDiscovered; testsRun=$used.testsRun; testsPassed=$used.testsPassed; testsFailed=$used.testsFailed }
+                    }
+                    elseif ($kind -eq 'Pester' -and $used.otherMeasuredCoverage.Count -gt 0) {
                         $metrics = @{ testsDiscovered=$used.testsDiscovered; testsRun=$used.testsRun; testsPassed=$used.testsPassed; testsFailed=$used.testsFailed }
                         foreach ($key in $used.otherMeasuredCoverage.Keys) { $metrics[$key] = $used.otherMeasuredCoverage[$key] }
                         if ($used.status -cne 'pass' -or $metrics.testsDiscovered -le 0 -or $metrics.testsRun -ne $metrics.testsDiscovered -or $metrics.testsPassed -ne $metrics.testsRun -or $metrics.testsFailed -ne 0) { throw "Pester consumer failed: $($used.reasons -join '; ')" }

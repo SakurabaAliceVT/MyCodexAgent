@@ -4,6 +4,37 @@ BeforeAll {
 }
 
 Describe 'Template application evidence consumers' {
+    It 'rejects malformed NUnit counters and roots' {
+        InModuleScope TemplateApplicationEvidence -Parameters @{ directory=$TestDrive } {
+            param($directory)
+            $file = Join-Path $directory 'invalid-nunit.xml'
+            foreach ($case in @(
+                @{ xml='<wrong/>'; error='*unexpected root*' }
+                @{ xml='<test-results total="1"/>'; error='*missing required counters*' }
+                @{ xml='<test-results total="bad" failures="0" errors="0" not-run="0"/>'; error='*non-integer*' }
+                @{ xml='<test-results total="1" failures="0" errors="0" not-run="0"/>'; error='*do not agree*' }
+                @{ xml='<test-results total="0" failures="0" errors="0" not-run="1"/>'; error='*inconsistent skipped*' }
+            )) {
+                [IO.File]::WriteAllText($file, $case.xml)
+                { Get-ApplicationTestMetricsFromNUnit -Path $file } | Should -Throw $case.error
+            }
+        }
+    }
+
+    It 'rejects incomplete JaCoCo counter inventories' {
+        InModuleScope TemplateApplicationEvidence -Parameters @{ directory=$TestDrive } {
+            param($directory)
+            $file = Join-Path $directory 'invalid-jacoco.xml'
+            foreach ($case in @(
+                @{ xml='<report/>'; error='*missing INSTRUCTION*' }
+                @{ xml='<report><counter type="INSTRUCTION" covered="1" missed="0"/><counter type="LINE" covered="1" missed="0"/><counter type="METHOD" covered="1" missed="0"/></report>'; error='*no source-file*' }
+                @{ xml='<report><sourcefile><counter type="INSTRUCTION" covered="0" missed="0"/></sourcefile><counter type="INSTRUCTION" covered="0" missed="0"/><counter type="LINE" covered="0" missed="0"/><counter type="METHOD" covered="0" missed="0"/></report>'; error='*empty measurable*' }
+            )) {
+                [IO.File]::WriteAllText($file, $case.xml)
+                { Get-ApplicationCoverageMetricsFromJaCoCo -Path $file } | Should -Throw $case.error
+            }
+        }
+    }
     It 'rejects missing configuration, incomplete Playwright fixtures and missing tools' {
         $repo = Join-Path $TestDrive 'missing-consumers'
         $fixture = Join-Path $repo 'sample'
@@ -123,8 +154,9 @@ Describe 'Greeting' { It 'returns hello' { Get-Greeting | Should -Be 'hello' } }
         $result.otherMeasuredCoverage.instructionsTotal | Should -BeGreaterThan 0
         $result.worktreeCleanAtEnd | Should -BeTrue
         $result.targetFilesMatchCommit | Should -BeTrue
-        $result.status | Should -Be 'blocked'
-        ($result.reasons -join ' ') | Should -Match 'statement, branch, and function coverage'
+        $result.status | Should -Be 'pass'
+        $result.results.Count | Should -Be 1
+        $result.failures.Count | Should -Be 0
         foreach ($report in $result.rawReports.Values) {
             (Get-FileHash -LiteralPath (Join-Path $evidence $report.path) -Algorithm SHA256).Hash.ToLowerInvariant() | Should -Be $report.sha256
         }
@@ -227,7 +259,7 @@ Describe 'Greeting' { It 'returns hello' { Get-Greeting | Should -Be 'hello' } }
 
         try {
             $result = Invoke-TemplateApplicationEvidence -Kind Pester -RepositoryRoot $repoRoot -ConfigurationPath 'pester/Pester.config.psd1' -FixturePath 'sample' -ExpectedCommit ('a' * 40) -ExpectedRunId 'pester-unit-test' -EvidenceDirectory $evidence -ProcessInvoker $invoker
-            $result.status | Should -Be 'blocked'
+            $result.status | Should -Be 'blocked' -Because ($result.reasons -join ' | ')
             $result.testsDiscovered | Should -Be 1
             $result.testsRun | Should -Be 1
             $result.testsPassed | Should -Be 1
@@ -260,9 +292,17 @@ Describe 'Greeting' { It 'returns hello' { Get-Greeting | Should -Be 'hello' } }
         [IO.File]::WriteAllText((Join-Path $project 'package-lock.json'), '{"name":"fixture","lockfileVersion":3,"packages":{}}')
         [IO.File]::WriteAllText((Join-Path $project 'playwright.config.ts'), 'export default {}')
         [IO.File]::WriteAllText((Join-Path $project 'tests/e2e/test.spec.ts'), 'test("sample", async () => {})')
+        & git -C $repo init --quiet
+        & git -C $repo add --all
+        & git -C $repo -c user.name=Fixture -c user.email=fixture@example.invalid commit --quiet -m fixture
+        $commit = (& git -C $repo rev-parse HEAD).Trim()
         $invoker = {
             param($Command, $Arguments, $WorkingDirectory, $Environment)
             if ($Command -notmatch 'npm|node' -or -not (Test-Path -LiteralPath $WorkingDirectory -PathType Container)) { throw 'Unexpected Playwright child-process command.' }
+            if ($Arguments -contains '--list') {
+                if ((Get-Content (Join-Path $WorkingDirectory 'playwright.config.ts') -Raw) -ne 'export default {') { throw 'Invalid configuration probe was not applied.' }
+                return [pscustomobject]@{ ExitCode=1; Output=''; Error='SyntaxError: Unexpected end of input' }
+            }
             if ($Arguments -contains 'test') {
                 $report = @{ config = @{ version = '1.66.0' }; stats = @{ expected = 1; unexpected = 0; skipped = 0; flaky = 0 }; suites = @(@{ title = 'suite'; file = 'test.spec.ts'; suites = @(); specs = @(@{ title = 'spec'; tests = @(@{ title = 'passes'; status = 'expected'; expectedStatus = 'passed'; results = @(@{ status = 'passed' }) }) }) }) }
                 [IO.File]::WriteAllText($Environment.PLAYWRIGHT_JSON_OUTPUT_FILE, (ConvertTo-Json -InputObject $report -Depth 12))
@@ -272,8 +312,11 @@ Describe 'Greeting' { It 'returns hello' { Get-Greeting | Should -Be 'hello' } }
         $evidence = Join-Path $env:TEMP ('template-app-evidence-' + [guid]::NewGuid().ToString('N'))
 
         try {
-            $result = Invoke-TemplateApplicationEvidence -Kind Playwright -RepositoryRoot $repo -ConfigurationPath 'project/playwright.config.ts' -FixturePath 'project' -ExpectedCommit ('b' * 40) -ExpectedRunId 'playwright-unit-test' -EvidenceDirectory $evidence -ProcessInvoker $invoker
-            $result.status | Should -Be 'blocked'
+            $result = Invoke-TemplateApplicationEvidence -Kind Playwright -RepositoryRoot $repo -ConfigurationPath 'project/playwright.config.ts' -FixturePath 'project' -ExpectedCommit $commit -ExpectedRunId 'playwright-unit-test' -EvidenceDirectory $evidence -ProcessInvoker $invoker
+            $result.status | Should -Be 'pass'
+            $result.configurationProbe.positiveExitCode | Should -Be 0
+            $result.configurationProbe.negativeExitCode | Should -Be 1
+            $result.configurationProbe.diagnostic | Should -Match 'SyntaxError'
             $result.toolVersion | Should -Be '1.66.0'
             $result.testsDiscovered | Should -Be 1
             $result.testsRun | Should -Be 1
@@ -281,14 +324,22 @@ Describe 'Greeting' { It 'returns hello' { Get-Greeting | Should -Be 'hello' } }
             $result.coverageStatementsCovered | Should -BeNullOrEmpty
             $result.coverageBranchesCovered | Should -BeNullOrEmpty
             $result.coverageFunctionsCovered | Should -BeNullOrEmpty
-            ($result.reasons -join ' ') | Should -Match 'do not measure statement, branch, or function coverage'
-            $result.results.Count | Should -Be 0
-            $result.failures[0].metrics.testsPassed | Should -Be 1
-            $result.failures[0].rawReports.playwrightJson.path | Should -Not -BeNullOrEmpty
-            $rawPlaywrightPath = Join-Path $evidence $result.failures[0].rawReports.playwrightJson.path
+            $result.results.Count | Should -Be 1
+            $result.failures.Count | Should -Be 0
+            $result.results[0].metrics.testsPassed | Should -Be 1
+            $result.results[0].rawReports.playwrightJson.path | Should -Not -BeNullOrEmpty
+            $rawPlaywrightPath = Join-Path $evidence $result.results[0].rawReports.playwrightJson.path
             (Test-Path -LiteralPath $rawPlaywrightPath) | Should -BeTrue
-            (Get-FileHash -LiteralPath $rawPlaywrightPath -Algorithm SHA256).Hash.ToLowerInvariant() | Should -Be $result.failures[0].rawReports.playwrightJson.sha256
+            (Get-FileHash -LiteralPath $rawPlaywrightPath -Algorithm SHA256).Hash.ToLowerInvariant() | Should -Be $result.results[0].rawReports.playwrightJson.sha256
             $result.reportPath | Should -Exist
+            $acceptInvalid = {
+                param($Command, $Arguments, $WorkingDirectory, $Environment)
+                if ($Arguments -contains '--list') { return [pscustomobject]@{ ExitCode=0; Output=''; Error='' } }
+                & $invoker $Command $Arguments $WorkingDirectory $Environment
+            }.GetNewClosure()
+            $rejected = Invoke-TemplateApplicationEvidence -Kind Playwright -RepositoryRoot $repo -ConfigurationPath 'project/playwright.config.ts' -FixturePath 'project' -ExpectedCommit $commit -ExpectedRunId 'playwright-negative-test' -EvidenceDirectory $evidence -ProcessInvoker $acceptInvalid
+            $rejected.status | Should -Be 'failed'
+            ($rejected.reasons -join ' ') | Should -Match 'did not reject the invalid configuration'
         }
         finally { Remove-Item -LiteralPath $repo,$evidence -Recurse -Force -ErrorAction SilentlyContinue }
     }
@@ -300,6 +351,37 @@ Describe 'Greeting' { It 'returns hello' { Get-Greeting | Should -Be 'hello' } }
         $result.status | Should -Be 'failed'
         ($result.reasons -join ' ') | Should -Match 'remain inside the repository'
         Remove-Item -LiteralPath $evidence -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    It 'rejects unsafe run identities and evidence locations before invoking a consumer' {
+        $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+        $evidence = Join-Path $env:TEMP ('template-app-evidence-' + [guid]::NewGuid().ToString('N'))
+        try {
+            $invalid = Invoke-TemplateApplicationEvidence -Kind Pester -RepositoryRoot $root -ConfigurationPath 'pester.psd1' -FixturePath 'sample' -ExpectedCommit 'bad' -ExpectedRunId '../bad' -EvidenceDirectory $evidence
+            $invalid.status | Should -Be 'failed'
+            ($invalid.reasons -join ' ') | Should -Match 'path-safe run identifier'
+            $inside = Invoke-TemplateApplicationEvidence -Kind Pester -RepositoryRoot $root -ConfigurationPath 'pester.psd1' -FixturePath 'sample' -ExpectedCommit ('a' * 40) -ExpectedRunId 'safe' -EvidenceDirectory (Join-Path $root 'forbidden-evidence')
+            $inside.status | Should -Be 'failed'
+            ($inside.reasons -join ' ') | Should -Match 'outside the repository'
+        }
+        finally { if (Test-Path -LiteralPath $evidence) { Remove-Item -LiteralPath $evidence -Recurse -Force } }
+    }
+
+    It 'blocks evidence when the final repository state cannot be verified' {
+        InModuleScope TemplateApplicationEvidence -Parameters @{ root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path; evidence=(Join-Path $TestDrive 'state-failure') } {
+            param($root,$evidence)
+            $script:stateCalls = 0
+            Mock Get-ApplicationEvidenceRepositoryState {
+                $script:stateCalls++
+                if ($script:stateCalls -gt 1) { throw 'Repository became unavailable.' }
+                [pscustomobject]@{ Head=('a' * 40); IsClean=$true; PathsMatch=$true; PathFailures=@(); IsValid=$true }
+            }
+            $unavailable = { throw 'Consumer unavailable.' }
+            $result = Invoke-TemplateApplicationEvidence -Kind Pester -RepositoryRoot $root -ConfigurationPath 'docs/verification/samples/frameworks/pester/Pester.config.psd1' -FixturePath 'docs/verification/samples/frameworks/pester' -ExpectedCommit ('a' * 40) -ExpectedRunId 'state-failure' -EvidenceDirectory $evidence -ProcessInvoker $unavailable
+            $result.status | Should -Be 'blocked'
+            ($result.reasons -join ' ') | Should -Match 'Unable to validate repository evidence state'
+            $result.results.Count | Should -Be 0
+        }
     }
 
     It 'rejects inconsistent Pester coverage totals' {

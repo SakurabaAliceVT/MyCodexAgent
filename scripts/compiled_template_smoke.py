@@ -316,6 +316,34 @@ def cmake_sample(language, directory):
             cmake_source_coverage(language, directory)
 
 
+def verify_csharp_program(directory):
+    source = SAMPLES / "cSharp/Program.cs"
+    staged = directory / "SampleApp/Program.cs"
+    original = staged.read_bytes()
+    if original != source.read_bytes() or original.count(b"!= 42") != 1:
+        raise RuntimeError("C# fixture source differs or assertion is missing")
+    positive = run(directory, "dotnet", "run", "--project", "SampleApp/VerificationSample.csproj")
+    if "CSharp consumer assertion passed." not in positive.stdout:
+        raise RuntimeError("C# fixture assertion output missing")
+    altered = original.replace(b"!= 42", b"!= 43")
+    try:
+        staged.write_bytes(altered)
+        build = run(directory, "dotnet", "build", "SampleApp/VerificationSample.csproj", record=False)
+        negative = run(directory, "dotnet", "run", "--no-build", "--project", "SampleApp/VerificationSample.csproj",
+                       expect_failure=True, record=False)
+        if negative.returncode != 1 or "CSharp consumer assertion passed." in negative.stdout:
+            raise RuntimeError("C# fixture negative control failed")
+    finally:
+        staged.write_bytes(original)
+    evidence = {"path": source.relative_to(ROOT).as_posix(),
+                "sha256": hashlib.sha256(original.replace(b"\r\n", b"\n")).hexdigest(),
+                "alteredSha256": hashlib.sha256(altered.replace(b"\r\n", b"\n")).hexdigest(),
+                "positiveExitCode": positive.returncode, "positiveOutput": positive.stdout.strip(),
+                "negativeBuildExitCode": build.returncode, "negativeExitCode": negative.returncode,
+                "negativeArguments": ["dotnet", "run", "--no-build", "--project", "SampleApp/VerificationSample.csproj"]}
+    (directory / "csharp-fixture-control.json").write_text(json.dumps(evidence, indent=2), encoding="utf-8")
+
+
 def dotnet_sample(directory):
     for name in ("Directory.Build.props", "Directory.Build.targets", "global.json"):
         render(configuration("cSharp", name), directory / name)
@@ -328,7 +356,7 @@ def dotnet_sample(directory):
         shutil.copyfile(SAMPLES / "cSharp/Program.cs", sample / "Program.cs")
         run(directory, "dotnet", "format", "whitespace", "SampleApp/VerificationSample.csproj")
         run(directory, "dotnet", "format", "whitespace", "SampleApp/VerificationSample.csproj", "--verify-no-changes")
-        run(directory, "dotnet", "run", "--project", "SampleApp/VerificationSample.csproj")
+        verify_csharp_program(directory)
     library = directory / "Library"
     tests = directory / "Tests"
     library.mkdir()
@@ -408,6 +436,15 @@ def jvm_sample(language, tool, directory):
                         else TEMPLATES / "kotlin/editorconfig.fragment")
         render(editorconfig, directory / ".editorconfig")
     shutil.copytree(SAMPLES / language / "src", directory / "src")
+    if tool == "gradle" and SOURCE == "template":
+        extension = "java" if language == "java" else "kt"
+        fixture = SAMPLES / language / f"src/test/{language}/org/mycodexagent/verification/VerificationSampleTest.{extension}"
+        staged = directory / fixture.relative_to(SAMPLES / language)
+        content = staged.read_bytes().replace(b"\r\n", b"\n")
+        if content != fixture.read_bytes().replace(b"\r\n", b"\n"):
+            raise RuntimeError("Staged JVM fixture differs from its source")
+        REPORT["fixtureSources"] = [{"path": fixture.relative_to(ROOT).as_posix(),
+                                   "sha256": hashlib.sha256(content).hexdigest()}]
     if language == "kotlin" and tool == "maven":
         # Maven's Kotlin extension uses the Java source roots in this template.
         for scope in ("main", "test"):
@@ -481,7 +518,7 @@ def main():
                                     "**/*.dump", "**/*.dumpstream",
                                     "**/jacoco.xml", "**/jacocoTestReport.xml", "**/Test.xml",
                                     "**/cmake-cache-selection.json", "**/native-coverage.cobertura.xml",
-                                    "**/compiled-configuration-probes.json", "**/cmake-config-trace.jsonl"):
+                                    "**/compiled-configuration-probes.json", "**/cmake-config-trace.jsonl", "**/csharp-fixture-control.json"):
                         for source in directory.glob(pattern):
                             relative = source.relative_to(directory)
                             target = evidence / relative

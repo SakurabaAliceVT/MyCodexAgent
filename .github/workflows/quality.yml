@@ -315,12 +315,64 @@ jobs:
       - name: Check out source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
+      - name: Install pinned Pester for the ignore sample
+        shell: pwsh
+        run: Install-Module Pester -RequiredVersion 6.3.0 -Scope CurrentUser -Force -Repository PSGallery
+
       - name: Prepare isolated consumer evidence
         shell: bash
         run: |
           root="$RUNNER_TEMP/quality-evidence/template-ignore-consumer/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
           mkdir -p "$root"
           echo "MYCODEXAGENT_TEMPLATE_EVIDENCE_DIR=$root" >> "$GITHUB_ENV"
+
+      - name: Measure the actual PowerShell ignore sample
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = $env:MYCODEXAGENT_TEMPLATE_EVIDENCE_DIR
+          $source = (Resolve-Path 'docs/verification/samples/frameworks/Test-IgnoreFragments.ps1').Path
+          $temporary = Join-Path $env:RUNNER_TEMP 'ignore-sample-tests'
+          $null = New-Item -ItemType Directory -Path $temporary -Force
+          $env:MCA_IGNORE_SOURCE = $source
+          @'
+          BeforeAll { $source = (Resolve-Path $env:MCA_IGNORE_SOURCE).Path }
+          Describe 'Actual ignore sample' {
+            It 'validates both real fragments' {
+              $output = @(. $source)
+              $output -join ' ' | Should -Match 'passed positive and preservation checks'
+            }
+            It 'rejects an unexpected ignore state' {
+              . $source | Out-Null
+              { Assert-GitIgnoreState -Repository $TestDrive -RelativePath 'missing' -ExpectedIgnored $true } | Should -Throw '*Ignore behavior mismatch*'
+            }
+            It 'honors WhatIf and rejects failed git initialization' {
+              . $source | Out-Null
+              $temporaryRoot = Join-Path $TestDrive 'fixtures'
+              $fragment = Join-Path $repositoryRoot 'templates/frameworks/unity/gitignore.fragment'
+              New-FixtureRepository -Name 'whatif' -FragmentPath $fragment -WhatIf | Should -BeNullOrEmpty
+              function git { $global:LASTEXITCODE = 1 }
+              { New-FixtureRepository -Name 'failure' -FragmentPath $fragment } | Should -Throw '*Unable to initialize*'
+            }
+          }
+          '@ | Set-Content (Join-Path $temporary 'Sample.Tests.ps1')
+          Import-Module Pester -RequiredVersion 6.3.0 -ErrorAction Stop
+          $config = New-PesterConfiguration
+          $config.Run.Path = Join-Path $temporary 'Sample.Tests.ps1'
+          $config.Run.PassThru = $true
+          $config.CodeCoverage.Enabled = $true
+          $config.CodeCoverage.Path = $source
+          $config.CodeCoverage.OutputFormat = 'JaCoCo'
+          $config.CodeCoverage.OutputPath = Join-Path $root 'ignore-sample-coverage.xml'
+          $config.TestResult.Enabled = $true
+          $config.TestResult.OutputFormat = 'NUnitXml'
+          $config.TestResult.OutputPath = Join-Path $root 'ignore-sample-tests.xml'
+          $result = Invoke-Pester -Configuration $config
+          if ($result.FailedCount -ne 0 -or $result.PassedCount -ne 3) { throw 'Ignore sample Pester tests failed.' }
+          $sourceText = [IO.File]::ReadAllText($source).Replace("`r`n", "`n")
+          $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($sourceText))).ToLowerInvariant()
+          @{ schemaVersion=1; path='docs/verification/samples/frameworks/Test-IgnoreFragments.ps1'; commit=$env:GITHUB_SHA; runId=$env:GITHUB_RUN_ID; runAttempt=[int]$env:GITHUB_RUN_ATTEMPT; sourceSha256=$hash; toolVersion='6.3.0' } |
+            ConvertTo-Json | Set-Content (Join-Path $root 'ignore-sample.json') -Encoding utf8NoBOM
 
       - name: Apply Git and Docker ignore consumers to all available ignore templates
         id: validate
@@ -433,6 +485,30 @@ jobs:
             docker_case_count=$((docker_case_count + 1))
             echo "Docker consumer: $ignore_path ignored=$ignored_observed/5 retained=$retained_observed/1 Docker=$docker_version"
           done
+          dockerfile="docs/verification/samples/frameworks/docker/Dockerfile"
+          docker_context="$scratch/dockerfile-consumer"
+          mkdir -p "$docker_context"
+          cp -- "$dockerfile" "$docker_context/Dockerfile"
+          printf 'visible fixture\n' > "$docker_context/visible.txt"
+          docker_image="mycodexagent-dockerfile-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          images+=("$docker_image")
+          docker build --quiet --no-cache --tag "$docker_image" "$docker_context"
+          container_id="$(docker create "$docker_image" /ignore-context-only)"
+          docker export "$container_id" | tar -tf - > "$scratch/dockerfile-members.txt"
+          docker rm "$container_id" >/dev/null
+          container_id=''
+          grep -Fxq 'context/visible.txt' "$scratch/dockerfile-members.txt"
+          grep -Fxq 'context/Dockerfile' "$scratch/dockerfile-members.txt"
+          python3 - "$dockerfile" "$root/dockerfile-results.json" "$commit" "$run_id" "$run_attempt" "$docker_version" <<'PY'
+          import hashlib, json, pathlib, sys
+          source, destination, commit, run_id, attempt, version = sys.argv[1:]
+          data = pathlib.Path(source).read_bytes().replace(b'\r\n', b'\n')
+          result = {"schemaVersion": 1, "path": source, "commit": commit, "runId": run_id,
+                    "runAttempt": int(attempt), "toolVersion": version,
+                    "sourceSha256": hashlib.sha256(data).hexdigest(),
+                    "buildExitCode": 0, "assertions": {"context/visible.txt": True, "context/Dockerfile": True}}
+          pathlib.Path(destination).write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
+          PY
           python3 - "$results" "$root/ignore-evidence.json" "$commit" "$run_id" "$run_attempt" <<'PY'
           import csv, hashlib, json, pathlib, sys
           source, destination, commit, run_id, attempt = sys.argv[1:]
@@ -478,7 +554,7 @@ jobs:
               "job": "template-ignore-consumer",
               "result": os.environ["JOB_RESULT"],
               "validationStep": os.environ.get("VALIDATION_RESULT", "skipped"),
-              "evidence": ["ignore-evidence.json", "results.tsv", "ignore-consumer.log"],
+              "evidence": ["ignore-evidence.json", "results.tsv", "ignore-consumer.log", "dockerfile-results.json", "ignore-sample.json", "ignore-sample-tests.xml", "ignore-sample-coverage.xml"],
           }
           pathlib.Path(sys.argv[1]).write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
           PY

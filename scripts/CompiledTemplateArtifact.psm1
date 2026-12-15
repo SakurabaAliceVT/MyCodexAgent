@@ -47,6 +47,45 @@ function Get-CompiledConsumerCoverage {
     return $counts
 }
 
+function Get-CompiledFixtureMetric {
+    param([string]$Path, [string]$Language, [array]$Commands, [array]$TestReports, [array]$RawReports, [string]$Directory)
+    $root = Split-Path -Parent $PSScriptRoot
+    $file = Join-Path $root $Path
+    $text = Get-Content -LiteralPath $file -Raw -Encoding utf8
+    if ($Language -eq 'cSharp' -and $Path -ceq 'docs/verification/samples/languages/cSharp/Program.cs') {
+        $controls = @($RawReports | Where-Object path -CEQ 'csharp-fixture-control.json')
+        if ($controls.Count -ne 1) { throw 'Missing .NET fixture control.' }
+        $control = Get-Content -LiteralPath (Join-Path $Directory $controls[0].path) -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
+        $original = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($file)).Replace("`r`n", "`n")
+        $sourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($original))).ToLowerInvariant()
+        $alteredHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($original.Replace('!= 42','!= 43')))).ToLowerInvariant()
+        if ($control.path -cne $Path -or $control.sha256 -cne $sourceHash -or $control.alteredSha256 -cne $alteredHash -or
+            $control.positiveExitCode -ne 0 -or $control.positiveOutput -cne 'CSharp consumer assertion passed.' -or
+            $control.negativeBuildExitCode -ne 0 -or $control.negativeExitCode -ne 1 -or
+            ($control.negativeArguments -join ' ') -cne 'dotnet run --no-build --project SampleApp/VerificationSample.csproj') { throw 'Invalid .NET fixture control.' }
+        if (@($Commands | Where-Object { ($_ -join ' ') -ceq 'dotnet run --project SampleApp/VerificationSample.csproj' }).Count -ne 1 -or
+            $text -notmatch 'if\s*\(Add\(20,\s*22\)\s*!=\s*42\)' -or $text -notmatch 'return\s+1;' -or $text -notmatch 'return\s+0;') { throw 'Missing .NET fixture execution or assertion.' }
+        $assertions = 1
+    }
+    elseif ($Language -in @('java','kotlin') -and $Path -ceq "docs/verification/samples/languages/$Language/src/test/$Language/org/mycodexagent/verification/VerificationSampleTest.$(if ($Language -eq 'java') { 'java' } else { 'kt' })") {
+        $method = if ($Language -eq 'java') { 'addsTwoIntegers' } else { 'additionAssertion' }
+        if ($text -notmatch '@Test\b' -or $text -notmatch "\b$method\s*\(" -or $text -notmatch 'assertEquals\(42,\s*VerificationSample\.add\(20,\s*22\)\)' -or
+            $text -notmatch 'assertEquals\(22,\s*VerificationSample\.add\(0,\s*22\)\)') { throw 'Missing JVM fixture assertions.' }
+        $matchCount = 0
+        foreach ($report in $TestReports) {
+            $xml = [xml](Get-Content -LiteralPath (Join-Path $Directory $report.path) -Raw -Encoding utf8)
+            foreach ($case in $xml.SelectNodes('//testcase')) {
+                if ($case.GetAttribute('classname') -ceq 'org.mycodexagent.verification.VerificationSampleTest' -and
+                    $case.GetAttribute('name') -match "^$method(?:\(\))?$" -and $case.SelectNodes('./failure|./error|./skipped').Count -eq 0) { $matchCount++ }
+            }
+        }
+        if ($matchCount -ne 1) { throw 'Missing or duplicate executed JVM fixture test.' }
+        $assertions = 2
+    }
+    else { throw 'Unsupported compiled fixture source.' }
+    return @{ consumerLoaded=1; consumerAssertionsPassed=$assertions; consumerAssertionsFailed=0 }
+}
+
 function Get-NativeConsumerCoverage {
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$SourceFile)
     $xml = [xml](Get-Content -LiteralPath $Path -Raw -Encoding utf8)
@@ -253,7 +292,7 @@ function Merge-CompiledTemplateEvidence {
         $rawReports = @($consumer.rawReports)
         if ($rawReports.Count -eq 0 -or @($rawReports | ForEach-Object path | Sort-Object -Unique).Count -ne $rawReports.Count) { throw "Missing or duplicate raw compiled reports: $key" }
         foreach ($raw in $rawReports) {
-            if (([string]$raw.path -notmatch '^[A-Za-z0-9._/-]+\.(xml|trx|dump|dumpstream)$' -and $raw.path -cnotin @('cmake-cache-selection.json','compiled-configuration-probes.json','cmake-config-trace.jsonl')) -or [string]$raw.path -match '(^/|(^|/)\.\.?(/|$))' -or [string]$raw.sha256 -notmatch '^[0-9a-f]{64}$') { throw "Invalid raw compiled report reference: $key" }
+            if (([string]$raw.path -notmatch '^[A-Za-z0-9._/-]+\.(xml|trx|dump|dumpstream)$' -and $raw.path -cnotin @('cmake-cache-selection.json','compiled-configuration-probes.json','cmake-config-trace.jsonl','csharp-fixture-control.json')) -or [string]$raw.path -match '(^/|(^|/)\.\.?(/|$))' -or [string]$raw.sha256 -notmatch '^[0-9a-f]{64}$') { throw "Invalid raw compiled report reference: $key" }
             $rawPath = [IO.Path]::GetFullPath((Join-Path $directory $raw.path))
             # The validated relative path excludes rooted paths and dot segments.
             $prefix = [IO.Path]::GetFullPath($directory).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
@@ -266,6 +305,7 @@ function Merge-CompiledTemplateEvidence {
             if ((Get-FileHash -LiteralPath $rawPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $raw.sha256) { throw "Raw compiled report hash mismatch: $key" }
         }
 
+        $testPaths = @()
         if ($tool -eq 'dotnet') {
             $trx = @($rawReports | Where-Object { $_.path -match '\.trx$' })
             $coverage = @($rawReports | Where-Object { $_.path -match '(^|/)coverage\.cobertura\.xml$' })
@@ -380,7 +420,13 @@ function Merge-CompiledTemplateEvidence {
                 $verifiedPreset = $presetPath[0]
             }
         }
-        foreach ($path in @((@($applied) + $coveredSourcePaths) | Select-Object -Unique)) {
+        $fixturePaths = @()
+        if ($tool -eq 'dotnet' -and $source -eq 'sample') { $fixturePaths += 'docs/verification/samples/languages/cSharp/Program.cs' }
+        if ($language -in @('java','kotlin') -and $tool -eq 'gradle' -and $source -eq 'template') {
+            $extension = if ($language -eq 'java') { 'java' } else { 'kt' }
+            $fixturePaths += "docs/verification/samples/languages/$language/src/test/$language/org/mycodexagent/verification/VerificationSampleTest.$extension"
+        }
+        foreach ($path in @((@($applied) + $coveredSourcePaths + $fixturePaths) | Select-Object -Unique)) {
             if (-not $contractMap.ContainsKey($path)) { continue }
             # EditorConfig is verified separately by the EditorConfig consumer.
             if ($path -in @('templates/languages/cSharp/editorconfig.fragment','templates/languages/kotlin/editorconfig.fragment','docs/verification/samples/languages/cSharp/.editorconfig','docs/verification/samples/languages/kotlin/.editorconfig') -and
@@ -395,7 +441,14 @@ function Merge-CompiledTemplateEvidence {
                     $qualityMetrics = @('testsDiscovered','testsRun','testsPassed','testsFailed','coverageStatementsCovered','coverageStatementsTotal')
                 }
             }
-            if ($contract.method_id -ceq 'consumer-configuration') {
+            if ($contract.method_id -ceq 'fixture-consumer') {
+                $fixtureMetrics = @('consumerLoaded','consumerAssertionsPassed','consumerAssertionsFailed')
+                if ($path -cnotin $fixturePaths -or $required.Count -ne $fixtureMetrics.Count -or
+                    @(Compare-Object ($required | Sort-Object) ($fixtureMetrics | Sort-Object)).Count -ne 0) { $unverified += $path; continue }
+                $metrics = Get-CompiledFixtureMetric -Path $path -Language $language -Commands $commands -TestReports $testPaths -RawReports $rawReports -Directory $directory
+                $methodId = 'fixture-consumer'
+            }
+            elseif ($contract.method_id -ceq 'consumer-configuration') {
                 $configMetrics = @('syntaxParsePassed','consumerLoadPassed','consumerAssertionsPassed','consumerAssertionsFailed')
                 if ($required.Count -ne $configMetrics.Count -or
                     @(Compare-Object ($required | Sort-Object) ($configMetrics | Sort-Object)).Count -ne 0) { $unverified += $path; continue }
@@ -409,6 +462,18 @@ function Merge-CompiledTemplateEvidence {
                 # The shared Checkstyle file is applied by multiple projects. Use the Gradle template run as its canonical evidence.
                 if ($path -ceq 'templates/languages/java/config/checkstyle/checkstyle.xml' -and ($tool -ne 'gradle' -or $source -ne 'template')) { continue }
                 $methodId = 'consumer-configuration'
+            }
+            elseif ($contract.method_id -ceq 'application-quality' -and $path -cin $fixturePaths -and $language -in @('java','kotlin')) {
+                $fixtureQuality = @('testsDiscovered','testsRun','testsPassed','testsFailed')
+                if ($required.Count -ne $fixtureQuality.Count -or @(Compare-Object ($required | Sort-Object) ($fixtureQuality | Sort-Object)).Count -ne 0) { $unverified += $path; continue }
+                $fixtureSources = @($consumer.fixtureSources)
+                $fixtureText = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes((Join-Path (Split-Path -Parent $PSScriptRoot) $path))).Replace("`r`n", "`n")
+                $fixtureHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($fixtureText))).ToLowerInvariant()
+                if ($fixtureSources.Count -ne 1 -or $fixtureSources[0].path -cne $path -or $fixtureSources[0].sha256 -cne $fixtureHash) { throw 'JVM fixture source identity mismatch.' }
+                $null = Get-CompiledFixtureMetric -Path $path -Language $language -Commands $commands -TestReports $testPaths -Directory $directory
+                $methodId = 'application-quality'
+                # The fixture validator requires exactly one matching JUnit case.
+                $metrics = [ordered]@{ testsDiscovered=1; testsRun=1; testsPassed=1; testsFailed=0 }
             }
             elseif ($contract.method_id -ceq 'application-quality') {
                 if ($path -cnotin $coveredSourcePaths -or -not $coverageMetrics -or $required.Count -ne $qualityMetrics.Count -or

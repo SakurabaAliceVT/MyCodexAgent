@@ -3,6 +3,64 @@ BeforeAll {
     $script:contract = Join-Path $PSScriptRoot '../docs/verification/templateVerificationContracts.csv'
 }
 
+Describe 'Dockerfile consumer artifact' {
+    BeforeEach {
+        $repo = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        $source = 'docs/verification/samples/frameworks/docker/Dockerfile'
+        $null = New-Item -ItemType Directory -Path (Split-Path (Join-Path $repo $source)) -Force
+        [IO.File]::WriteAllText((Join-Path $repo $source), "FROM scratch`r`nCOPY . /context/`r`n")
+        $contract = Join-Path $repo 'docs/verification/contracts.csv'
+        "path,method_id`n$source,consumer-configuration" | Set-Content $contract
+        $artifact = Join-Path $repo 'artifact'
+        $null = New-Item -ItemType Directory -Path $artifact
+        $commit = 'a' * 40
+        $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("FROM scratch`nCOPY . /context/`n"))).ToLowerInvariant()
+        $data = @{ schemaVersion=1; path=$source; commit=$commit; runId='123'; runAttempt=1; toolVersion='27'; sourceSha256=$hash; buildExitCode=0; assertions=@{'context/visible.txt'=$true; 'context/Dockerfile'=$true} }
+        $resultFile = Join-Path $artifact 'dockerfile-results.json'
+        $data | ConvertTo-Json -Depth 5 | Set-Content $resultFile
+        $script:dockerImport = @{ ArtifactDirectory=$artifact; EvidenceDirectory=(Join-Path $repo 'evidence'); ExpectedCommit=$commit; RunId='123'; RunAttempt=1; ContractPath=$contract }
+    }
+
+    It 'imports a successful build bound to normalized source bytes' {
+        $argsForImport = $script:dockerImport
+        $result = Import-DockerfileArtifact @argsForImport
+        $result.methodId | Should -Be 'consumer-configuration'
+        $result.metrics.consumerAssertionsPassed | Should -Be 2
+        (Get-FileHash (Join-Path $argsForImport.EvidenceDirectory $result.rawReport.path) -Algorithm SHA256).Hash.ToLowerInvariant() | Should -Be $result.rawReport.sha256
+    }
+
+    It 'rejects changed source identity or failed builds' {
+        $argsForImport = $script:dockerImport
+        $data.sourceSha256 = 'b' * 64
+        $data | ConvertTo-Json -Depth 5 | Set-Content $resultFile
+        { Import-DockerfileArtifact @argsForImport } | Should -Throw '*identity or build mismatch*'
+        $data.sourceSha256 = $hash
+        $data.buildExitCode = 1
+        $data | ConvertTo-Json -Depth 5 | Set-Content $resultFile
+        { Import-DockerfileArtifact @argsForImport } | Should -Throw '*identity or build mismatch*'
+    }
+
+    It 'rejects failed or non-boolean context assertions' {
+        $argsForImport = $script:dockerImport
+        $data.assertions['context/visible.txt'] = $false
+        $data | ConvertTo-Json -Depth 5 | Set-Content $resultFile
+        { Import-DockerfileArtifact @argsForImport } | Should -Throw '*assertions failed*'
+        $data.assertions['context/visible.txt'] = 'true'
+        $data | ConvertTo-Json -Depth 5 | Set-Content $resultFile
+        { Import-DockerfileArtifact @argsForImport } | Should -Throw '*assertions failed*'
+    }
+
+    It 'rejects duplicate Dockerfile contracts and directory evidence' {
+        $argsForImport = $script:dockerImport
+        Add-Content -LiteralPath $argsForImport.ContractPath -Value "$source,consumer-configuration"
+        { Import-DockerfileArtifact @argsForImport } | Should -Throw '*Unexpected Dockerfile contract*'
+        "path,method_id`n$source,consumer-configuration" | Set-Content $argsForImport.ContractPath
+        Remove-Item -LiteralPath $resultFile
+        $null = New-Item -ItemType Directory -Path $resultFile
+        { Import-DockerfileArtifact @argsForImport } | Should -Throw '*plain file*'
+    }
+}
+
 Describe 'Linux ignore artifact import' {
     BeforeEach {
         $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
@@ -28,6 +86,17 @@ Describe 'Linux ignore artifact import' {
         $meta = @{ schemaVersion=1; targetCommit=$commit; runId=$run; runAttempt=$attempt; job='template-ignore-consumer'; result='success'; validationStep='success' }
         $report | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $artifact 'ignore-evidence.json') -Encoding utf8
         $meta | ConvertTo-Json | Set-Content (Join-Path $artifact 'run.json') -Encoding utf8
+        $dockerPath = 'docs/verification/samples/frameworks/docker/Dockerfile'
+        $dockerText = [IO.File]::ReadAllText((Join-Path (Split-Path (Split-Path (Split-Path $script:contract -Parent) -Parent) -Parent) $dockerPath)).Replace("`r`n", "`n")
+        $dockerHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($dockerText))).ToLowerInvariant()
+        @{ schemaVersion=1; path=$dockerPath; commit=$commit; runId=$run; runAttempt=$attempt; toolVersion='27'; sourceSha256=$dockerHash; buildExitCode=0; assertions=@{'context/visible.txt'=$true; 'context/Dockerfile'=$true} } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $artifact 'dockerfile-results.json')
+        $samplePath = 'docs/verification/samples/frameworks/Test-IgnoreFragments.ps1'
+        $sampleText = [IO.File]::ReadAllText((Join-Path (Split-Path (Split-Path (Split-Path $script:contract -Parent) -Parent) -Parent) $samplePath)).Replace("`r`n", "`n")
+        $sampleHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($sampleText))).ToLowerInvariant()
+        @{ schemaVersion=1; path=$samplePath; commit=$commit; runId=$run; runAttempt=$attempt; toolVersion='6.3.0'; sourceSha256=$sampleHash } | ConvertTo-Json | Set-Content (Join-Path $artifact 'ignore-sample.json')
+        '<test-results total="1" errors="0" failures="0" not-run="0" inconclusive="0" ignored="0" skipped="0" invalid="0"><test-case name="sample" executed="True" success="True" result="Success" /></test-results>' | Set-Content (Join-Path $artifact 'ignore-sample-tests.xml')
+        $counters = '<counter type="INSTRUCTION" covered="4" missed="0"/><counter type="LINE" covered="3" missed="0"/><counter type="METHOD" covered="1" missed="0"/>'
+        "<report><package name=`"docs/verification/samples/frameworks`"><sourcefile name=`"Test-IgnoreFragments.ps1`">$counters</sourcefile></package>$counters</report>" | Set-Content (Join-Path $artifact 'ignore-sample-coverage.xml')
         $script:parameters = @{ ArtifactDirectory=$artifact; EvidenceDirectory=$evidence; ExpectedCommit=$commit; RunId=$run; RunAttempt=$attempt; ContractPath=$script:contract }
     }
 
@@ -38,6 +107,61 @@ Describe 'Linux ignore artifact import' {
             $result.runId | Should -Be '12345-2'
             (Get-FileHash (Join-Path $evidence $result.rawReport.path) -Algorithm SHA256).Hash.ToLowerInvariant() | Should -Be $result.rawReport.sha256
         }
+    }
+
+    It 'imports measured ignore sample counters and rejects incomplete coverage' {
+        $sample = Import-IgnoreSampleArtifact @parameters
+        $sample.metrics.instructionsCovered | Should -Be 4
+        $sample.metrics.testsPassed | Should -Be 1
+        $coverageFile = Join-Path $artifact 'ignore-sample-coverage.xml'
+        (Get-Content $coverageFile -Raw).Replace('missed="0"', 'missed="1"') | Set-Content $coverageFile
+        { Import-IgnoreSampleArtifact @parameters } | Should -Throw '*coverage is incomplete*'
+    }
+
+    It 'rejects ignore sample identity and failed test results' {
+        $identityFile = Join-Path $artifact 'ignore-sample.json'
+        $original = Get-Content $identityFile -Raw
+        $original.Replace($commit, 'b' * 40) | Set-Content $identityFile
+        { Import-IgnoreSampleArtifact @parameters } | Should -Throw '*identity mismatch*'
+        $original | Set-Content $identityFile
+        $testFile = Join-Path $artifact 'ignore-sample-tests.xml'
+        (Get-Content $testFile -Raw).Replace('success="True"', 'success="False"') | Set-Content $testFile
+        { Import-IgnoreSampleArtifact @parameters } | Should -Throw '*tests did not pass*'
+    }
+
+    It 'rejects malformed sample contracts and non-file reports' {
+        $contractFile = Join-Path $TestDrive 'sample-contract.csv'
+        $samplePath = 'docs/verification/samples/frameworks/Test-IgnoreFragments.ps1'
+        "path,method_id`nother,application-quality" | Set-Content $contractFile
+        $p = $parameters.Clone()
+        $p.ContractPath = $contractFile
+        @(Import-IgnoreSampleArtifact @p).Count | Should -Be 0
+        "path,method_id`n$samplePath,application-quality`n$samplePath,application-quality" | Set-Content $contractFile
+        { Import-IgnoreSampleArtifact @p } | Should -Throw '*Unexpected ignore sample contract*'
+        $reportFile = Join-Path $artifact 'ignore-sample-tests.xml'
+        Remove-Item $reportFile
+        $null = New-Item -ItemType Directory -Path $reportFile
+        { Import-IgnoreSampleArtifact @parameters } | Should -Throw '*plain files*'
+    }
+
+    It 'rejects inconsistent sample counts and coverage counters' {
+        $testFile = Join-Path $artifact 'ignore-sample-tests.xml'
+        $testOriginal = Get-Content $testFile -Raw
+        $testOriginal.Replace('total="1"', 'total="2"') | Set-Content $testFile
+        { Import-IgnoreSampleArtifact @parameters } | Should -Throw '*test counts*'
+        $testOriginal.Replace('failures="0"', 'failures="1"') | Set-Content $testFile
+        { Import-IgnoreSampleArtifact @parameters } | Should -Throw '*tests did not pass*'
+        $testOriginal.Replace('result="Success"', 'result="Failure"') | Set-Content $testFile
+        { Import-IgnoreSampleArtifact @parameters } | Should -Throw '*tests did not pass*'
+        $testOriginal | Set-Content $testFile
+        $coverageFile = Join-Path $artifact 'ignore-sample-coverage.xml'
+        $original = Get-Content $coverageFile -Raw
+        $original.Replace('Test-IgnoreFragments.ps1', 'Other.ps1') | Set-Content $coverageFile
+        { Import-IgnoreSampleArtifact @parameters } | Should -Throw '*coverage source*'
+        $original.Replace('type="METHOD"', 'type="OTHER"') | Set-Content $coverageFile
+        { Import-IgnoreSampleArtifact @parameters } | Should -Throw '*coverage counter*'
+        $original.Replace('covered="4"', 'covered="invalid"') | Set-Content $coverageFile
+        { Import-IgnoreSampleArtifact @parameters } | Should -Throw '*Invalid ignore sample coverage counter*'
     }
     It 'rejects modified raw data' {
         Add-Content (Join-Path $artifact 'results.tsv') 'tampered'
@@ -103,7 +227,7 @@ Describe 'Linux ignore artifact import' {
     }
     It 'rejects a mismatched local identity and supports object reports' {
         $all = @(Import-Csv $script:contract)
-        $other = @($all | Where-Object method_id -ne 'ignore-semantics' | ForEach-Object { [pscustomobject]@{ path=$_.path } })
+        $other = @($all | Where-Object { $_.method_id -ne 'ignore-semantics' -and $_.path -notin @('docs/verification/samples/frameworks/docker/Dockerfile','docs/verification/samples/frameworks/Test-IgnoreFragments.ps1') } | ForEach-Object { [pscustomobject]@{ path=$_.path } })
         $local = [pscustomobject]@{ schemaVersion=1; commit='wrong'; runId='12345-2'; results=$other; failures=@() }
         $mergeParameters = @{ Report=$local; ArtifactDirectory=$artifact; EvidenceDirectory=$evidence; ExpectedCommit=$commit; RunId=$run; RunAttempt=$attempt; ContractPath=$script:contract }
         { Merge-TemplateIgnoreEvidence @mergeParameters } | Should -Throw '*Local evidence identity mismatch*'
@@ -112,7 +236,7 @@ Describe 'Linux ignore artifact import' {
     }
     It 'replaces ignore failures and completes only for exact contract coverage' {
         $all = @(Import-Csv $script:contract)
-        $other = @($all | Where-Object method_id -ne 'ignore-semantics' | ForEach-Object { @{ path=$_.path } })
+        $other = @($all | Where-Object { $_.method_id -ne 'ignore-semantics' -and $_.path -notin @('docs/verification/samples/frameworks/docker/Dockerfile','docs/verification/samples/frameworks/Test-IgnoreFragments.ps1') } | ForEach-Object { @{ path=$_.path } })
         $report = @{ schemaVersion=1; status='partial'; commit=$commit; runId='12345-2'; results=$other; failures=@(@{ Path=$rows[0].path; Reason='Windows lacks Docker' }) }
         $mergeParameters = @{ Report=$report; ArtifactDirectory=$artifact; EvidenceDirectory=$evidence; ExpectedCommit=$commit; RunId=$run; RunAttempt=$attempt; ContractPath=$script:contract }
         $merged = Merge-TemplateIgnoreEvidence @mergeParameters

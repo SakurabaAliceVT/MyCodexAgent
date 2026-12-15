@@ -82,7 +82,9 @@ class CompiledStagingTests(unittest.TestCase):
                     '<coverage lines-valid="3" lines-covered="3" line-rate="1"/>')
             return ""
 
-        with patch.object(smoke, "run", side_effect=consumer):
+        with patch.object(smoke, "run", side_effect=consumer), \
+                patch.object(smoke, "verify_csharp_program", side_effect=lambda path: smoke.run(
+                    path, "dotnet", "run", "--project", "SampleApp/VerificationSample.csproj")):
             smoke.dotnet_sample(self.root)
         self.assertTrue((self.root / "Directory.Build.targets").is_file())
         self.assertTrue((self.root / "Library/Arithmetic.cs").is_file())
@@ -103,7 +105,7 @@ class CompiledStagingTests(unittest.TestCase):
                         f'<coverage lines-valid="2" lines-covered="1" line-rate="{rate}"/>')
                 return ""
 
-            with patch.object(smoke, "run", side_effect=consumer):
+            with patch.object(smoke, "run", side_effect=consumer), patch.object(smoke, "verify_csharp_program"):
                 with self.assertRaisesRegex(RuntimeError, error):
                     smoke.dotnet_sample(directory)
 

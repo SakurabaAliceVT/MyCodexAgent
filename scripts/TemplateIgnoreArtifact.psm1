@@ -66,6 +66,116 @@ function Import-TemplateIgnoreArtifact {
 
 
 
+function Import-DockerfileArtifact {
+    <# .SYNOPSIS
+    Validate the Dockerfile build and exported context evidence.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$ArtifactDirectory,
+        [Parameter(Mandatory)][string]$EvidenceDirectory,
+        [Parameter(Mandatory)][string]$ExpectedCommit,
+        [Parameter(Mandatory)][string]$RunId,
+        [Parameter(Mandatory)][int]$RunAttempt,
+        [Parameter(Mandatory)][string]$ContractPath
+    )
+    $sourcePath = 'docs/verification/samples/frameworks/docker/Dockerfile'
+    $contracts = @(Import-Csv -LiteralPath $ContractPath | Where-Object path -CEQ $sourcePath)
+    if ($contracts.Count -eq 0 -or $contracts[0].method_id -cne 'consumer-configuration') { return }
+    if ($contracts.Count -ne 1) { throw 'Unexpected Dockerfile contract.' }
+    $file = Get-Item -LiteralPath (Join-Path $ArtifactDirectory 'dockerfile-results.json') -Force -ErrorAction Stop
+    if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Dockerfile evidence must be a plain file.' }
+    $data = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+    $repository = Split-Path (Split-Path (Split-Path $ContractPath -Parent) -Parent) -Parent
+    $bytes = [IO.File]::ReadAllBytes((Join-Path $repository $sourcePath))
+    # Normalize CRLF to LF for source identity across checkout platforms.
+    $sourceText = [Text.Encoding]::UTF8.GetString($bytes).Replace("`r`n", "`n")
+    $sourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($sourceText))).ToLowerInvariant()
+    if ($data.schemaVersion -ne 1 -or $data.path -cne $sourcePath -or $data.commit -cne $ExpectedCommit -or $data.runId -cne $RunId -or $data.runAttempt -ne $RunAttempt -or $data.sourceSha256 -cne $sourceHash -or $data.buildExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($data.toolVersion)) { throw 'Dockerfile evidence identity or build mismatch.' }
+    if ($data.assertions.Count -ne 2 -or $data.assertions['context/visible.txt'] -isnot [bool] -or -not $data.assertions['context/visible.txt'] -or $data.assertions['context/Dockerfile'] -isnot [bool] -or -not $data.assertions['context/Dockerfile']) { throw 'Dockerfile context assertions failed.' }
+    $metrics = @{ syntaxParsePassed=1; consumerLoadPassed=1; consumerAssertionsPassed=2; consumerAssertionsFailed=0 }
+    $relative = 'raw/dockerfile-consumer.json'
+    $null = New-Item -ItemType Directory -Path (Join-Path $EvidenceDirectory 'raw') -Force
+    $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    $raw = @{ path=$sourcePath; commit=$ExpectedCommit; runId="$RunId-$RunAttempt"; methodId='consumer-configuration'; tool='Docker Engine'; toolVersion=$data.toolVersion; result='pass'; metrics=$metrics; sourceSha256=$sourceHash; artifactSha256=$hash }
+    $rawPath = Join-Path $EvidenceDirectory $relative
+    [IO.File]::WriteAllText($rawPath, ($raw | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+    [pscustomobject]@{ path=$sourcePath; commit=$ExpectedCommit; runId="$RunId-$RunAttempt"; methodId='consumer-configuration'; tool='Docker Engine'; toolVersion=$data.toolVersion; result='pass'; metrics=$metrics; rawReport=@{ path=$relative; sha256=(Get-FileHash -LiteralPath $rawPath -Algorithm SHA256).Hash.ToLowerInvariant() } }
+}
+
+function Import-IgnoreSampleArtifact {
+    <# .SYNOPSIS
+    Validate the Pester test and coverage reports for the actual ignore sample.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$ArtifactDirectory,
+        [Parameter(Mandatory)][string]$EvidenceDirectory,
+        [Parameter(Mandatory)][string]$ExpectedCommit,
+        [Parameter(Mandatory)][string]$RunId,
+        [Parameter(Mandatory)][int]$RunAttempt,
+        [Parameter(Mandatory)][string]$ContractPath
+    )
+    $sourcePath = 'docs/verification/samples/frameworks/Test-IgnoreFragments.ps1'
+    $contracts = @(Import-Csv -LiteralPath $ContractPath | Where-Object path -CEQ $sourcePath)
+    if ($contracts.Count -eq 0 -or $contracts[0].method_id -cne 'application-quality') { return }
+    if ($contracts.Count -ne 1) { throw 'Unexpected ignore sample contract.' }
+    foreach ($name in @('ignore-sample.json','ignore-sample-tests.xml','ignore-sample-coverage.xml')) {
+        $item = Get-Item -LiteralPath (Join-Path $ArtifactDirectory $name) -Force -ErrorAction Stop
+        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Ignore sample evidence must be plain files.' }
+    }
+    $data = Get-Content -LiteralPath (Join-Path $ArtifactDirectory 'ignore-sample.json') -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+    $repository = Split-Path (Split-Path (Split-Path $ContractPath -Parent) -Parent) -Parent
+    $text = [IO.File]::ReadAllText((Join-Path $repository $sourcePath)).Replace("`r`n", "`n")
+    $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
+    if ($data.schemaVersion -ne 1 -or $data.path -cne $sourcePath -or $data.commit -cne $ExpectedCommit -or $data.runId -cne $RunId -or $data.runAttempt -ne $RunAttempt -or $data.sourceSha256 -cne $hash -or [string]::IsNullOrWhiteSpace($data.toolVersion)) { throw 'Ignore sample identity mismatch.' }
+    $settings = [Xml.XmlReaderSettings]::new()
+    $settings.DtdProcessing = [Xml.DtdProcessing]::Ignore
+    $settings.XmlResolver = $null
+    $documents = @{}
+    foreach ($name in @('tests','coverage')) {
+        $reader = [Xml.XmlReader]::Create((Join-Path $ArtifactDirectory "ignore-sample-$name.xml"), $settings)
+        try { $document = [Xml.XmlDocument]::new(); $document.XmlResolver = $null; $document.Load($reader); $documents[$name] = $document }
+        finally { $reader.Dispose() }
+    }
+    $testRoot = $documents.tests.DocumentElement
+    $cases = @($testRoot.SelectNodes('.//test-case'))
+    if ($testRoot.LocalName -cne 'test-results' -or $testRoot.GetAttribute('total') -notmatch '^\d+$' -or [int]$testRoot.GetAttribute('total') -ne $cases.Count -or $cases.Count -eq 0) { throw 'Invalid ignore sample test counts.' }
+    foreach ($attribute in @('errors','failures','not-run','inconclusive','ignored','skipped','invalid')) {
+        if ($testRoot.GetAttribute($attribute) -cne '0') { throw 'Ignore sample tests did not pass.' }
+    }
+    $passed = @($cases | Where-Object { $_.GetAttribute('executed') -ceq 'True' -and $_.GetAttribute('success') -ceq 'True' -and $_.GetAttribute('result') -ceq 'Success' }).Count
+    if ($passed -ne $cases.Count -or @($cases | ForEach-Object { $_.GetAttribute('name') } | Sort-Object -Unique).Count -ne $cases.Count) { throw 'Ignore sample tests did not pass.' }
+    $coverage = $documents.coverage.DocumentElement
+    $sources = @($coverage.SelectNodes('./package[@name="docs/verification/samples/frameworks"]/sourcefile[@name="Test-IgnoreFragments.ps1"]'))
+    if ($coverage.LocalName -cne 'report' -or $sources.Count -ne 1 -or @($coverage.SelectNodes('.//sourcefile')).Count -ne 1) { throw 'Invalid ignore sample coverage source.' }
+    $metrics = @{ testsDiscovered=$cases.Count; testsRun=$cases.Count; testsPassed=$passed; testsFailed=($cases.Count - $passed) }
+    foreach ($type in @('INSTRUCTION','LINE','METHOD')) {
+        $rootCounters = @($coverage.SelectNodes("./counter[@type='$type']"))
+        $sourceCounters = @($sources[0].SelectNodes("./counter[@type='$type']"))
+        if ($rootCounters.Count -ne 1 -or $sourceCounters.Count -ne 1) { throw 'Missing ignore sample coverage counter.' }
+        $counter = $sourceCounters[0]
+        if ($counter.GetAttribute('covered') -notmatch '^\d+$' -or $counter.GetAttribute('missed') -notmatch '^\d+$' -or $counter.GetAttribute('covered') -cne $rootCounters[0].GetAttribute('covered') -or $counter.GetAttribute('missed') -cne $rootCounters[0].GetAttribute('missed')) { throw 'Invalid ignore sample coverage counter.' }
+        $covered = [long]$counter.GetAttribute('covered'); $missed = [long]$counter.GetAttribute('missed')
+        if ($covered -le 0 -or $missed -ne 0) { throw 'Ignore sample coverage is incomplete.' }
+        $prefix = switch ($type) { 'INSTRUCTION' { 'instructions' } 'LINE' { 'lines' } 'METHOD' { 'methods' } }
+        $metrics["${prefix}Covered"] = $covered; $metrics["${prefix}Total"] = $covered + $missed
+    }
+    $relative = 'raw/ignore-sample-consumer.json'
+    $null = New-Item -ItemType Directory -Path (Join-Path $EvidenceDirectory 'raw') -Force
+    $hashes = @{}
+    foreach ($name in @('ignore-sample.json','ignore-sample-tests.xml','ignore-sample-coverage.xml')) {
+        $source = Join-Path $ArtifactDirectory $name
+        $destination = Join-Path $EvidenceDirectory "raw/$name"
+        Copy-Item -LiteralPath $source -Destination $destination -Force
+        $hashes[$name] = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    $raw = @{ path=$sourcePath; commit=$ExpectedCommit; runId="$RunId-$RunAttempt"; methodId='application-quality'; tool='Pester'; toolVersion=$data.toolVersion; result='pass'; metrics=$metrics; sourceSha256=$hash; reportHashes=$hashes }
+    $rawPath = Join-Path $EvidenceDirectory $relative
+    [IO.File]::WriteAllText($rawPath, ($raw | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+    [pscustomobject]@{ path=$sourcePath; commit=$ExpectedCommit; runId="$RunId-$RunAttempt"; methodId='application-quality'; tool='Pester'; toolVersion=$data.toolVersion; result='pass'; metrics=$metrics; rawReport=@{ path=$relative; sha256=(Get-FileHash -LiteralPath $rawPath -Algorithm SHA256).Hash.ToLowerInvariant() } }
+}
+
 function Merge-TemplateIgnoreEvidence {
     <#
     .SYNOPSIS
@@ -86,8 +196,10 @@ function Merge-TemplateIgnoreEvidence {
     $runKey = "$RunId-$RunAttempt"
     if ($Report.schemaVersion -ne 1 -or $Report.commit -cne $ExpectedCommit -or $Report.runId -cne $runKey) { throw 'Local evidence identity mismatch.' }
     $imported = @(Import-TemplateIgnoreArtifact -ArtifactDirectory $ArtifactDirectory -EvidenceDirectory $EvidenceDirectory -ExpectedCommit $ExpectedCommit -RunId $RunId -RunAttempt $RunAttempt -ContractPath $ContractPath)
+    $imported += @(Import-DockerfileArtifact -ArtifactDirectory $ArtifactDirectory -EvidenceDirectory $EvidenceDirectory -ExpectedCommit $ExpectedCommit -RunId $RunId -RunAttempt $RunAttempt -ContractPath $ContractPath)
+    $imported += @(Import-IgnoreSampleArtifact -ArtifactDirectory $ArtifactDirectory -EvidenceDirectory $EvidenceDirectory -ExpectedCommit $ExpectedCommit -RunId $RunId -RunAttempt $RunAttempt -ContractPath $ContractPath)
     $contracts = @(Import-Csv -LiteralPath $ContractPath)
-    $ignorePaths = @($contracts | Where-Object method_id -CEQ 'ignore-semantics' | ForEach-Object path)
+    $ignorePaths = @($contracts | Where-Object { $_.method_id -ceq 'ignore-semantics' -or ($_.path -ceq 'docs/verification/samples/frameworks/docker/Dockerfile' -and $_.method_id -ceq 'consumer-configuration') -or ($_.path -ceq 'docs/verification/samples/frameworks/Test-IgnoreFragments.ps1' -and $_.method_id -ceq 'application-quality') } | ForEach-Object path)
     $results = @($Report.results | Where-Object { $_.path -cnotin $ignorePaths }) + $imported
     $failures = @($Report.failures | Where-Object { $_.Path -cnotin $ignorePaths })
     $expected = @($contracts | ForEach-Object path | Sort-Object -Unique)
@@ -106,4 +218,4 @@ function Merge-TemplateIgnoreEvidence {
     return $merged
 }
 
-Export-ModuleMember -Function Import-TemplateIgnoreArtifact, Merge-TemplateIgnoreEvidence
+Export-ModuleMember -Function Import-TemplateIgnoreArtifact, Import-DockerfileArtifact, Import-IgnoreSampleArtifact, Merge-TemplateIgnoreEvidence

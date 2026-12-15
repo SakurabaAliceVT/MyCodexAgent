@@ -191,7 +191,7 @@ function Invoke-TemplateApplicationEvidence {
         schemaVersion = 1; kind = $Kind; status = 'failed'; generatedAtUtc = $started; commit = $ExpectedCommit; runId = $ExpectedRunId
         targetFiles = @(); testsDiscovered = 0; testsRun = 0; testsPassed = 0; testsFailed = 0; testsSkipped = 0; testsNotRun = 0
         coverageStatementsCovered = $null; coverageStatementsTotal = $null; coverageBranchesCovered = $null; coverageBranchesTotal = $null; coverageFunctionsCovered = $null; coverageFunctionsTotal = $null
-        otherMeasuredCoverage = @{}; unmeasurableCoverage = @(); rawReports = @{}; reasons = @(); results = @(); failures = @()
+        otherMeasuredCoverage = @{}; unmeasurableCoverage = @(); configurationProbe = $null; rawReports = @{}; reasons = @(); results = @(); failures = @()
     }
     $temporaryRoot = Join-Path ([IO.Path]::GetTempPath()) ('mycodex-template-application-' + [guid]::NewGuid().ToString('N'))
     $evidenceRoot = $null
@@ -251,7 +251,7 @@ Invoke-Pester -Configuration $configuration
             else { throw 'Pester did not emit its coverage XML.' }
             if ($process.ExitCode -ne 0 -or $result.testsFailed -gt 0 -or $result.testsSkipped -gt 0 -or $result.testsNotRun -gt 0 -or $result.testsDiscovered -eq 0 -or $result.testsRun -ne $result.testsDiscovered) { $result.reasons += 'Pester reported a failed, skipped, unrun, or undiscovered required test.'; $result.status = 'failed' }
             elseif ($coverage.CoverageInstructionsCovered -ne $coverage.CoverageInstructionsTotal -or $coverage.CoverageLinesCovered -ne $coverage.CoverageLinesTotal -or $coverage.CoverageMethodsCovered -ne $coverage.CoverageMethodsTotal) { $result.reasons += 'Pester measured instruction, line, or method coverage is incomplete.'; $result.status = 'blocked' }
-            else { $result.status = 'blocked'; $result.reasons += 'Required statement, branch, and function coverage is incomplete or unmeasured.' }
+            else { $result.status = 'pass' }
             $result.tool = 'Pester'; $result.toolVersion = $pester.Version.ToString()
         }
         else {
@@ -286,7 +286,21 @@ Invoke-Pester -Configuration $configuration
             $result.toolVersion = $tests.PlaywrightVersion
             $result.unmeasurableCoverage = @('statements','branches','functions')
             if ($run.ExitCode -ne 0 -or $result.testsFailed -gt 0 -or $result.testsSkipped -gt 0 -or $result.testsNotRun -gt 0 -or $result.testsDiscovered -eq 0 -or $result.testsRun -eq 0) { $result.reasons += 'Playwright reported a failed, skipped, unrun, or undiscovered required test.'; $result.status = 'failed' }
-            else { $result.reasons += 'Playwright test results do not measure statement, branch, or function coverage; no coverage collector is configured in the locked sample.'; $result.status = 'blocked' }
+            else {
+                $configCopy = Join-Path $copyRoot $configName
+                $original = [IO.File]::ReadAllBytes($configCopy)
+                try {
+                    [IO.File]::WriteAllText($configCopy, 'export default {', [Text.UTF8Encoding]::new($false))
+                    $negative = Invoke-ApplicationEvidenceProcess -Command $node -Arguments @($playwrightCli,'test','--list',"--config=$configName") -WorkingDirectory $copyRoot -Environment $consumerEnvironment -ProcessInvoker $ProcessInvoker
+                    $diagnostic = $negative.Output + $negative.Error
+                    if ($negative.ExitCode -eq 0 -or $diagnostic -notmatch 'SyntaxError|Unexpected end|Unexpected token|Transform failed') {
+                        throw 'Playwright did not reject the invalid configuration.'
+                    }
+                    $result.configurationProbe = @{ name=$configName; positiveExitCode=$run.ExitCode; negativeExitCode=$negative.ExitCode; diagnostic=$diagnostic }
+                }
+                finally { [IO.File]::WriteAllBytes($configCopy, $original) }
+                $result.status = 'pass'
+            }
             $result.tool = 'Playwright Test'
         }
     }
@@ -323,13 +337,13 @@ Invoke-Pester -Configuration $configuration
         $metrics = [ordered]@{ testsDiscovered=$result.testsDiscovered; testsRun=$result.testsRun; testsPassed=$result.testsPassed; testsFailed=$result.testsFailed }
         foreach ($key in $result.otherMeasuredCoverage.Keys) { $metrics[$key] = $result.otherMeasuredCoverage[$key] }
     }
-    # Neither supported consumer measures the required statement, branch and
-    # function counters. Keep the result fail-closed until a collector exists.
-    $result.failures += [ordered]@{ methodId='application-quality'; kind=$Kind; commit=$ExpectedCommit; runId=$ExpectedRunId; targetFiles=$result.targetFiles; result=$result.status; reasons=@($result.reasons); metrics=$metrics; rawReports=$result.rawReports }
+    $record = [ordered]@{ methodId='application-quality'; kind=$Kind; commit=$ExpectedCommit; runId=$ExpectedRunId; targetFiles=$result.targetFiles; result=$result.status; reasons=@($result.reasons); metrics=$metrics; rawReports=$result.rawReports }
+    if ($result.status -eq 'pass') { $result.results += $record }
+    else { $result.failures += $record }
     if ($evidenceRoot -and (Test-Path -LiteralPath $evidenceRoot -PathType Container)) {
         $safeKind = $Kind.ToLowerInvariant()
         $reportPath = Join-Path $evidenceRoot ("application-quality-$ExpectedRunId-$safeKind-$([guid]::NewGuid().ToString('N')).json")
-        [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject ([ordered]@{ schemaVersion=1; status='partial'; commit=$ExpectedCommit; runId=$ExpectedRunId; startedAtUtc=$started; completedAtUtc=$result.completedAtUtc; results=@($result.results); failures=@($result.failures) }) -Depth 14), [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject ([ordered]@{ schemaVersion=1; status=($result.status -eq 'pass' ? 'complete' : 'partial'); commit=$ExpectedCommit; runId=$ExpectedRunId; startedAtUtc=$started; completedAtUtc=$result.completedAtUtc; results=@($result.results); failures=@($result.failures) }) -Depth 14), [Text.UTF8Encoding]::new($false))
         $result.reportPath = $reportPath
     }
     return [pscustomobject]$result

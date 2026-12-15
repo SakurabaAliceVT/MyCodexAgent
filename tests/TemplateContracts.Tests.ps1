@@ -28,6 +28,14 @@ Describe 'Template verification contracts' {
                 Metrics = @('consumerLoaded','consumerAssertionsPassed','consumerAssertionsFailed')
             }
         }
+        $script:ExecutableMethods = @{
+            'docs/verification/samples/frameworks/docker/Dockerfile' = 'consumer-configuration'
+            'docs/verification/samples/frameworks/playwright/playwright.config.ts' = 'consumer-configuration'
+            'templates/frameworks/playwright/playwright.config.ts' = 'consumer-configuration'
+            'templates/languages/java/build.gradle.kts' = 'consumer-configuration'
+            'templates/languages/kotlin/build.gradle.kts' = 'consumer-configuration'
+            'docs/verification/samples/languages/cSharp/Program.cs' = 'fixture-consumer'
+        }
     }
 
     It 'has exactly one controlled contract for every inventory path' {
@@ -41,13 +49,19 @@ Describe 'Template verification contracts' {
         foreach ($contract in $script:Contracts) {
             $expected = $script:Expected[$contract.classification]
             $null -eq $expected | Should -BeFalse -Because "Unknown classification for $($contract.path)"
-            $contract.method_id | Should -Be $expected.Method -Because "Uncontrolled method for $($contract.path)"
+            $expectedMethod = $expected.Method
+            if ($contract.classification -ceq 'executable-code' -and $script:ExecutableMethods.ContainsKey($contract.path)) {
+                $expectedMethod = $script:ExecutableMethods[$contract.path]
+            }
+            $contract.method_id | Should -Be $expectedMethod -Because "Uncontrolled method for $($contract.path)"
             $actualMetrics = @($contract.required_metrics -split ';')
             $expectedMetrics = $expected.Metrics
-            if ($contract.path -in @('docs/verification/samples/frameworks/pester/src/Greeting.psm1','docs/verification/samples/languages/powerShell/src/Get-NonEmptyLineCount.ps1')) {
+            if ($expectedMethod -eq 'consumer-configuration') { $expectedMetrics = $script:Expected.configuration.Metrics }
+            elseif ($expectedMethod -eq 'fixture-consumer') { $expectedMetrics = $script:Expected['fixture-data'].Metrics }
+            elseif ($contract.path -in @('docs/verification/samples/frameworks/pester/src/Greeting.psm1','docs/verification/samples/languages/powerShell/src/Get-NonEmptyLineCount.ps1','docs/verification/samples/frameworks/Test-IgnoreFragments.ps1')) {
                 $expectedMetrics = @('testsDiscovered','testsRun','testsPassed','testsFailed','instructionsCovered','instructionsTotal','linesCovered','linesTotal','methodsCovered','methodsTotal')
             }
-            elseif ($contract.path -in @('docs/verification/samples/frameworks/pester/tests/Greeting.Tests.ps1','docs/verification/samples/languages/powerShell/tests/Get-NonEmptyLineCount.Tests.ps1')) {
+            elseif ($contract.path -in @('docs/verification/samples/frameworks/pester/tests/Greeting.Tests.ps1','docs/verification/samples/languages/powerShell/tests/Get-NonEmptyLineCount.Tests.ps1','docs/verification/samples/frameworks/playwright/tests/e2e/template.spec.ts','docs/verification/samples/languages/java/src/test/java/org/mycodexagent/verification/VerificationSampleTest.java','docs/verification/samples/languages/kotlin/src/test/kotlin/org/mycodexagent/verification/VerificationSampleTest.kt')) {
                 $expectedMetrics = @('testsDiscovered','testsRun','testsPassed','testsFailed')
             }
             elseif ($contract.path -in @('templates/languages/go/coverage.ps1','templates/languages/rust/coverage.ps1')) {
@@ -78,13 +92,28 @@ Describe 'Template verification contracts' {
             'ignore-semantics' = 'Disposable Git repository verifies ignored and retained paths'
             'fixture-consumer' = 'Sample fixture consumer check'
         }
+        $pathMethods = @{
+            'docs/verification/samples/frameworks/docker/Dockerfile' = 'Docker Engine builds the exact sample and checks exported retained and excluded files'
+            'docs/verification/samples/frameworks/playwright/playwright.config.ts' = 'Playwright loads and tests the configuration and rejects a deliberately invalid configuration'
+            'templates/frameworks/playwright/playwright.config.ts' = 'Playwright loads and tests the configuration and rejects a deliberately invalid configuration'
+            'templates/languages/java/build.gradle.kts' = 'Gradle loads the applied build configuration and rejects a deliberately invalid configuration'
+            'templates/languages/kotlin/build.gradle.kts' = 'Gradle loads the applied build configuration and rejects a deliberately invalid configuration'
+            'docs/verification/samples/languages/cSharp/Program.cs' = 'The .NET consumer builds and runs the exact verification-only program and rejects an invalid assertion'
+            'docs/verification/samples/frameworks/Test-IgnoreFragments.ps1' = 'Pester measures the executed PowerShell script while Unity and Minecraft Git ignore assertions run'
+            'docs/verification/samples/frameworks/playwright/tests/e2e/template.spec.ts' = 'The configured test runner executes the exact verification-only test source and reports its results'
+            'docs/verification/samples/languages/java/src/test/java/org/mycodexagent/verification/VerificationSampleTest.java' = 'The configured test runner executes the exact verification-only test source and reports its results'
+            'docs/verification/samples/languages/kotlin/src/test/kotlin/org/mycodexagent/verification/VerificationSampleTest.kt' = 'The configured test runner executes the exact verification-only test source and reports its results'
+        }
         foreach ($contract in $script:Contracts) {
             $inventoryRow = @($script:Inventory | Where-Object path -CEQ $contract.path)
             $inventoryRow.Count | Should -Be 1
             $inventoryRow[0].classification | Should -Be $contract.classification
             $methods.ContainsKey($contract.method_id) | Should -BeTrue
             $expectedMethod = $methods[$contract.method_id]
-            if ($contract.path -in @('templates/languages/javaScript/eslint.config.mjs','templates/languages/typeScript/eslint.config.mjs')) {
+            if ($pathMethods.ContainsKey($contract.path)) {
+                $expectedMethod = $pathMethods[$contract.path]
+            }
+            elseif ($contract.path -in @('templates/languages/javaScript/eslint.config.mjs','templates/languages/typeScript/eslint.config.mjs')) {
                 $expectedMethod = 'ESLint loads the declarative configuration and lints the isolated fixture'
             }
             elseif ($contract.path -in @('templates/languages/javaScript/jest.config.cjs','templates/languages/typeScript/jest.config.cjs')) {
@@ -104,6 +133,12 @@ Describe 'Template verification contracts' {
         $executable = @($script:Contracts | Where-Object classification -CEQ 'executable-code')
         $executable.Count | Should -BeGreaterThan 0
         foreach ($contract in $executable) {
+            if ($script:ExecutableMethods.ContainsKey($contract.path)) {
+                $method = $script:ExecutableMethods[$contract.path]
+                $expectedMetrics = if ($method -eq 'consumer-configuration') { $script:Expected.configuration.Metrics } else { $script:Expected['fixture-data'].Metrics }
+                $contract.required_metrics | Should -Be ($expectedMetrics -join ';')
+                continue
+            }
             if ($contract.path -in @('templates/languages/c/CMakeLists.txt','templates/languages/cpp/CMakeLists.txt')) {
                 $contract.required_metrics | Should -Match 'coverageStatementsCovered;coverageStatementsTotal'
                 $contract.required_metrics | Should -Not -Match 'coverageBranches|coverageFunctions'
@@ -119,11 +154,11 @@ Describe 'Template verification contracts' {
                 $contract.required_metrics | Should -Not -Match 'coverageBranches|coverageFunctions'
                 continue
             }
-            if ($contract.path -in @('docs/verification/samples/frameworks/pester/tests/Greeting.Tests.ps1','docs/verification/samples/languages/powerShell/tests/Get-NonEmptyLineCount.Tests.ps1')) {
+            if ($contract.path -in @('docs/verification/samples/frameworks/pester/tests/Greeting.Tests.ps1','docs/verification/samples/languages/powerShell/tests/Get-NonEmptyLineCount.Tests.ps1','docs/verification/samples/frameworks/playwright/tests/e2e/template.spec.ts','docs/verification/samples/languages/java/src/test/java/org/mycodexagent/verification/VerificationSampleTest.java','docs/verification/samples/languages/kotlin/src/test/kotlin/org/mycodexagent/verification/VerificationSampleTest.kt')) {
                 $contract.required_metrics | Should -Be 'testsDiscovered;testsRun;testsPassed;testsFailed'
                 continue
             }
-            if ($contract.path -in @('docs/verification/samples/frameworks/pester/src/Greeting.psm1','docs/verification/samples/languages/powerShell/src/Get-NonEmptyLineCount.ps1','templates/languages/go/coverage.ps1','templates/languages/rust/coverage.ps1')) {
+            if ($contract.path -in @('docs/verification/samples/frameworks/pester/src/Greeting.psm1','docs/verification/samples/languages/powerShell/src/Get-NonEmptyLineCount.ps1','docs/verification/samples/frameworks/Test-IgnoreFragments.ps1','templates/languages/go/coverage.ps1','templates/languages/rust/coverage.ps1')) {
                 foreach ($metric in @('instructions','lines','methods')) {
                     $prefix = if ($contract.path -like 'templates/*') { 'coverage' + $metric.Substring(0,1).ToUpperInvariant() + $metric.Substring(1) } else { $metric }
                     $contract.required_metrics | Should -Match "${prefix}Covered;${prefix}Total"

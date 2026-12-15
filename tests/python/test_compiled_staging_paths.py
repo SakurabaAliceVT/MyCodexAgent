@@ -62,7 +62,9 @@ class CompiledConsumerPathsTests(unittest.TestCase):
                     '<coverage lines-valid="1" lines-covered="1" line-rate="1"/>')
             return ""
 
-        with patch.object(smoke, "run", side_effect=consumer):
+        with patch.object(smoke, "run", side_effect=consumer), \
+                patch.object(smoke, "verify_csharp_program", side_effect=lambda path: smoke.run(
+                    path, "dotnet", "run", "--project", "SampleApp/VerificationSample.csproj")):
             smoke.dotnet_sample(self.root)
         self.assertTrue((self.root / "SampleApp/Program.cs").is_file())
         self.assertIn(("dotnet", "run", "--project", "SampleApp/VerificationSample.csproj"), commands)

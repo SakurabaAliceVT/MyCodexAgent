@@ -29,7 +29,11 @@ Describe 'Compiled template artifact import' {
                 if ($language -eq 'cSharp' -and $source -eq 'sample') { $names += 'VerificationSample.csproj' }
                 $dir = Join-Path $root "compiled-template-12345-2-$language-$tool-$source"
                 $null = New-Item -Path $dir -ItemType Directory -Force
-                [IO.File]::WriteAllText((Join-Path $dir 'Test.xml'), '<testsuite tests="1"><testcase name="test" status="run"/></testsuite>')
+                $caseXml = if ($language -in @('java','kotlin')) {
+                    $method = if ($language -eq 'java') { 'addsTwoIntegers' } else { 'additionAssertion' }
+                    "<testsuite tests=`"1`"><testcase classname=`"org.mycodexagent.verification.VerificationSampleTest`" name=`"$method`" status=`"run`"/></testsuite>"
+                } else { '<testsuite tests="1"><testcase name="test" status="run"/></testsuite>' }
+                [IO.File]::WriteAllText((Join-Path $dir 'Test.xml'), $caseXml)
                 $hash = (Get-FileHash (Join-Path $dir 'Test.xml') -Algorithm SHA256).Hash.ToLowerInvariant()
                 $data = @{ commit=$commit; runId='12345'; runAttempt='2'; language=$language; tool=$tool; source=$source; status='passed'; toolVersion='test 1.0'; commands=@(@{ exitCode=0 }); appliedTemplates=@($names | ForEach-Object { if ($source -eq 'sample' -and $_ -ne 'config/checkstyle/checkstyle.xml') { "docs/verification/samples/languages/$language/$(if ($_ -eq 'editorconfig.fragment') { '.editorconfig' } else { $_ })" } else { "templates/languages/$language/$_" } }); rawReports=@(@{ path='Test.xml'; sha256=$hash }); metrics=@{ testsExecuted=1 } }
                 $data.metrics.testsExecuted = 1
@@ -77,11 +81,25 @@ Describe 'Compiled template artifact import' {
                         @{ exitCode=0; arguments=@('dotnet','test','Tests/Sample.Tests.csproj','--configuration','Debug','--logger','trx;LogFileName=results.trx') },
                         @{ exitCode=0; arguments=@('dotnet','format','whitespace',$formatProject,'--verify-no-changes') }
                     )
+                    if ($source -eq 'sample') {
+                        $data.commands += @{ exitCode=0; arguments=@('dotnet','run','--project','SampleApp/VerificationSample.csproj') }
+                        $programPath = 'docs/verification/samples/languages/cSharp/Program.cs'
+                        $program = (Get-Content (Join-Path $PSScriptRoot "../$programPath") -Raw).Replace("`r`n","`n")
+                        $alteredHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($program.Replace('!= 42','!= 43')))).ToLowerInvariant()
+                        $control = @{ path=$programPath; sha256=Get-FixtureTextHash (Join-Path $PSScriptRoot "../$programPath"); alteredSha256=$alteredHash; positiveExitCode=0; positiveOutput='CSharp consumer assertion passed.'; negativeBuildExitCode=0; negativeExitCode=1; negativeArguments=@('dotnet','run','--no-build','--project','SampleApp/VerificationSample.csproj') }
+                        $controlPath = Join-Path $dir 'csharp-fixture-control.json'
+                        [IO.File]::WriteAllText($controlPath, ($control | ConvertTo-Json -Depth 5))
+                        $data.rawReports += @{ path='csharp-fixture-control.json'; sha256=(Get-FileHash $controlPath -Algorithm SHA256).Hash.ToLowerInvariant() }
+                    }
                 }
                 elseif ($tool -eq 'maven') { $data.commands = @(@{ exitCode=0; arguments=@('mvn','-B','verify') }) }
                 elseif ($tool -eq 'gradle') { $data.commands = @(@{ exitCode=0; arguments=@('gradle','--no-daemon','check') }) }
                 if ($language -in @('java','kotlin')) {
                     $extension = if ($language -eq 'java') { 'java' } else { 'kt' }
+                    if ($tool -eq 'gradle' -and $source -eq 'template') {
+                        $fixturePath = "docs/verification/samples/languages/$language/src/test/$language/org/mycodexagent/verification/VerificationSampleTest.$extension"
+                        $data.fixtureSources = @(@{ path=$fixturePath; sha256=Get-FixtureTextHash (Join-Path $PSScriptRoot "../$fixturePath") })
+                    }
                     $sourcePath = "docs/verification/samples/languages/$language/src/main/$language/org/mycodexagent/verification/VerificationSample.$extension"
                     $data.coveredSources = @(@{ path=$sourcePath; sha256=Get-FixtureTextHash (Join-Path $PSScriptRoot "../$sourcePath") })
                     $counters = '<counter type="INSTRUCTION" covered="4" missed="0"/><counter type="LINE" covered="1" missed="0"/><counter type="BRANCH" covered="2" missed="0"/><counter type="METHOD" covered="1" missed="0"/>'
@@ -135,6 +153,55 @@ Describe 'Compiled template artifact import' {
         $report = @{ schemaVersion=1; commit=$commit; runId='12345-2'; status='complete'; results=@(); failures=@() }
         $script:parameters = @{ Report=$report; ArtifactRoot=$root; EvidenceDirectory=(Join-Path $root 'evidence'); ExpectedCommit=$commit; RunId='12345'; RunAttempt=2; ContractPath=$fixtureContract }
     }
+    It 'rejects a mismatched staged JVM test source hash' {
+        $file = Join-Path $root 'compiled-template-12345-2-java-gradle-template/report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $data.fixtureSources[0].sha256 = '0' * 64
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*JVM fixture source identity mismatch*'
+    }
+
+    It 'rejects unsupported JVM fixture quality metrics' {
+        $contracts = @(Import-Csv $script:contract)
+        $entry = $contracts | Where-Object path -CEQ 'docs/verification/samples/languages/java/src/test/java/org/mycodexagent/verification/VerificationSampleTest.java'
+        $entry.required_metrics = 'testsDiscovered;testsRun;testsPassed;unexpectedMetric'
+        $program = $contracts | Where-Object path -CEQ 'docs/verification/samples/languages/cSharp/Program.cs'
+        $program.required_metrics = 'consumerLoaded;consumerAssertionsPassed;unexpectedMetric'
+        $contractFile = Join-Path $root 'invalid-fixture-contract.csv'
+        $contracts | Export-Csv $contractFile -Encoding utf8
+        $script:parameters.ContractPath = $contractFile
+        $result = Merge-CompiledTemplateEvidence @parameters
+        @($result.results | Where-Object path -CEQ $entry.path).Count | Should -Be 0
+        @($result.results | Where-Object path -CEQ $program.path).Count | Should -Be 0
+    }
+
+    It 'rejects incomplete JVM source coverage even with a valid report hash' {
+        $dir = Join-Path $root 'compiled-template-12345-2-java-gradle-template'
+        $file = Join-Path $dir 'report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $coverage = Join-Path $dir 'jacoco.xml'
+        $xml = (Get-Content $coverage -Raw).Replace('type="BRANCH" covered="2" missed="0"', 'type="BRANCH" covered="2" missed="1"')
+        [IO.File]::WriteAllText($coverage, $xml)
+        ($data.rawReports | Where-Object path -EQ 'jacoco.xml').sha256 = (Get-FileHash $coverage -Algorithm SHA256).Hash.ToLowerInvariant()
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Incomplete compiled Branches coverage*'
+    }
+
+    It 'counts only the matching JVM fixture test when other tests pass' {
+        $dir = Join-Path $root 'compiled-template-12345-2-java-gradle-template'
+        $file = Join-Path $dir 'report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $xml = Join-Path $dir 'Test.xml'
+        [IO.File]::WriteAllText($xml, '<testsuite tests="2"><testcase classname="org.mycodexagent.verification.VerificationSampleTest" name="addsTwoIntegers"/><testcase classname="Other" name="other"/></testsuite>')
+        ($data.rawReports | Where-Object path -EQ 'Test.xml').sha256 = (Get-FileHash $xml -Algorithm SHA256).Hash.ToLowerInvariant()
+        $data.metrics.testsExecuted = 2
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        $result = Merge-CompiledTemplateEvidence @parameters
+        $fixture = @($result.results | Where-Object path -CEQ 'docs/verification/samples/languages/java/src/test/java/org/mycodexagent/verification/VerificationSampleTest.java')
+        $fixture.Count | Should -Be 1
+        $fixture[0].metrics.testsRun | Should -Be 1
+    }
+
     It 'keeps unmeasured application coverage unverified' {
         $merged = Merge-CompiledTemplateEvidence @parameters
         $merged.status | Should -Be 'partial'
@@ -540,7 +607,7 @@ Describe 'Compiled template artifact import' {
     It 'does not promote a contract with an unsupported verification method' {
         $contracts = @(Import-Csv $script:contract)
         $entry = $contracts | Where-Object path -CEQ 'templates/languages/c/CMakeLists.txt'
-        $entry.method_id = 'fixture-consumer'
+        $entry.method_id = 'unsupported-method'
         $contractFile = Join-Path $root 'unsupported-contract.csv'
         $contracts | Export-Csv $contractFile -Encoding utf8
         $script:parameters.ContractPath = $contractFile
@@ -668,6 +735,53 @@ Describe 'Compiled configuration consumer selection' {
             $context = @{ Source=$Source; Trace=$Trace; Report=$CoverageReport }
             { Get-CMakeSourceCoverage -SourcePath $context.Source -TracePath $context.Trace -Report $context.Report } | Should -Throw '*Incomplete CMake*'
         } $sourcePath $tracePath $report
+    }
+}
+
+Describe 'Compiled fixture evidence' {
+    BeforeAll { Import-Module (Join-Path $PSScriptRoot '../scripts/CompiledTemplateArtifact.psm1') -Force }
+    It 'rejects invalid .NET fixture control and missing execution' {
+        $path = 'docs/verification/samples/languages/cSharp/Program.cs'
+        $text = (Get-Content (Join-Path $PSScriptRoot "../$path") -Raw).Replace("`r`n", "`n")
+        $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
+        $altered = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text.Replace('!= 42','!= 43')))).ToLowerInvariant()
+        $control = @{ path=$path; sha256=$hash; alteredSha256=$altered; positiveExitCode=0; positiveOutput='CSharp consumer assertion passed.'; negativeBuildExitCode=0; negativeExitCode=1; negativeArguments=@('invalid') }
+        $file = Join-Path $TestDrive 'csharp-fixture-control.json'
+        [IO.File]::WriteAllText($file, ($control | ConvertTo-Json))
+        & (Get-Module CompiledTemplateArtifact) {
+            param($Path, $Directory, $Control)
+            $targetPath = $Path
+            $reports = @(@{path='csharp-fixture-control.json'})
+            { Get-CompiledFixtureMetric -Path $targetPath -Language cSharp -RawReports $reports -Directory $Directory } | Should -Throw '*Invalid .NET fixture control*'
+            $Control.negativeArguments = @('dotnet','run','--no-build','--project','SampleApp/VerificationSample.csproj')
+            [IO.File]::WriteAllText((Join-Path $Directory 'csharp-fixture-control.json'), ($Control | ConvertTo-Json))
+            { Get-CompiledFixtureMetric -Path $targetPath -Language cSharp -RawReports $reports -Directory $Directory } | Should -Throw '*Missing .NET fixture execution*'
+        } $path $TestDrive $control
+    }
+    It 'rejects unsupported fixture sources and missing JVM assertions' {
+        Mock -ModuleName CompiledTemplateArtifact Get-Content { '@Test addsTwoIntegers( assertEquals(42, VerificationSample.add(20, 22))' }
+        & (Get-Module CompiledTemplateArtifact) {
+            { Get-CompiledFixtureMetric -Path 'docs/verification/samples/languages/java/src/test/java/org/mycodexagent/verification/VerificationSampleTest.java' -Language java } | Should -Throw '*Missing JVM fixture assertions*'
+            { Get-CompiledFixtureMetric -Path 'docs/verification/samples/languages/cSharp/Program.cs' -Language java } | Should -Throw '*Unsupported compiled fixture source*'
+        }
+    }
+    It 'requires the matching executed JVM fixture method' {
+        $report = Join-Path $TestDrive 'junit.xml'
+        [IO.File]::WriteAllText($report, '<testsuite><testcase classname="org.mycodexagent.verification.VerificationSampleTest" name="addsTwoIntegers"/></testsuite>')
+        & (Get-Module CompiledTemplateArtifact) {
+            param($Directory)
+            $path = 'docs/verification/samples/languages/java/src/test/java/org/mycodexagent/verification/VerificationSampleTest.java'
+            $metrics = Get-CompiledFixtureMetric -Path $path -Language java -Commands @() -TestReports @(@{path='junit.xml'}) -Directory $Directory
+            $metrics.consumerAssertionsPassed | Should -Be 2
+            { Get-CompiledFixtureMetric -Path $path -Language java -Commands @() -TestReports @() -Directory $Directory } | Should -Throw '*executed JVM fixture*'
+        } $TestDrive
+    }
+    It 'rejects missing .NET fixture controls' {
+        & (Get-Module CompiledTemplateArtifact) {
+            param($Directory)
+            $missingDirectory = Join-Path $Directory 'missing'
+            { Get-CompiledFixtureMetric -Path 'docs/verification/samples/languages/cSharp/Program.cs' -Language cSharp -RawReports @() -Directory $missingDirectory } | Should -Throw '*Missing .NET fixture control*'
+        } $TestDrive
     }
 }
 

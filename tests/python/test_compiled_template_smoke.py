@@ -241,6 +241,9 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
         samples = self.directory / "samples"
         source = samples / "java/src/main/java/VerificationSample.java"
         source.parent.mkdir(parents=True)
+        fixture = samples / "java/src/test/java/org/mycodexagent/verification/VerificationSampleTest.java"
+        fixture.parent.mkdir(parents=True)
+        fixture.write_bytes(b"class VerificationSampleTest {}\r\n")
         hashes = []
         for index, content in enumerate((b"class Sample {\n}\n", b"class Sample {\r\n}\r\n",
                                          b"class Changed {\n}\n")):
@@ -254,8 +257,16 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
                     patch.object(smoke, "render"), patch.object(smoke, "run"), patch.object(smoke, "require_junit_reports"):
                 smoke.jvm_sample("java", "gradle", destination)
             hashes.append(smoke.REPORT["coveredSources"][0]["sha256"])
+            self.assertEqual(smoke.REPORT["fixtureSources"][0]["sha256"],
+                             smoke.hashlib.sha256(b"class VerificationSampleTest {}\n").hexdigest())
         self.assertEqual(hashes[0], hashes[1])
         self.assertNotEqual(hashes[0], hashes[2])
+        staged = destination / fixture.relative_to(samples / "java")
+        staged.write_bytes(b"changed")
+        with patch.object(smoke, "SAMPLES", samples), patch.object(smoke, "render"), \
+                patch.object(smoke.shutil, "copytree"):
+            with self.assertRaisesRegex(RuntimeError, "Staged JVM fixture differs"):
+                smoke.jvm_sample("java", "gradle", destination)
 
     def test_render_applies_real_template(self):
         target = self.directory / "CMakeLists.txt"
@@ -303,6 +314,53 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
         with patch.object(smoke.shutil, "which", return_value=None):
             with self.assertRaises(FileNotFoundError):
                 smoke.run(self.directory, "missing")
+
+    def test_csharp_fixture_control_rejects_invalid_source_and_results(self):
+        staged = self.directory / "SampleApp/Program.cs"
+        staged.parent.mkdir()
+        source = smoke.SAMPLES / "cSharp/Program.cs"
+        staged.write_bytes(b"invalid")
+        with self.assertRaisesRegex(RuntimeError, "source differs"):
+            smoke.verify_csharp_program(self.directory)
+        staged.write_bytes(source.read_bytes())
+        with patch.object(smoke, "run", return_value=subprocess.CompletedProcess([], 0, "missing")):
+            with self.assertRaisesRegex(RuntimeError, "output missing"):
+                smoke.verify_csharp_program(self.directory)
+        results = [subprocess.CompletedProcess([], 0, "CSharp consumer assertion passed."),
+                   subprocess.CompletedProcess([], 0, ""), subprocess.CompletedProcess([], 2, "")]
+        with patch.object(smoke, "run", side_effect=results):
+            with self.assertRaisesRegex(RuntimeError, "negative control failed"):
+                smoke.verify_csharp_program(self.directory)
+        self.assertEqual(staged.read_bytes(), source.read_bytes())
+
+    def test_csharp_fixture_control_restores_source_and_records_evidence(self):
+        staged = self.directory / "SampleApp/Program.cs"
+        staged.parent.mkdir()
+        source = smoke.SAMPLES / "cSharp/Program.cs"
+        staged.write_bytes(source.read_bytes())
+
+        def consumer(directory, *command, **options):
+            if options.get("expect_failure"):
+                self.assertIn(b"!= 43", staged.read_bytes())
+                return subprocess.CompletedProcess(command, 1, "")
+            return subprocess.CompletedProcess(command, 0, "CSharp consumer assertion passed.")
+
+        with patch.object(smoke, "run", side_effect=consumer):
+            smoke.verify_csharp_program(self.directory)
+        self.assertEqual(staged.read_bytes(), source.read_bytes())
+        control = json.loads((self.directory / "csharp-fixture-control.json").read_text(encoding="utf-8"))
+        self.assertEqual(control["negativeExitCode"], 1)
+        self.assertNotEqual(control["sha256"], control["alteredSha256"])
+
+        def failed_build(directory, *command, **options):
+            if command[1] == "build":
+                raise RuntimeError("build failed")
+            return subprocess.CompletedProcess(command, 0, "CSharp consumer assertion passed.")
+
+        with patch.object(smoke, "run", side_effect=failed_build):
+            with self.assertRaisesRegex(RuntimeError, "build failed"):
+                smoke.verify_csharp_program(self.directory)
+        self.assertEqual(staged.read_bytes(), source.read_bytes())
 
     def test_maven_retries_only_central_throttling_with_isolated_settings(self):
         calls = []
