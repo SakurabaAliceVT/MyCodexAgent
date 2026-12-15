@@ -55,7 +55,7 @@ INVALID_CONFIG = {
     "rustfmt.toml": "[invalid\n",
     "stylua.toml": "[invalid\n",
     ".luacheckrc": 'error("MYCODEXAGENT_INVALID_CONFIG")\n',
-    ".shellcheckrc": "shell=invalid\n",
+    ".shellcheckrc": "invalid-directive\n",
     "flyway.conf": "flyway.mycodexagentInvalidSetting=true\n",
     "PSScriptAnalyzerSettings.psd1": "@{ Invalid = \n",
 }
@@ -73,7 +73,11 @@ def probe_configuration(root, name, command_arguments):
         result = subprocess.run([executable, *command_arguments[1:]], cwd=root, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, errors="replace", timeout=900)
         output = result.stdout
-        if result.returncode <= 0 or not re.search(r"error|invalid|failed|parse|unknown|unsupported", output, re.I):
+        # ShellCheck silently accepts unknown shell values on some versions.
+        # A malformed directive must produce its configuration parse diagnostic.
+        diagnostic = (re.search(r"SC1134", output) and ".shellcheckrc" in output) if name == ".shellcheckrc" else re.search(
+            r"error|invalid|failed|parse|unknown|unsupported", output, re.I)
+        if result.returncode <= 0 or not diagnostic:
             raise RuntimeError(f"Consumer did not reject invalid configuration: {name}: {output[:300]}")
         return {"arguments": list(command_arguments), "exitCode": result.returncode, "output": output[:4096]}
     finally:

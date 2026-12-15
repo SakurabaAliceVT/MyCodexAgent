@@ -194,6 +194,23 @@ class InterpretedSmokeTests(unittest.TestCase):
                 smoke.probe_configuration(self.root, "rustfmt.toml", ["cargo", "fmt"])
         self.assertEqual(config.read_bytes(), original)
 
+    def test_shellcheck_requires_its_configuration_parse_diagnostic(self):
+        smoke.apply(self.root, "shellScript", ".shellcheckrc")
+        config = self.root / ".shellcheckrc"
+        original = config.read_bytes()
+        def reject(*args, **kwargs):
+            self.assertEqual(config.read_text(encoding="utf-8"), "invalid-directive\n")
+            return subprocess.CompletedProcess(args, 1, "SC1134: Failed to process .shellcheckrc")
+        with patch.object(smoke.shutil, "which", return_value="shellcheck"), patch.object(smoke.subprocess, "run", side_effect=reject):
+            self.assertEqual(smoke.probe_configuration(self.root, ".shellcheckrc", ["shellcheck", "sample.sh"])["exitCode"], 1)
+        self.assertEqual(config.read_bytes(), original)
+        for output in ("invalid script syntax", "SC1134: unrelated file"):
+            with patch.object(smoke.shutil, "which", return_value="shellcheck"), patch.object(
+                    smoke.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, output)):
+                with self.assertRaisesRegex(RuntimeError, "did not reject"):
+                    smoke.probe_configuration(self.root, ".shellcheckrc", ["shellcheck", "sample.sh"])
+            self.assertEqual(config.read_bytes(), original)
+
     def test_non_toml_configuration_requires_one_successful_consumer(self):
         smoke.apply(self.root, "shellScript", ".shellcheckrc")
         command = ["shellcheck", "sample.sh"]
