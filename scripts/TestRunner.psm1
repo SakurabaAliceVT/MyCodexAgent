@@ -187,7 +187,8 @@ function Invoke-PythonQualityStage {
             $eraseResult = & $invokeProcess $runtime.Command (@($prefix) + @('-m', 'coverage', 'erase'))
             if ($eraseResult.ExitCode -eq 0) {
                 $runnerPath = Join-Path $RepositoryRoot 'tests/python/run_tests.py'
-                $runArguments = @($prefix) + @('-m', 'coverage', 'run', '--branch', '--source=ParseFormats', $runnerPath, '--report', $PythonTestReportPath)
+                $sourceDirectories = @($PythonPaths | ForEach-Object { Split-Path -Parent (Join-Path $RepositoryRoot $_) } | Sort-Object -Unique)
+                $runArguments = @($prefix) + @('-m', 'coverage', 'run', '--branch', "--source=$($sourceDirectories -join ',')", $runnerPath, '--report', $PythonTestReportPath)
                 $testResult = & $invokeProcess $runtime.Command $runArguments
                 $requiredPythonTests = @(Get-Content -LiteralPath (Join-Path $RepositoryRoot 'docs/verification/requiredPythonTests.txt') | Where-Object { $_ -and -not $_.StartsWith('#') })
                 if ($TestReportValidator) {
@@ -349,13 +350,30 @@ function Invoke-RepositoryTestRunner {
         try {
             Import-Module (Join-Path $PSScriptRoot 'TemplateConsumerEvidence.psm1') -Force -ErrorAction Stop
             $generatedEvidence = Invoke-TemplateConsumerEvidence -RepositoryRoot $repositoryRoot -EvidenceDirectory $evidenceDirectory -ExpectedCommit $commit -ExpectedRunId $runId -ExpectedPaths @($templateRows.path)
-            Copy-Item -LiteralPath $generatedEvidence.ReportPath -Destination $templateEvidencePath -Force -ErrorAction Stop
-            foreach ($failure in $generatedEvidence.Failures) {
+            $mergedReport = $generatedEvidence.Report
+            if ($env:MYCODEXAGENT_IGNORE_ARTIFACT_DIR) {
+                Import-Module (Join-Path $PSScriptRoot 'TemplateIgnoreArtifact.psm1') -Force -ErrorAction Stop
+                $mergedReport = Merge-TemplateIgnoreEvidence -Report $mergedReport -ArtifactDirectory $env:MYCODEXAGENT_IGNORE_ARTIFACT_DIR -EvidenceDirectory $evidenceDirectory -ExpectedCommit $commit -RunId $env:GITHUB_RUN_ID -RunAttempt ([int]$env:GITHUB_RUN_ATTEMPT) -ContractPath (Join-Path $repositoryRoot 'docs/verification/templateVerificationContracts.csv')
+            }
+            if ($env:MYCODEXAGENT_COMPILED_ARTIFACT_DIR) {
+                Import-Module (Join-Path $PSScriptRoot 'CompiledTemplateArtifact.psm1') -Force -ErrorAction Stop
+                $mergedReport = Merge-CompiledTemplateEvidence -Report $mergedReport -ArtifactRoot $env:MYCODEXAGENT_COMPILED_ARTIFACT_DIR -EvidenceDirectory $evidenceDirectory -ExpectedCommit $commit -RunId $env:GITHUB_RUN_ID -RunAttempt ([int]$env:GITHUB_RUN_ATTEMPT) -ContractPath (Join-Path $repositoryRoot 'docs/verification/templateVerificationContracts.csv')
+            }
+            if ($env:MYCODEXAGENT_INTERPRETED_ARTIFACT_DIR) {
+                Import-Module (Join-Path $PSScriptRoot 'InterpretedTemplateArtifact.psm1') -Force -ErrorAction Stop
+                $mergedReport = Merge-InterpretedTemplateEvidence -Report $mergedReport -ArtifactRoot $env:MYCODEXAGENT_INTERPRETED_ARTIFACT_DIR -EvidenceDirectory $evidenceDirectory -ExpectedCommit $commit -RunId $env:GITHUB_RUN_ID -RunAttempt ([int]$env:GITHUB_RUN_ATTEMPT) -ContractPath (Join-Path $repositoryRoot 'docs/verification/templateVerificationContracts.csv')
+            }
+            if ($env:MYCODEXAGENT_WEB_ARTIFACT_PATH) {
+                Import-Module (Join-Path $PSScriptRoot 'WebTemplateVerification.psm1') -Force -ErrorAction Stop
+                $mergedReport = Merge-WebTemplateEvidence -Report $mergedReport -ReportPath $env:MYCODEXAGENT_WEB_ARTIFACT_PATH -RepositoryRoot $repositoryRoot -EvidenceDirectory $evidenceDirectory -ExpectedCommit $commit -ExpectedRunId $runId -ArtifactRunId "$($env:GITHUB_RUN_ID)-$($env:GITHUB_RUN_ATTEMPT)"
+            }
+            [IO.File]::WriteAllText($templateEvidencePath, (ConvertTo-Json -InputObject $mergedReport -Depth 14), [Text.UTF8Encoding]::new($false))
+            foreach ($failure in $mergedReport.failures) {
                 [Console]::Error.WriteLine("Template consumer not verified: $($failure.Path)")
             }
         }
         catch {
-            [Console]::Error.WriteLine('Template consumer evidence generation failed; required template evidence remains unverified.')
+            [Console]::Error.WriteLine("Template consumer evidence generation failed: $($_.Exception.Message)")
         }
         $templateEvidence = Get-TemplateEvidenceValidation -ReportPath $templateEvidencePath -ExpectedPaths @($templateRows.path) -ExpectedCommit $commit -ContractPath (Join-Path $repositoryRoot 'docs/verification/templateVerificationContracts.csv') -EvidenceRoot $evidenceDirectory -ExpectedRunId $runId
     }

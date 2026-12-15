@@ -42,3 +42,10 @@
 
 "scripts/TemplateConfigurationEvidence.psm1","product-code","pending","PowerShell","","Pester consumer configuration unit tests and Pester line/instruction/method coverage"
 "scripts/TemplateApplicationEvidence.psm1","product-code","pending","PowerShell","","Pester unit tests plus isolated Pester/Playwright consumer application runs; full required template coverage metrics remain unavailable"
+"scripts/CommonTemplateVerification.psm1","product-code","pending","PowerShell","","Pester instruction/line/method and consumer integration"
+"scripts/CompiledTemplateArtifact.psm1","product-code","pending","PowerShell","","Pester instruction/line/method and consumer integration"
+"scripts/InterpretedTemplateArtifact.psm1","product-code","pending","PowerShell","","Pester instruction/line/method and consumer integration"
+"scripts/TemplateIgnoreArtifact.psm1","product-code","pending","PowerShell","","Pester instruction/line/method and consumer integration"
+"scripts/WebTemplateVerification.psm1","product-code","pending","PowerShell","","Pester instruction/line/method and consumer integration"
+"scripts/compiled_template_smoke.py","product-code","pending","Python","","unittest and coverage.py statement/branch"
+"scripts/interpreted_template_smoke.py","product-code","pending","Python","","unittest and coverage.py statement/branch"

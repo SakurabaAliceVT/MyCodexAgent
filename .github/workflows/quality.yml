@@ -79,8 +79,10 @@ jobs:
           retention-days: 90
 
   powershell-tests:
+    if: ${{ always() && !cancelled() }}
+    needs: [template-ignore-consumer, compiled-template-smoke, interpreted-template-smoke, web-template-verification]
     runs-on: windows-2022
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - name: Check out source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -95,6 +97,75 @@ jobs:
           "MYCODEXAGENT_LOG_PATH=$(Join-Path $Root 'powershell-tests.log')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "MYCODEXAGENT_EXIT_PATH=$(Join-Path $Root 'exit-code.txt')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "MYCODEXAGENT_RUN_METADATA_PATH=$(Join-Path $Root 'run.json')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Download Linux ignore evidence
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: quality-${{ github.run_id }}-${{ github.run_attempt }}-template-ignore-consumer
+          path: ${{ runner.temp }}/template-ignore-artifact
+
+      - name: Download compiled template evidence
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: compiled-template-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/compiled-template-artifacts
+          merge-multiple: false
+
+      - name: Download web verification
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: web-template-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/web-template-artifact
+
+      - name: Select web verification directory
+        shell: pwsh
+        run: |
+          "MYCODEXAGENT_WEB_ARTIFACT_PATH=$(Join-Path $env:RUNNER_TEMP 'web-template-artifact/web-template-verification.json')" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Download interpreted template evidence
+        continue-on-error: true
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: interpreted-template-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/interpreted-template-artifacts
+          merge-multiple: false
+
+      - name: Select interpreted template evidence directory
+        shell: pwsh
+        run: |
+          "MYCODEXAGENT_INTERPRETED_ARTIFACT_DIR=$(Join-Path $env:RUNNER_TEMP 'interpreted-template-artifacts')" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Select compiled template evidence directory
+        shell: pwsh
+        run: |
+          "MYCODEXAGENT_COMPILED_ARTIFACT_DIR=$(Join-Path $env:RUNNER_TEMP 'compiled-template-artifacts')" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Select Linux ignore evidence directory
+        shell: pwsh
+        run: |
+          "MYCODEXAGENT_IGNORE_ARTIFACT_DIR=$(Join-Path $env:RUNNER_TEMP 'template-ignore-artifact')" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Install and verify pinned CMake
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '4.2.3'
+          $archive = "cmake-$version-windows-x86_64.zip"
+          $base = "https://github.com/Kitware/CMake/releases/download/v$version"
+          $root = Join-Path $env:RUNNER_TEMP 'pinned-cmake'
+          New-Item -ItemType Directory -Path $root -Force | Out-Null
+          $zip = Join-Path $root $archive
+          Invoke-WebRequest -Uri "$base/$archive" -OutFile $zip
+          $expected = 'eb4ebf5155dbb05436d675706b2a08189430df58904257ae5e91bcba4c86933c'
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ine $expected) { throw 'CMake archive checksum mismatch.' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $root
+          $bin = Join-Path $root "cmake-$version-windows-x86_64/bin"
+          & (Join-Path $bin 'cmake.exe') --version
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned CMake could not run.' }
+          $bin | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Set up Python parser runtime
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -113,6 +184,32 @@ jobs:
       - name: Install pinned Pester
         shell: pwsh
         run: Install-Module Pester -RequiredVersion 6.3.0 -Scope CurrentUser -Force -Repository PSGallery
+
+      - name: Set up Node for browser and configuration consumers
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.14.0'
+
+      - name: Install isolated Codex configuration consumer
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'codex-consumer'
+          npm.cmd install --prefix $root --no-save --ignore-scripts --no-audit --no-fund '@openai/codex@0.156.1'
+          if ($LASTEXITCODE -ne 0) { throw 'Codex CLI installation failed.' }
+          $bin = Join-Path $root 'node_modules/.bin'
+          & (Join-Path $bin 'codex.cmd') --version
+          if ($LASTEXITCODE -ne 0) { throw 'Codex CLI version check failed.' }
+          $bin | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Set up pinned Go runtime
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.24.2'
+          cache: false
+
+      - name: Install pinned PowerShell analyzer
+        shell: pwsh
+        run: Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force -Repository PSGallery
 
       - name: Run PowerShell unit tests and quality report gates
         id: validate
@@ -242,10 +339,13 @@ jobs:
           : > "$results"
           fragment_count=0
           failures=0
-          mapfile -t fragments < <(git ls-files -- 'templates/**/.gitignore' 'templates/**/gitignore.fragment')
+          mapfile -t fragments < <(git ls-files -- 'templates/**/.gitignore' 'templates/**/gitignore.fragment' 'docs/verification/samples/languages/**/.gitignore')
           if [[ ${#fragments[@]} -eq 0 ]]; then echo 'No tracked Git ignore templates were found.'; exit 1; fi
           for fragment in "${fragments[@]}"; do
             case "$fragment" in
+              docs/verification/samples/languages/cSharp/.gitignore) ignored_paths=(bin/Debug/App.dll obj/App.csproj TestResults/results.xml .vs/config.json); retained_paths=(src/Program.cs MyApp.csproj) ;;
+              docs/verification/samples/languages/java/.gitignore) ignored_paths=(target/classes/App.class .gradle/cache.bin build/classes/App.class); retained_paths=(src/main/java/App.java pom.xml) ;;
+              docs/verification/samples/languages/kotlin/.gitignore) ignored_paths=(target/classes/App.class .gradle/cache.bin build/classes/App.class); retained_paths=(src/main/kotlin/App.kt pom.xml) ;;
               templates/common/.gitignore) ignored_paths=(.env private.key); retained_paths=(.env.example README.md) ;;
               templates/frameworks/minecraftMod/gitignore.fragment) ignored_paths=(.gradle/cache.bin build/libs/mod.jar run/config.json runs/client/options.txt); retained_paths=(gradlew gradle/wrapper/gradle-wrapper.jar src/main/java/Mod.java) ;;
               templates/frameworks/unity/gitignore.fragment) ignored_paths=(Library/cache.bin Temp/lock Obj/Assembly.dll Logs/editor.log UserSettings/settings.asset Builds/game.exe Example.csproj); retained_paths=(Assets/Sample.cs.meta Packages/manifest.json ProjectSettings/ProjectSettings.asset) ;;
@@ -293,7 +393,7 @@ jobs:
             fragment_count=$((fragment_count + 1))
             echo "Git ignore consumer: $fragment ignored=$ignored_observed/${#ignored_paths[@]} retained=$retained_observed/${#retained_paths[@]}"
           done
-          [[ $fragment_count -eq 15 ]] || { echo "Expected 15 Git ignore templates, found $fragment_count"; failures=$((failures + 1)); }
+          [[ $fragment_count -eq 18 ]] || { echo "Expected 18 Git ignore templates, found $fragment_count"; failures=$((failures + 1)); }
 
           docker info >/dev/null
           docker_version="$(docker version --format '{{.Server.Version}}')"
@@ -345,8 +445,8 @@ jobs:
                   })
           report = {"schemaVersion": 1, "status": "complete" if rows and all(row["result"] == "pass" for row in rows) else "failed", "commit": commit, "runId": run_id, "runAttempt": int(attempt), "results": rows}
           pathlib.Path(destination).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-          if report["status"] != "complete" or len(rows) != 17:
-              raise SystemExit(f"Expected 17 passing consumer records; found {len(rows)} with status {report['status']}.")
+          if report["status"] != "complete" or len(rows) != 20:
+              raise SystemExit(f"Expected 20 passing consumer records; found {len(rows)} with status {report['status']}.")
           PY
           [[ $failures -eq 0 ]] || { echo "Ignore consumer verification failures: $failures"; exit 1; }
 
@@ -386,9 +486,227 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  compiled-template-smoke:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { language: c, tool: cmake, os: windows-2022, source: template }
+          - { language: cpp, tool: cmake, os: windows-2022, source: template }
+          - { language: cSharp, tool: dotnet, os: ubuntu-24.04, source: template }
+          - { language: java, tool: gradle, os: ubuntu-24.04, source: template }
+          - { language: java, tool: maven, os: ubuntu-24.04, source: template }
+          - { language: kotlin, tool: gradle, os: ubuntu-24.04, source: template }
+          - { language: kotlin, tool: maven, os: ubuntu-24.04, source: template }
+          - { language: cSharp, tool: dotnet, os: ubuntu-24.04, source: sample }
+          - { language: c, tool: cmake, os: windows-2022, source: sample }
+          - { language: cpp, tool: cmake, os: windows-2022, source: sample }
+          - { language: java, tool: gradle, os: ubuntu-24.04, source: sample }
+          - { language: java, tool: maven, os: ubuntu-24.04, source: sample }
+          - { language: kotlin, tool: gradle, os: ubuntu-24.04, source: sample }
+          - { language: kotlin, tool: maven, os: ubuntu-24.04, source: sample }
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.11'
+
+      - name: Set up .NET SDK
+        if: matrix.language == 'cSharp'
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.403'
+
+      - name: Set up Java
+        if: matrix.language == 'java' || matrix.language == 'kotlin'
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install and verify pinned CMake
+        if: matrix.language == 'c' || matrix.language == 'cpp'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '4.2.3'
+          $archive = "cmake-$version-windows-x86_64.zip"
+          $base = "https://github.com/Kitware/CMake/releases/download/v$version"
+          $root = Join-Path $env:RUNNER_TEMP 'pinned-cmake'
+          New-Item -ItemType Directory -Path $root -Force | Out-Null
+          $zip = Join-Path $root $archive
+          Invoke-WebRequest -Uri "$base/$archive" -OutFile $zip
+          $expected = 'eb4ebf5155dbb05436d675706b2a08189430df58904257ae5e91bcba4c86933c'
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ine $expected) { throw 'CMake archive checksum mismatch.' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $root
+          $bin = Join-Path $root "cmake-$version-windows-x86_64/bin"
+          & (Join-Path $bin 'cmake.exe') --version
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned CMake could not run.' }
+          $bin | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Install and verify Gradle
+        if: (matrix.language == 'java' || matrix.language == 'kotlin') && matrix.tool == 'gradle'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 -o gradle.zip https://services.gradle.org/distributions/gradle-8.10.2-bin.zip
+          echo '31c55713e40233a8303827ceb42ca48a47267a0ad4bab9177123121e71524c26  gradle.zip' | sha256sum --check
+          unzip -q gradle.zip
+          echo "$RUNNER_TEMP/gradle-8.10.2/bin" >> "$GITHUB_PATH"
+
+      - name: Run compiled template consumer
+        shell: pwsh
+        env:
+          LANGUAGE: ${{ matrix.language }}
+          TOOL: ${{ matrix.tool }}
+          SOURCE: ${{ matrix.source }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'compiled-template-evidence'
+          New-Item -ItemType Directory -Path $root -Force | Out-Null
+          python scripts/compiled_template_smoke.py $env:LANGUAGE --tool $env:TOOL --source $env:SOURCE --evidence-dir $root *>&1 | Tee-Object -FilePath (Join-Path $root 'consumer.log')
+          exit $LASTEXITCODE
+      - name: Upload consumer log
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: compiled-template-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.language }}-${{ matrix.tool }}-${{ matrix.source }}
+          path: ${{ runner.temp }}/compiled-template-evidence/
+          if-no-files-found: error
+          retention-days: 90
+
+  interpreted-template-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, go, rust, lua, shellScript, sql, powerShell]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.11'
+
+      - name: Set up Go
+        if: matrix.language == 'go'
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.24.2'
+          cache: false
+
+      - name: Install Python tools
+        if: matrix.language == 'python'
+        run: python -m pip install pytest==8.3.5 pytest-cov==6.0.0 ruff==0.11.0 mypy==1.15.0
+
+      - name: Install Rust tools
+        if: matrix.language == 'rust' || matrix.language == 'lua'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.85.1 --profile minimal --component rustfmt --component clippy --component llvm-tools-preview
+          rustup default 1.85.1
+          if [[ "${{ matrix.language }}" == rust ]]; then
+            cargo install cargo-llvm-cov --version 0.6.16 --locked
+          else
+            cargo install stylua --version 2.1.0 --locked
+          fi
+
+      - name: Install Lua tools
+        if: matrix.language == 'lua'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.4 lua-check=1.1.2-1
+          luacheck --version
+
+      - name: Install ShellCheck
+        if: matrix.language == 'shellScript'
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+
+      - name: Install Flyway
+        if: matrix.language == 'sql'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 -o flyway.tar.gz https://repo.maven.apache.org/maven2/org/flywaydb/flyway-commandline/10.22.0/flyway-commandline-10.22.0-linux-x64.tar.gz
+          echo '638df407be107e6b89318ec1b020f60e96290db64981e7308a0d9b674c7f2918  flyway.tar.gz' | sha256sum --check
+          tar -xzf flyway.tar.gz
+          echo "$RUNNER_TEMP/flyway-10.22.0" >> "$GITHUB_PATH"
+
+      - name: Install PowerShell analysis tools
+        if: matrix.language == 'powerShell'
+        shell: pwsh
+        run: |
+          Install-Module Pester -RequiredVersion 6.3.0 -Scope CurrentUser -Force -Repository PSGallery
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force -Repository PSGallery
+
+      - name: Run interpreted template consumer
+        shell: pwsh
+        env:
+          LANGUAGE: ${{ matrix.language }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'interpreted-template-evidence'
+          New-Item -ItemType Directory -Path $root -Force | Out-Null
+          python scripts/interpreted_template_smoke.py $env:LANGUAGE --evidence-dir $root *>&1 | Tee-Object -FilePath (Join-Path $root 'consumer.log')
+          exit $LASTEXITCODE
+
+      - name: Upload consumer evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: interpreted-template-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.language }}
+          path: ${{ runner.temp }}/interpreted-template-evidence/
+          if-no-files-found: error
+          retention-days: 90
+
+  web-template-verification:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.14.0'
+
+      - name: Verify web template consumers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module ./scripts/WebTemplateVerification.psm1 -Force
+          $root = Join-Path $env:RUNNER_TEMP 'web-template-evidence'
+          $runKey = "$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $result = Invoke-WebTemplateVerification -RepositoryRoot $PWD.Path -EvidenceDirectory $root -ExpectedCommit $env:GITHUB_SHA -ExpectedRunId $runKey
+          if ($result.status -cne 'pass') { throw "Web verification failed: $($result.error)" }
+          $validation = Test-WebTemplateVerificationReport -ReportPath $result.reportPath -RepositoryRoot $PWD.Path -ExpectedCommit $env:GITHUB_SHA -ExpectedRunId $runKey
+          if (-not $validation.IsValid) { throw ($validation.Errors -join '; ') }
+
+      - name: Upload web verification
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: web-template-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/web-template-evidence/
+          if-no-files-found: error
+          retention-days: 90
+
   required-checks:
     if: always()
-    needs: [repository-validation, powershell-tests, static-analysis, template-ignore-consumer]
+    needs: [repository-validation, powershell-tests, static-analysis, template-ignore-consumer, compiled-template-smoke, interpreted-template-smoke, web-template-verification]
     runs-on: windows-2022
     steps:
       - name: Download all independent validation evidence
@@ -408,6 +726,9 @@ jobs:
           REPOSITORY_VALIDATION_RESULT: ${{ needs.repository-validation.result }}
           POWERSHELL_TESTS_RESULT: ${{ needs.powershell-tests.result }}
           STATIC_ANALYSIS_RESULT: ${{ needs.static-analysis.result }}
+          WEB_TEMPLATE_VERIFICATION_RESULT: ${{ needs.web-template-verification.result }}
+          INTERPRETED_TEMPLATE_SMOKE_RESULT: ${{ needs.interpreted-template-smoke.result }}
+          COMPILED_TEMPLATE_SMOKE_RESULT: ${{ needs.compiled-template-smoke.result }}
           TEMPLATE_IGNORE_CONSUMER_RESULT: ${{ needs.template-ignore-consumer.result }}
         run: |
           $Results = [ordered]@{
@@ -417,6 +738,9 @@ jobs:
             'template-ignore-consumer' = $env:TEMPLATE_IGNORE_CONSUMER_RESULT
           }
           $Failed = [Collections.Generic.List[string]]::new()
+          if ($env:WEB_TEMPLATE_VERIFICATION_RESULT -cne 'success') { $Failed.Add("Web template verification failed: $env:WEB_TEMPLATE_VERIFICATION_RESULT") }
+          if ($env:INTERPRETED_TEMPLATE_SMOKE_RESULT -cne 'success') { $Failed.Add("Interpreted template smoke failed: $env:INTERPRETED_TEMPLATE_SMOKE_RESULT") }
+          if ($env:COMPILED_TEMPLATE_SMOKE_RESULT -cne 'success') { $Failed.Add("Compiled template smoke failed: $env:COMPILED_TEMPLATE_SMOKE_RESULT") }
           foreach ($Name in $Results.Keys) {
             $JobResult = [string]$Results[$Name]
             Write-Output ("{0}: {1}" -f $Name, $JobResult)
@@ -437,7 +761,7 @@ jobs:
               catch { $Failed.Add('Template consumer result JSON is missing or malformed.'); continue }
               $ConsumerRows = @($ConsumerEvidence.results)
               $ConsumerPaths = @($ConsumerRows | ForEach-Object path)
-              if ($ConsumerEvidence.schemaVersion -ne 1 -or $ConsumerEvidence.status -cne 'complete' -or $ConsumerEvidence.commit -cne $env:TARGET_SHA -or $ConsumerEvidence.runId -cne $env:RUN_ID -or [string]$ConsumerEvidence.runAttempt -cne $env:RUN_ATTEMPT -or $ConsumerRows.Count -ne 17 -or @($ConsumerPaths | Sort-Object -Unique).Count -ne 17) { $Failed.Add('Template consumer result JSON does not match this commit, run, or expected test count.') }
+              if ($ConsumerEvidence.schemaVersion -ne 1 -or $ConsumerEvidence.status -cne 'complete' -or $ConsumerEvidence.commit -cne $env:TARGET_SHA -or $ConsumerEvidence.runId -cne $env:RUN_ID -or [string]$ConsumerEvidence.runAttempt -cne $env:RUN_ATTEMPT -or $ConsumerRows.Count -ne 20 -or @($ConsumerPaths | Sort-Object -Unique).Count -ne 20) { $Failed.Add('Template consumer result JSON does not match this commit, run, or expected test count.') }
               foreach ($ConsumerResult in $ConsumerRows) {
                 if ($ConsumerResult.commit -cne $env:TARGET_SHA -or $ConsumerResult.runId -cne $env:RUN_ID -or $ConsumerResult.runAttempt -ne [int]$env:RUN_ATTEMPT -or $ConsumerResult.methodId -cne 'ignore-semantics' -or $ConsumerResult.result -cne 'pass' -or $ConsumerResult.metrics.ignoredPathsExpected -le 0 -or $ConsumerResult.metrics.ignoredPathsExpected -ne $ConsumerResult.metrics.ignoredPathsObserved -or $ConsumerResult.metrics.retainedPathsExpected -le 0 -or $ConsumerResult.metrics.retainedPathsExpected -ne $ConsumerResult.metrics.retainedPathsObserved -or $ConsumerResult.metrics.unexpectedTrackedPaths -ne 0 -or $ConsumerResult.rawReport.path -cne 'results.tsv' -or $ConsumerResult.rawReport.sha256 -notmatch '^[0-9a-f]{64}$') { $Failed.Add("Template consumer result failed or is mismatched: $($ConsumerResult.path)") }
               }

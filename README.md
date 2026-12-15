@@ -84,10 +84,11 @@ templates/README.mdの手順に従い、案件の使用技術に必要なファ�
 
 ## 作成状況
 
-規程・Agent定義・Skills本体・共通設定と技術テンプレートを管理しています。今回、Python構造化ファイル検証器の専用テスト/分岐計測、coverage report検査、全テンプレート/検証サンプル台帳、PowerShell・Pester・Playwright等の部分的な隔離適用サンプルを追加しています。最新の統合実行ではPester 61/61成功、Python unittest 6/6成功、ParseFormats.pyはcoverage.py 7.18.0で149/149文・92/92分岐でした。PowerShell 6ファイルの命令カバレッジは74.35%、行77.79%、method84.00%で、Hook・テスト入口・品質検証器・Repository validatorに未カバー箇所が残っています。quality runnerはこの未達で失敗しました。GitHub Actions Run 49184441556は失敗し、static-analysisのみ成功しました。Windows runnerでDockerfileがCRLF化する問題を`.gitattributes`で修正し、修正後Run 49185208927ではrepository-validationとstatic-analysisが成功し、powershell-testsはカバレッジ未達で失敗しました。全製品コードの計測可能指標100%、全テンプレート適用、HookのCodex実イベント、Windows 11上の全機能実機検証、Sol High/Astra Highレビューは未完了です。構成ファイルを導入する際はユーザーが内容を確認し、手動で信頼・適用します。
-
-作業対象と検査割当は[追跡ファイル台帳](docs/trackedFileInventory.csv)、実装端末・ツール版と未検証範囲は[環境記録](docs/verification/environment.md)に記録します。台帳や構文検査は実行時の適合性を保証しません。
-
+規程、Agent、Skill、共通設定、言語・技術別テンプレートを管理しています。検証は
+[試験設計](docs/testDesign.md)、[環境記録](docs/verification/environment.md)、
+[実機試験手順](docs/verification/manualHookTest.md)を参照してください。
+候補コミットの自動検証結果は対応する CI Artifact で確認してください。
+全テンプレートの適用、実機試験および指定レビューの完了状況は DRAFT.md で管理します。
 ## 本リポジトリのリリース前検証
 
 MyCodexAgent自体の全規程整合性検証はSol High、最終独立レビューはAstra Highが担当し、問題がないことをリリース条件とします。一般開発案件のLuna High独立レビュー規程は変更しません。残作業と検証条件は[リリース前チェックリスト](docs/releaseChecklist.md)を参照してください。

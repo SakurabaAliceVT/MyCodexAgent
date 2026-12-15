@@ -499,7 +499,15 @@ function Get-TemplateEvidenceValidation {
             switch ($Method) {
                 'application-quality' {
                     if ($Row.metrics.testsDiscovered -le 0 -or $Row.metrics.testsRun -ne $Row.metrics.testsDiscovered -or $Row.metrics.testsPassed -ne $Row.metrics.testsRun -or $Row.metrics.testsFailed -ne 0) { $Errors.Add("Template tests are incomplete or failed: $Path") }
-                    foreach ($Metric in @('Statements','Branches','Functions')) { $Covered = $Row.metrics["coverage${Metric}Covered"]; $Total = $Row.metrics["coverage${Metric}Total"]; if ($Total -le 0 -or $Covered -ne $Total) { $Errors.Add("Template coverage is not exactly 100 percent: $Path/$Metric") } }
+                    $CoveragePrefixes = @(
+                        'instructions','lines','methods','coverageStatements','coverageInstructions',
+                        'coverageLines','coverageBranches','coverageMethods','coverageFunctions'
+                    ) | Where-Object { $MetricNames -ccontains "${_}Covered" -or $MetricNames -ccontains "${_}Total" }
+                    foreach ($Metric in $CoveragePrefixes) {
+                        $Covered = $Row.metrics["${Metric}Covered"]
+                        $Total = $Row.metrics["${Metric}Total"]
+                        if ($Total -le 0 -or $Covered -ne $Total) { $Errors.Add("Template coverage is not exactly 100 percent: $Path/$Metric") }
+                    }
                 }
                 'consumer-configuration' { if ($Row.metrics.syntaxParsePassed -ne 1 -or $Row.metrics.consumerLoadPassed -ne 1 -or $Row.metrics.consumerAssertionsPassed -le 0 -or $Row.metrics.consumerAssertionsFailed -ne 0) { $Errors.Add("Consumer configuration verification failed: $Path") } }
                 'markdown-reference' { if ($Row.metrics.markdownParsed -ne 1 -or $Row.metrics.markdownHeadingsFound -le 0 -or $Row.metrics.localLinksBroken -ne 0) { $Errors.Add("Markdown reference verification failed: $Path") } }

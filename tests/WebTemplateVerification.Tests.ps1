@@ -1,0 +1,328 @@
+BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot '../scripts/WebTemplateVerification.psm1') -Force
+}
+
+Describe 'Web template verification' {
+    It 'resolves known manifest variables and rejects unknown variables' {
+        InModuleScope WebTemplateVerification {
+            $result = Resolve-WebTemplateManifest -Content '{"name":"@packageName@"}' -Values @{ packageName='fixture' }
+            ($result | ConvertFrom-Json).name | Should -Be 'fixture'
+            { Resolve-WebTemplateManifest -Content '{"name":"@unknown@"}' -Values @{} } | Should -Throw '*Unknown web template variable*'
+            { Resolve-WebTemplateManifest -Content '{bad json}' -Values @{} } | Should -Throw
+        }
+    }
+
+    It 'executes a child process and captures failure output' {
+        InModuleScope WebTemplateVerification -Parameters @{ directory=$TestDrive } {
+            param($directory)
+            $pwsh = (Get-Command pwsh).Source
+            $result = Invoke-WebToolProcess -Command $pwsh -Arguments @('-NoProfile','-Command','[Console]::Error.Write("fixture failure"); exit 7') -WorkingDirectory $directory
+            $result.exitCode | Should -Be 7
+            $result.error | Should -Be 'fixture failure'
+        }
+    }
+
+    It 'binds reports to a clean repository and records consumer failures' {
+        $repo = Join-Path $TestDrive 'repo'
+        $evidence = Join-Path $TestDrive 'evidence'
+        $null = New-Item -ItemType Directory -Path $repo -Force
+        & git -C $repo init --quiet
+        [IO.File]::WriteAllText((Join-Path $repo 'fixture.txt'), 'fixture')
+        & git -C $repo add --all
+        & git -C $repo -c user.name=Fixture -c user.email=fixture@example.invalid commit --quiet -m fixture
+        $commit = (& git -C $repo rev-parse HEAD).Trim()
+        InModuleScope WebTemplateVerification -Parameters @{ repo=$repo; evidence=$evidence; commit=$commit } {
+            param($repo,$evidence,$commit)
+            Mock Invoke-WebTemplateCheck { [ordered]@{ target='fixture'; check='test'; exitCode=0; passed=$true } }
+            $result = Invoke-WebTemplateVerification -RepositoryRoot $repo -EvidenceDirectory $evidence -ExpectedCommit $commit -ExpectedRunId 'fixture'
+            $result.status | Should -Be 'pass'
+            (Get-Content $result.reportPath -Raw | ConvertFrom-Json).commit | Should -Be $commit
+            Mock Invoke-WebTemplateCheck { throw 'consumer failed' }
+            $result = Invoke-WebTemplateVerification -RepositoryRoot $repo -EvidenceDirectory $evidence -ExpectedCommit $commit -ExpectedRunId 'fixture'
+            $result.status | Should -Be 'fail'
+            $result.error | Should -Match 'consumer failed'
+            { Invoke-WebTemplateVerification -RepositoryRoot $repo -EvidenceDirectory $repo -ExpectedCommit $commit -ExpectedRunId 'fixture' } | Should -Throw '*outside*'
+            [IO.File]::WriteAllText((Join-Path $repo 'fixture.txt'), 'dirty')
+            { Invoke-WebTemplateVerification -RepositoryRoot $repo -EvidenceDirectory $evidence -ExpectedCommit $commit -ExpectedRunId 'fixture' } | Should -Throw '*clean worktree*'
+        }
+    }
+}
+
+Describe 'Web verification artifact adapter' {
+    It 'validates actual template hashes and rejects incomplete or altered reports' {
+        $root = Split-Path -Parent $PSScriptRoot
+        $commit = 'a' * 40
+        $reportPath = Join-Path $TestDrive 'web.json'
+        $checks = @()
+        foreach ($language in @('javaScript','typeScript','html','css')) {
+            $directory = Join-Path $root "templates/languages/$language"
+            $files = @(Get-ChildItem -LiteralPath $directory -Force -File | ForEach-Object {
+                @{ path="templates/languages/$language/$($_.Name)"; sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+            })
+            $names = if ($language -in @('javaScript','typeScript')) { @('gitignore','format:check','lint','test') } else { @('format:check','lint') }
+            if ($language -eq 'typeScript') { $names += 'build' }
+            foreach ($name in $names) {
+                $allowed = InModuleScope WebTemplateVerification -Parameters @{ name=$name } { param($name) Get-WebCheckFileName -Check $name }
+                $selected = @($files | Where-Object { [IO.Path]::GetFileName($_.path) -in $allowed })
+                $checks += @{ target=$language; check=$name; exitCode=0; passed=$true; templateFiles=$selected; toolVersion='Node fixture'; output='fixture'; error='' }
+            }
+        }
+        $config = Join-Path $root 'templates/frameworks/playwright/playwright.config.ts'
+        $checks += @{
+            target='playwright'; check='chromium'; exitCode=0; passed=$true; testsPassed=1; version='1.66.0'
+            templateFiles=@(@{ path='templates/frameworks/playwright/playwright.config.ts'; sha256=(Get-FileHash -LiteralPath $config -Algorithm SHA256).Hash.ToLowerInvariant() })
+            report=@{ config=@{ version='1.66.0' }; stats=@{ expected=1; unexpected=0; flaky=0; skipped=0 } }
+        }
+        $packageFiles = @('package.json','package-lock.json') | ForEach-Object {
+            $relative = "docs/verification/samples/frameworks/playwright/$_"
+            @{ path=$relative; sha256=(Get-FileHash -LiteralPath (Join-Path $root $relative) -Algorithm SHA256).Hash.ToLowerInvariant() }
+        }
+        $checks += @{
+            target='playwright'; check='package-consumer'; exitCode=0; passed=$true; testsPassed=1
+            version='1.66.0'; toolVersion='Node fixture'; output='npm ci'; error=''; templateFiles=@($packageFiles)
+            report=@{ config=@{ version='1.66.0' }; stats=@{ expected=1; unexpected=0; flaky=0; skipped=0 } }
+        }
+        $report = @{ schemaVersion=1; status='pass'; commit=$commit; runId='fixture'; error=$null; checks=$checks }
+        [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $report -Depth 12))
+        $result = Test-WebTemplateVerificationReport -ReportPath $reportPath -RepositoryRoot $root -ExpectedCommit $commit -ExpectedRunId 'fixture'
+        $result.Errors | Should -BeNullOrEmpty
+        $result.IsValid | Should -BeTrue
+        $allContracts = @(Import-Csv (Join-Path $root 'docs/verification/templateVerificationContracts.csv'))
+        $prior = @($allContracts | ForEach-Object { @{ path=$_.path } })
+        $eligiblePath = 'templates/languages/javaScript/package.json'
+        $complete = Merge-WebTemplateEvidence -Report @{
+            results=$prior; failures=@(@{ Path=$eligiblePath }); status='partial'
+        } -ReportPath $reportPath -RepositoryRoot $root -EvidenceDirectory (Join-Path $TestDrive 'complete') -ExpectedCommit $commit -ExpectedRunId 'fixture'
+        $complete.status | Should -Be 'complete'
+        $complete.failures.Count | Should -Be 0
+        @($complete.results | Where-Object { $_.path -eq $eligiblePath }).Count | Should -Be 1
+        $noVersion = (ConvertTo-Json -InputObject $report -Depth 20) | ConvertFrom-Json -AsHashtable
+        foreach ($check in $noVersion.checks) { $check.toolVersion = '' }
+        [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $noVersion -Depth 20))
+        { Merge-WebTemplateEvidence -Report @{} -ReportPath $reportPath -RepositoryRoot $root -EvidenceDirectory (Join-Path $TestDrive 'no-version') -ExpectedCommit $commit -ExpectedRunId 'fixture' } | Should -Throw '*tool version is missing*'
+        [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $report -Depth 20))
+        $baseline = ConvertTo-Json -InputObject $report -Depth 20
+        foreach ($scenario in @('status','duplicate','failed','no-files','wrong-name','unsafe-path','browser','no-output','uncovered','missing-package')) {
+            $bad = $baseline | ConvertFrom-Json -AsHashtable
+            switch ($scenario) {
+                'status' { $bad.status = 'fail' }
+                'duplicate' { $bad.checks += $bad.checks[0] }
+                'failed' { $bad.checks[0].passed = $false }
+                'no-files' { $bad.checks[0].templateFiles = @() }
+                'wrong-name' { $bad.checks[0].templateFiles[0].path = 'templates/languages/javaScript/wrong.txt' }
+                'unsafe-path' { $bad.checks[1].templateFiles[0].path = 'templates/languages/javaScript/../package.json' }
+                'browser' { $bad.checks[-1].report.stats.unexpected = 1 }
+                'no-output' { $bad.checks[1].output = $null }
+                'missing-package' { $bad.checks[-1].templateFiles = @($bad.checks[-1].templateFiles | Select-Object -First 1) }
+                'uncovered' {
+                    foreach ($check in $bad.checks) {
+                        $check.templateFiles = @($check.templateFiles | Where-Object { -not $_.path.EndsWith('/.prettierrc.json') })
+                    }
+                }
+            }
+            [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $bad -Depth 20))
+            $invalid = Test-WebTemplateVerificationReport -ReportPath $reportPath -RepositoryRoot $root -ExpectedCommit $commit -ExpectedRunId 'fixture'
+            $invalid.IsValid | Should -BeFalse -Because $scenario
+        }
+        [IO.File]::WriteAllText($reportPath, $baseline)
+        { Merge-WebTemplateEvidence -Report @{} -ReportPath $reportPath -RepositoryRoot $root -EvidenceDirectory (Join-Path $TestDrive 'invalid') -ExpectedCommit $commit -ExpectedRunId 'wrong' } | Should -Throw '*Invalid web verification artifact*'
+        $evidence = Join-Path $TestDrive 'merged'
+        $merged = Merge-WebTemplateEvidence -Report @{ results=@(); failures=@(); status='partial' } -ReportPath $reportPath -RepositoryRoot $root -EvidenceDirectory $evidence -ExpectedCommit $commit -ExpectedRunId 'fixture'
+        $merged.results.Count | Should -BeGreaterThan 0
+        $playwrightRows = @($merged.results | Where-Object { $_.path -like '*playwright*' })
+        $playwrightRows.Count | Should -Be 2
+        @($playwrightRows | Where-Object { $_.path -notin @(
+            'docs/verification/samples/frameworks/playwright/package.json',
+            'docs/verification/samples/frameworks/playwright/package-lock.json'
+        ) }).Count | Should -Be 0
+        foreach ($row in $merged.results) {
+            $row.methodId | Should -Be 'consumer-configuration'
+            $rawPath = Join-Path $evidence $row.rawReport.path
+            (Get-FileHash -LiteralPath $rawPath -Algorithm SHA256).Hash.ToLowerInvariant() | Should -Be $row.rawReport.sha256
+        }
+        $result = Test-WebTemplateVerificationReport -ReportPath $reportPath -RepositoryRoot $root -ExpectedCommit $commit -ExpectedRunId 'other'
+        $result.IsValid | Should -BeFalse
+        $report.checks = @($checks | Select-Object -Skip 1)
+        [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $report -Depth 12))
+        (Test-WebTemplateVerificationReport -ReportPath $reportPath -RepositoryRoot $root -ExpectedCommit $commit -ExpectedRunId 'fixture').IsValid | Should -BeFalse
+        $report.checks = $checks
+        $checks[0].templateFiles[0].sha256 = 'b' * 64
+        [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $report -Depth 12))
+        (Test-WebTemplateVerificationReport -ReportPath $reportPath -RepositoryRoot $root -ExpectedCommit $commit -ExpectedRunId 'fixture').IsValid | Should -BeFalse
+    }
+}
+
+
+Describe 'Isolated web consumer orchestration' {
+    It 'applies the real templates and validates each tool result without network access' {
+        $root = Split-Path -Parent $PSScriptRoot
+        $scratch = Join-Path $TestDrive 'web-scratch'
+        $tools = Join-Path $TestDrive 'tools'
+        $null = New-Item -ItemType Directory -Path (Join-Path $tools 'node_modules/npm/bin') -Force
+        [IO.File]::WriteAllText((Join-Path $tools 'node_modules/npm/bin/npm-cli.js'), '')
+        InModuleScope WebTemplateVerification -Parameters @{ root=$root; scratch=$scratch; tools=$tools } {
+            param($root,$scratch,$tools)
+            $toolPath = Join-Path $tools 'npm.cmd'
+            Mock Get-Command { [pscustomobject]@{ Source=$toolPath } }
+            Mock Invoke-WebToolProcess {
+                if ($Arguments -contains '--version') {
+                    return [pscustomobject]@{ exitCode=0; output='1.0.0'; error='' }
+                }
+                if ($Arguments -contains 'check-ignore' -and $Arguments -contains 'src/add.js') {
+                    return [pscustomobject]@{ exitCode=1; output=''; error='' }
+                }
+                if ($Arguments -contains 'test' -and $Arguments -contains '--reporter=json') {
+                    $json = @{ config=@{ version='1.66.0' }; stats=@{ expected=1; unexpected=0; flaky=0; skipped=0 }; suites=@() }
+                    [IO.File]::WriteAllText($Environment.PLAYWRIGHT_JSON_OUTPUT_FILE, (ConvertTo-Json $json -Depth 10))
+                }
+                return [pscustomobject]@{ exitCode=0; output='consumer output'; error='' }
+            }
+            $checks = @(Invoke-WebTemplateCheck -RepositoryRoot $root -ScratchRoot $scratch)
+            $checks.Count | Should -Be 15
+            @($checks | Where-Object { -not $_.passed }).Count | Should -Be 0
+            @($checks | Where-Object { $_.target -eq 'playwright' -and $_.check -eq 'chromium' -and $_.testsPassed -eq 1 }).Count | Should -Be 1
+            (Test-Path (Join-Path $scratch 'shared/typeScript/tsconfig.json')) | Should -BeTrue
+            (Test-Path (Join-Path $scratch 'shared/javaScript/.gitignore')) | Should -BeTrue
+            (Test-Path (Join-Path $scratch 'playwright/playwright.config.ts')) | Should -BeTrue
+        }
+    }
+
+    It 'fails closed when dependency installation or a consumer fails' {
+        $root = Split-Path -Parent $PSScriptRoot
+        $scratch = Join-Path $TestDrive 'web-fail'
+        $tools = Join-Path $TestDrive 'failure-tools'
+        $null = New-Item -ItemType Directory -Path (Join-Path $tools 'node_modules/npm/bin') -Force
+        [IO.File]::WriteAllText((Join-Path $tools 'node_modules/npm/bin/npm-cli.js'), '')
+        InModuleScope WebTemplateVerification -Parameters @{ root=$root; scratch=$scratch; tools=$tools } {
+            param($root,$scratch,$tools)
+            $toolPath = Join-Path $tools 'npm.cmd'
+            $arguments = @{ RepositoryRoot=$root; ScratchRoot=$scratch }
+            Mock Get-Command { [pscustomobject]@{ Source=$toolPath } }
+            Mock Invoke-WebToolProcess {
+                if ($Arguments -contains 'install') {
+                    return [pscustomobject]@{ exitCode=1; output=''; error='registry unavailable' }
+                }
+                return [pscustomobject]@{ exitCode=0; output='1.0'; error='' }
+            }
+            { Invoke-WebTemplateCheck @arguments } | Should -Throw '*dependency lock failed*'
+            Mock Invoke-WebToolProcess {
+                if ($Arguments -contains 'ci') {
+                    return [pscustomobject]@{ exitCode=1; output=''; error='install failed' }
+                }
+                return [pscustomobject]@{ exitCode=0; output='1.0'; error='' }
+            }
+            { Invoke-WebTemplateCheck @arguments } | Should -Throw '*dependency installation failed*'
+        }
+    }
+}
+
+Describe 'Web tool failure boundaries' {
+    It 'rejects <scenario> before reporting a pass' -ForEach @(
+        @{ scenario='version'; message='version could not be determined' }
+        @{ scenario='format'; message='Unable to format' }
+        @{ scenario='git-init'; message='Git fixture initialization failed' }
+        @{ scenario='git-ignore'; message='Git ignore rules failed' }
+        @{ scenario='lint'; message='lint failed' }
+        @{ scenario='playwright-ci'; message='Playwright dependency installation failed' }
+        @{ scenario='browser-install'; message='Chromium installation failed' }
+        @{ scenario='browser-run'; message='Playwright browser test failed' }
+        @{ scenario='browser-stats'; message='unsuccessful tests' }
+        @{ scenario='package-version'; message='package and lock do not match' }
+    ) {
+        $root = Split-Path -Parent $PSScriptRoot
+        $scratch = Join-Path $TestDrive ('scratch-' + $scenario)
+        $tools = Join-Path $TestDrive 'tools'
+        $null = New-Item -ItemType Directory -Path (Join-Path $tools 'node_modules/npm/bin') -Force
+        [IO.File]::WriteAllText((Join-Path $tools 'node_modules/npm/bin/npm-cli.js'), '')
+        InModuleScope WebTemplateVerification -Parameters @{ root=$root; scratch=$scratch; tools=$tools; scenario=$scenario; message=$message } {
+            param($root,$scratch,$tools,$scenario,$message)
+            $toolPath = Join-Path $tools 'npm.cmd'
+            $arguments = @{ RepositoryRoot=$root; ScratchRoot=$scratch }
+            $script:webFailureScenario = $scenario
+            Mock Get-Command { [pscustomobject]@{ Source=$toolPath } }
+            Mock Invoke-WebToolProcess {
+                $failed = switch ($script:webFailureScenario) {
+                    'version' { $Arguments -contains '--version' }
+                    'format' { $Arguments -contains '--write' }
+                    'git-init' { $Arguments -contains 'init' }
+                    'git-ignore' { $Arguments -contains 'check-ignore' }
+                    'lint' { $Arguments -contains 'lint' }
+                    'playwright-ci' { $Arguments -contains 'ci' -and $WorkingDirectory -like '*playwright' }
+                    'browser-install' { $Arguments -contains 'chromium' }
+                    'browser-run' { $Arguments -contains '--reporter=json' }
+                    default { $false }
+                }
+                if ($failed) { return [pscustomobject]@{ exitCode=1; output=''; error='consumer failure' } }
+                if ($Arguments -contains '--reporter=json') {
+                    $version = if ($script:webFailureScenario -eq 'package-version') { '9.9.9' } else { '1.66.0' }
+                    $stats = if ($script:webFailureScenario -eq 'package-version') { @{ expected=1; unexpected=0; flaky=0; skipped=0 } } else { @{ expected=0; unexpected=1; flaky=0; skipped=0 } }
+                    $json = @{ config=@{ version=$version }; stats=$stats }
+                    [IO.File]::WriteAllText($Environment.PLAYWRIGHT_JSON_OUTPUT_FILE, (ConvertTo-Json $json -Depth 10))
+                }
+                if ($Arguments -contains 'check-ignore' -and $Arguments -contains 'src/add.js') {
+                    return [pscustomobject]@{ exitCode=1; output=''; error='' }
+                }
+                return [pscustomobject]@{ exitCode=0; output='1.0.0'; error='' }
+            }
+            try {
+                { Invoke-WebTemplateCheck @arguments } | Should -Throw "*$message*"
+            }
+            finally { Remove-Variable -Name webFailureScenario -Scope Script -ErrorAction SilentlyContinue }
+        }
+    }
+}
+
+Describe 'Web repository and process boundaries' {
+    It 'passes environment values to the child process' {
+        InModuleScope WebTemplateVerification -Parameters @{ directory=$TestDrive } {
+            param($directory)
+            $result = Invoke-WebToolProcess -Command (Get-Command pwsh).Source -Arguments @(
+                '-NoProfile','-Command','[Console]::Write($env:WEB_FIXTURE)'
+            ) -WorkingDirectory $directory -Environment @{ WEB_FIXTURE='isolated value' }
+            $result.exitCode | Should -Be 0
+            $result.output | Should -Be 'isolated value'
+        }
+    }
+
+    It 'rejects invalid identity and changes made while checking' {
+        $repo = Join-Path $TestDrive 'changing-repo'
+        $evidence = Join-Path $TestDrive 'changing-evidence'
+        $null = New-Item -ItemType Directory -Path $repo -Force
+        & git -C $repo init --quiet
+        & git -C $repo -c user.name=Fixture -c user.email=fixture@example.invalid commit --quiet --allow-empty -m initial
+        $commit = (& git -C $repo rev-parse HEAD).Trim()
+        InModuleScope WebTemplateVerification -Parameters @{ repo=$repo; evidence=$evidence; commit=$commit } {
+            param($repo,$evidence,$commit)
+            { Invoke-WebTemplateVerification -RepositoryRoot $repo -EvidenceDirectory $evidence -ExpectedCommit 'invalid' -ExpectedRunId 'fixture' } | Should -Throw '*full commit*'
+            { Invoke-WebTemplateVerification -RepositoryRoot $repo -EvidenceDirectory $evidence -ExpectedCommit ('a' * 40) -ExpectedRunId 'fixture' } | Should -Throw '*HEAD does not match*'
+            Mock Invoke-WebTemplateCheck {
+                $null = New-Item -ItemType Directory -Path $ScratchRoot -Force
+                & git -C $RepositoryRoot -c user.name=Fixture -c user.email=fixture@example.invalid commit --quiet --allow-empty -m changed
+            }
+            $result = Invoke-WebTemplateVerification -RepositoryRoot $repo -EvidenceDirectory $evidence -ExpectedCommit $commit -ExpectedRunId 'fixture'
+            $result.status | Should -Be 'fail'
+            $result.error | Should -Match 'HEAD changed'
+            $newCommit = (& git -C $repo rev-parse HEAD).Trim()
+            Mock Invoke-WebTemplateCheck {
+                $null = New-Item -ItemType Directory -Path $ScratchRoot -Force
+                [IO.File]::WriteAllText((Join-Path $RepositoryRoot 'changed.txt'), 'changed')
+            }
+            $result = Invoke-WebTemplateVerification -RepositoryRoot $repo -EvidenceDirectory $evidence -ExpectedCommit $newCommit -ExpectedRunId 'fixture'
+            $result.status | Should -Be 'fail'
+            $result.error | Should -Match 'worktree changed'
+        }
+    }
+
+    It 'rejects a missing npm CLI and malformed artifact identity' {
+        InModuleScope WebTemplateVerification -Parameters @{ root=(Split-Path -Parent $PSScriptRoot); scratch=$TestDrive } {
+            param($root,$scratch)
+            $toolPath = Join-Path $scratch 'missing/npm.cmd'
+            $arguments = @{ RepositoryRoot=$root; ScratchRoot=$scratch }
+            Mock Get-Command { [pscustomobject]@{ Source=$toolPath } }
+            { Invoke-WebTemplateCheck @arguments } | Should -Throw '*npm CLI is unavailable*'
+        }
+        $result = Test-WebTemplateVerificationReport -ReportPath (Join-Path $TestDrive 'missing.json') -RepositoryRoot $TestDrive -ExpectedCommit 'bad' -ExpectedRunId 'fixture'
+        $result.IsValid | Should -BeFalse
+        $result.Errors -join ' ' | Should -Match 'identifier is invalid'
+    }
+}

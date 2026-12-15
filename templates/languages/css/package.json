@@ -3,7 +3,7 @@
     "private": true,
     "scripts": {
         "lint": "stylelint \"**/*.css\"",
-        "format:check": "prettier --check \"**/*.css\""
+        "format:check": "prettier --check \"**/*.css\" --tab-width 4 --end-of-line crlf"
     },
     "devDependencies": {
         "prettier": "@prettierVersion@",

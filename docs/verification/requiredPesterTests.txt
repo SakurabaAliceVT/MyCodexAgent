@@ -1,9 +1,95 @@
+Application consumer evidence routing.records failed application metrics without emitting passing evidence
+Application consumer evidence routing.reuses a measured Pester application for related targets
+Application evidence report validation.counts failed, skipped and unrun NUnit cases
+Application evidence report validation.rejects inconsistent Playwright stats and accounts for retries and skips
+Application evidence report validation.rejects invalid JaCoCo reports for bad counter
+Application evidence report validation.rejects invalid JaCoCo reports for duplicate
+Application evidence report validation.rejects invalid JaCoCo reports for empty counter
+Application evidence report validation.rejects invalid JaCoCo reports for missing counter
+Application evidence report validation.rejects invalid JaCoCo reports for missing file counters
+Application evidence report validation.rejects invalid JaCoCo reports for root
+Application evidence report validation.rejects invalid NUnit reports for discovery mismatch
+Application evidence report validation.rejects invalid NUnit reports for invalid counters
+Application evidence report validation.rejects invalid NUnit reports for missing counters
+Application evidence report validation.rejects invalid NUnit reports for root
+Application evidence report validation.rejects invalid NUnit reports for unrun mismatch
+Application evidence report validation.rejects unsafe evidence destinations and invalid identifiers
+Common template consumer verification.checks Git checkout bytes and binary attributes in an isolated repository
+Common template consumer verification.loads the supplied Codex configuration and rejects an invalid sandbox setting
+Common template consumer verification.rejects a configuration without the expected sandbox negative control
+Common template consumer verification.rejects failed and malformed EditorConfig consumer output
+Common template consumer verification.rejects Git attributes that change checkout bytes or omit binary attributes
+Common template consumer verification.rejects Git setup, staging and checkout failures
+Common template consumer verification.rejects missing Codex server and a missing negative-control rejection
+Common template consumer verification.rejects missing source files
+Common template consumer verification.rejects paths outside the supported configuration set
+Common template consumer verification.resolves common editor settings for different file types
+Compiled template artifact import.accepts only a CMake preset matched to its actual cache selection
+Compiled template artifact import.handles report objects and removes replaced results and failures
+Compiled template artifact import.keeps unmeasured application coverage unverified
+Compiled template artifact import.marks a complete report only when every selected contract is satisfied
+Compiled template artifact import.promotes only explicitly measured source contracts
+Compiled template artifact import.rejects a claimed test count that differs from XML
+Compiled template artifact import.rejects a linked artifact root and linked raw report directories
+Compiled template artifact import.rejects a mismatched attempt
+Compiled template artifact import.rejects absent or empty test XML and missing build commands
+Compiled template artifact import.rejects an incomplete applied template list
+Compiled template artifact import.rejects changed source identity, inaccurate claims and incomplete source coverage
+Compiled template artifact import.rejects incomplete .NET test counters and missing test commands
+Compiled template artifact import.rejects invalid .NET coverage and missing formatting commands
+Compiled template artifact import.rejects invalid report identity, empty raw data and unsafe references
+Compiled template artifact import.rejects invalid workflow identity and duplicate contracts
+Compiled template artifact import.rejects missing Maven and Gradle verification commands
+Compiled template artifact import.rejects modified raw evidence
+Compiled template artifact import.rejects non-directory roots and non-file reports
+Compiled template artifact import.rejects skipped tests and missing MSVC commands even with matching raw hashes
+Configuration consumer failure reporting.rejects Git initialization failures before checking attributes
+Configuration consumer failure reporting.rejects invalid state and variable catalogs before accepting evidence
+Configuration consumer failure reporting.requires compiled evidence for CMake presets
+Consumer evidence report integration.binds successful measurements and failures to the selected commit
+Consumer measurement helpers.checks Markdown links against tracked files and rejects paths outside the root
+Consumer measurement helpers.derives probes for directory, glob and character-class patterns
+Consumer measurement helpers.measures Git ignore behavior against disposable repository
+Consumer measurement helpers.rejects invalid repository evidence identity
+Consumer measurement helpers.rejects text fixtures without the required content
 Cross-language product code inventory detection.accepts a registered JavaScript source with a language-matched test and coverage route
 Cross-language product code inventory detection.detects an extensionless shebang executable outside the scripts directory
 Cross-language product code inventory detection.detects unregistered JavaScript module and CommonJS product files outside scripts
 Cross-language product code inventory detection.rejects a PowerShell-only verification route for JavaScript product code
-Quality report validation.accepts documented JavaScript aliases and PowerShell data template classification
+Interpreted template artifact import.handles object reports and unsupported contracts without claiming success
+Interpreted template artifact import.imports verified configuration and script contracts
+Interpreted template artifact import.marks the report complete only when all selected contracts are present
+Interpreted template artifact import.rejects a linked artifact root and linked artifact directory
+Interpreted template artifact import.rejects a missing consumer command
+Interpreted template artifact import.rejects a missing Flyway validation and duplicate contracts
+Interpreted template artifact import.rejects a report from another run attempt
+Interpreted template artifact import.rejects failed PowerShell test reports even with matching hashes
+Interpreted template artifact import.rejects identity, applied path and command mutations
+Interpreted template artifact import.rejects incomplete measured coverage even when the raw hash matches
+Interpreted template artifact import.rejects incomplete script instructions with a matching raw hash
+Interpreted template artifact import.rejects mismatched configuration evidence for command
+Interpreted template artifact import.rejects mismatched configuration evidence for duplicate
+Interpreted template artifact import.rejects mismatched configuration evidence for hash
+Interpreted template artifact import.rejects mismatched configuration evidence for index
+Interpreted template artifact import.rejects mismatched configuration evidence for syntax
+Interpreted template artifact import.rejects mismatched script coverage source hashes
+Interpreted template artifact import.rejects missing raw reports, invalid test XML and missing contracts
+Interpreted template artifact import.rejects non-directory roots and non-file reports
+Interpreted template artifact import.rejects tampered coverage reports
 Isolated Hook manual-test preparation.protects the temporary Codex home, escapes emitted commands, and refuses reparse-point cleanup
+Isolated web consumer orchestration.applies the real templates and validates each tool result without network access
+Isolated web consumer orchestration.fails closed when dependency installation or a consumer fails
+Linux ignore artifact import.imports every contract as a hashed canonical result
+Linux ignore artifact import.rejects a different workflow attempt
+Linux ignore artifact import.rejects a directory in place of an artifact file
+Linux ignore artifact import.rejects a mismatched local identity and supports object reports
+Linux ignore artifact import.rejects a report bound to a different commit
+Linux ignore artifact import.rejects invalid workflow identifiers and non-directory artifacts
+Linux ignore artifact import.rejects malformed TSV records, counters and failed assertions
+Linux ignore artifact import.rejects modified raw data
+Linux ignore artifact import.rejects report metrics inconsistent with the TSV
+Linux ignore artifact import.rejects unexpected targets and mismatched report records
+Linux ignore artifact import.replaces ignore failures and completes only for exact contract coverage
 Manual Hook ACL inheritance policy.ignores deny ACEs and allow ACEs without path-race rights
 Manual Hook ACL inheritance policy.rejects an inherit-only child-directory ACE that grants a path race right
 Manual Hook ACL inheritance policy.rejects an inherit-only child-object ACE with a dangerous granted right
@@ -60,6 +146,7 @@ MyCodexAgent state store.restores a previous generation only after Git identity 
 MyCodexAgent state store.returns a missing-state diagnostic without writing a file
 MyCodexAgent state store.times out cleanly when another process holds the state lock
 MyCodexAgent state store.uses UTC timestamps and the supported schema version
+Pester application coverage contract.accepts complete measured counters and rejects incomplete counters
 Python parser runtime selection.accepts one interpreter that meets the Python and PyYAML requirements
 Python parser runtime selection.detects a required policy that remains tracked but is missing from the working tree
 Python parser runtime selection.distinguishes unavailable parser results, malformed output, rejected files, and unexplained nonzero exits
@@ -82,6 +169,7 @@ Python parser runtime selection.selects only an interpreter whose parser depende
 Python parser runtime selection.uses real TOML and JSON parsers to reject consumer-semantic configuration errors
 Python parser runtime selection.uses the repository containing the validator when RepositoryRoot is omitted
 Python test report strict validation.rejects missing attributes, noninteger and negative counters, duplicate or missing identifiers, invalid manifests, and commit mismatch
+Quality report validation.accepts documented JavaScript aliases and PowerShell data template classification
 Quality report validation.accepts only the exact registered set of executed passing tests
 Quality report validation.checks every tracked template and verification sample against its separate applicability record
 Quality report validation.checks tracked-file inventory presence, uniqueness, categorization, and complete assignment
@@ -94,21 +182,21 @@ Quality report validation.registers executable JavaScript module templates by th
 Quality report validation.rejects absent template inventories, empty tracked repositories, and invalid applicability rows
 Quality report validation.rejects coverage targets and sources that escape the repository or lack complete aggregates
 Quality report validation.rejects duplicate coverage targets and classes without a package or source path
+Quality report validation.rejects incomplete code classifications and language declarations that disagree with the file extension
 Quality report validation.rejects malformed code inventories and overflow coverage counters
 Quality report validation.rejects malformed Python coverage structures, duplicate paths, overflow, and zero measurements
 Quality report validation.rejects malformed Python required-test manifests and report counters at boundary values
 Quality report validation.rejects malformed reports, absent files, and an empty target list
-Quality report validation.rejects Python coverage documents with missing top-level objects and source summaries
 Quality report validation.rejects malformed required-test manifests and NUnit counters outside the tracked repository
 Quality report validation.rejects missing required tests, skipped tests, and declared failures
 Quality report validation.rejects missing, malformed, mismatched, skipped, and incomplete Python test reports
 Quality report validation.rejects negative, missing, duplicate, invalid, and inconsistent coverage counters
 Quality report validation.rejects omitted targets, missed metrics, empty metrics, and duplicate report sources
+Quality report validation.rejects Python coverage documents with missing top-level objects and source summaries
 Quality report validation.rejects Python coverage paths, summaries, counters, and aggregate totals that are incomplete
 Quality report validation.rejects unknown and duplicate tests and malformed or missing NUnit reports
 Quality report validation.rejects unregistered tracked code and exclusions without a reason
 Quality report validation.rejects unsupported and missing template evidence records and invalid report schemas
-Quality report validation.rejects incomplete code classifications and language declarations that disagree with the file extension
 Quality report validation.reports tracked-file inventory omissions, untracked entries, and category mismatches
 Quality report validation.requires nonempty instruction, line, and method metrics for every expected source
 Quality report validation.scans recognized binary data for credential-shaped ASCII without exposing values
@@ -116,14 +204,6 @@ Quality report validation.validates every supported product language and rejects
 Quality report validation.validates evidence for every supported template verification method and raw report integrity
 Quality report validation.validates Python coverage JSON by normalized file path and exact statement and branch totals
 Quality test-run evidence isolation.binds quality evidence to one exact commit and rejects tracked or untracked worktree changes
-Test runner command and process boundaries.fails closed when the Pester command resolver returns no command
-Test runner command and process boundaries.fails closed when the Pester stage resolver returns no stage
-Test runner command and process boundaries.preserves a failing operating-system process exit after the real entry script invokes its runner
-Test runner command and process boundaries.resolves and invokes the configured Pester command with report collection enabled
-Test runner command and process boundaries.returns a successful operating-system process exit after the real entry script invokes its runner
-Test runner command and process boundaries.uses the installed-command lookup when no Pester command resolver is supplied
-Test runner command and process boundaries.uses the resolved Pester stage when every injected quality stage passes
-Test runner command and process boundaries.validates preflight template evidence when no evidence generator is provided
 Quality test-run evidence isolation.binds template evidence callbacks to the CI run and local fallback identifiers
 Quality test-run evidence isolation.builds the Pester run configuration and validates both generated reports through injected tools
 Quality test-run evidence isolation.captures a real child process output and zero exit status without starting Pester recursively
@@ -155,30 +235,64 @@ Quality test-run evidence isolation.passes the combined gate when all injected q
 Quality test-run evidence isolation.passes the runner result to the injected exit action when the entry is dot-sourced
 Quality test-run evidence isolation.preserves a failing child process exit status
 Quality test-run evidence isolation.rejects a nonexistent evidence directory before returning an output path
+Quality test-run evidence isolation.rejects a report-path provider result that escapes the isolated evidence directory
 Quality test-run evidence isolation.rejects a runner result that is not a nonnegative integer
 Quality test-run evidence isolation.rejects an evidence directory whose parent is a junction
 Quality test-run evidence isolation.rejects an inventory that has no Python product-code targets
-Quality test-run evidence isolation.rejects a report-path provider result that escapes the isolated evidence directory
 Quality test-run evidence isolation.requires an explicit exit action when the entry point owns process termination
-Quality test-run evidence isolation.returns a failing runner result from the entry script without exiting the Pester process
-Quality test-run evidence isolation.tests the production entry adapter with an in-process runner and exit-code return
 Quality test-run evidence isolation.requires an explicit exit action when the main adapter owns process termination
+Quality test-run evidence isolation.returns a failing runner result from the entry script without exiting the Pester process
 Quality test-run evidence isolation.returns a failing status for missing inventory and dirty repository preflight
 Quality test-run evidence isolation.returns a successful runner result from the entry script without exiting the Pester process
 Quality test-run evidence isolation.returns only the scalar process exit code when coverage diagnostics are present
-Quality test-run evidence isolation.routes the integrated runner through the default Pester quality stage when no stage is injected
 Quality test-run evidence isolation.routes the default Pester stage through the injectable invocation boundary
+Quality test-run evidence isolation.routes the integrated runner through the default Pester quality stage when no stage is injected
 Quality test-run evidence isolation.runs the default inventory and stage orchestration against a clean isolated repository
 Quality test-run evidence isolation.runs the Python coverage stage and validates test and coverage reports through injected tools
+Quality test-run evidence isolation.tests the production entry adapter with an in-process runner and exit-code return
 Quality test-run evidence isolation.uses the default Python runtime resolver and process runner and rejects a missing test report
 Quality test-run evidence isolation.uses the real CLI exit path for a failing entry result in pwsh
 Quality test-run evidence isolation.uses the real CLI exit path for a successful entry result in pwsh
+SDK selector evidence.requires compiled evidence for SDK selection
+Template application evidence consumers.checks tracked and changed targets against a real isolated Git commit
+Template application evidence consumers.counts nested Playwright skipped, failed and unrun cases and rejects inconsistent totals
+Template application evidence consumers.passes environment to a real isolated consumer process
+Template application evidence consumers.rejects inconsistent Pester coverage totals
+Template application evidence consumers.rejects missing and malformed consumer reports
+Template application evidence consumers.rejects missing configuration, incomplete Playwright fixtures and missing tools
+Template application evidence consumers.rejects paths outside the repository before invoking a consumer
+Template application evidence consumers.reports missing Pester output files and a failed consumer exit
+Template application evidence consumers.reports Playwright discoveries and does not invent coverage counters
+Template application evidence consumers.reports Playwright installation, browser setup and reporter failures without installing tools
+Template application evidence consumers.reports truthful Pester test and coverage counters and blocks unsupported contract indicators
+Template application evidence consumers.runs the real Pester consumer in a clean committed fixture and retains its measured reports
+Template configuration consumer evidence.applies both PowerShell analyzer settings to an alias probe
+Template configuration consumer evidence.applies state and variable templates through the JSON consumer
+Template configuration consumer evidence.fails closed when a configuration has no consumer implementation
+Template configuration consumer evidence.loads and executes both Pester configurations with the real consumer
+Template configuration consumer evidence.passes environment values to isolated consumer processes
+Template configuration consumer evidence.passes the selected Python executable to the common consumer
+Template configuration consumer evidence.rejects a missing configuration file
+Template configuration consumer evidence.rejects a missing Pester consumer and missing configured reports
+Template configuration consumer evidence.rejects a variable catalog that cannot resolve the consumer fixture
+Template configuration consumer evidence.rejects an analyzer result that does not include the configured rule
+Template configuration consumer evidence.rejects npm failures and mismatched names and accepts scalar names
+Template configuration consumer evidence.rejects state templates with missing fields or inferred review approval
+Template configuration consumer evidence.rejects unavailable Node and npm consumers
+Template configuration consumer evidence.requires a configure build and test artifact for CMake presets
+Template configuration consumer evidence.uses Git check-attr to consume the common Git attribute template
+Template configuration consumer evidence.uses npm to consume the JavaScript package manifest
+Template consumer process boundaries.cleans up the owned Docker image after a failed build
+Template consumer process boundaries.rejects a Go consumer that does not load the supplied environment
+Template consumer process boundaries.rejects a Go fixture without the required setting
+Template consumer process boundaries.rejects a missing Compose consumer
+Template consumer process boundaries.rejects Docker when its version cannot be determined
 Template verification contracts.binds each contract to the inventory classification and an approved verification procedure
 Template verification contracts.binds partial consumer evidence to a clean committed fixture and refuses stale or dirty worktrees
 Template verification contracts.does not emit passing evidence rows when Docker and Go consumers report failures
 Template verification contracts.executes Markdown, Git ignore, and text fixture consumers and binds raw reports to one run and commit
-Template verification contracts.fails closed when external template consumers are missing or reject their fixtures
 Template verification contracts.fails closed when Docker or Go consumers are unavailable
+Template verification contracts.fails closed when external template consumers are missing or reject their fixtures
 Template verification contracts.has exactly one controlled contract for every inventory path
 Template verification contracts.loads the Pester framework sample configuration through the Pester consumer API
 Template verification contracts.records passing and failing Docker and Go consumer outcomes without fabricating pass rows
@@ -186,20 +300,37 @@ Template verification contracts.requires measured coverage ratios only for execu
 Template verification contracts.tests Markdown boundary links and Docker build-context consumer outcomes in isolation
 Template verification contracts.uses a controlled method and a classification-specific metric contract for every entry
 Template verification evidence gate.requires exact contracts, passing measured values, same-run raw reports, matching hashes, and every target
-
-Template configuration consumer evidence.uses CMake to consume the checked-in C configure presets
-Template configuration consumer evidence.uses Git check-attr to consume the common Git attribute template
-Template configuration consumer evidence.uses npm to consume the JavaScript package manifest
-Template configuration consumer evidence.fails closed when a configuration has no consumer implementation
-Template configuration consumer evidence.rejects a missing configuration file
-
-Template application evidence consumers.reports truthful Pester test and coverage counters and blocks unsupported contract indicators
-Template application evidence consumers.reports Playwright discoveries and does not invent coverage counters
-Template application evidence consumers.rejects paths outside the repository before invoking a consumer
-Template application evidence consumers.rejects inconsistent Pester coverage totals
-
-Test runner command and process boundaries.routes a successful entry result through the host exit contract
-Test runner command and process boundaries.routes a failing entry result through the host exit contract
+Test runner artifact and resolver boundaries.fails closed for missing compiled artifacts in the default evidence stage
+Test runner artifact and resolver boundaries.fails closed for missing ignore artifacts in the default evidence stage
+Test runner artifact and resolver boundaries.fails closed for missing interpreted artifacts in the default evidence stage
+Test runner artifact and resolver boundaries.fails closed for missing web artifacts in the default evidence stage
+Test runner artifact and resolver boundaries.rejects unresolved Pester commands and stages
 Test runner command and process boundaries.does not request a process exit when the script is dot sourced
-
+Test runner command and process boundaries.fails closed when the Pester command resolver returns no command
+Test runner command and process boundaries.fails closed when the Pester stage resolver returns no stage
+Test runner command and process boundaries.preserves a failing operating-system process exit after the real entry script invokes its runner
+Test runner command and process boundaries.resolves and invokes the configured Pester command with report collection enabled
 Test runner command and process boundaries.returns a no-op result from the main adapter when it is dot sourced
+Test runner command and process boundaries.returns a successful operating-system process exit after the real entry script invokes its runner
+Test runner command and process boundaries.routes a failing entry result through the host exit contract
+Test runner command and process boundaries.routes a successful entry result through the host exit contract
+Test runner command and process boundaries.uses the installed-command lookup when no Pester command resolver is supplied
+Test runner command and process boundaries.uses the resolved Pester stage when every injected quality stage passes
+Test runner command and process boundaries.validates preflight template evidence when no evidence generator is provided
+Web repository and process boundaries.passes environment values to the child process
+Web repository and process boundaries.rejects a missing npm CLI and malformed artifact identity
+Web repository and process boundaries.rejects invalid identity and changes made while checking
+Web template verification.binds reports to a clean repository and records consumer failures
+Web template verification.executes a child process and captures failure output
+Web template verification.resolves known manifest variables and rejects unknown variables
+Web tool failure boundaries.rejects browser-install before reporting a pass
+Web tool failure boundaries.rejects browser-run before reporting a pass
+Web tool failure boundaries.rejects browser-stats before reporting a pass
+Web tool failure boundaries.rejects format before reporting a pass
+Web tool failure boundaries.rejects git-ignore before reporting a pass
+Web tool failure boundaries.rejects git-init before reporting a pass
+Web tool failure boundaries.rejects lint before reporting a pass
+Web tool failure boundaries.rejects package-version before reporting a pass
+Web tool failure boundaries.rejects playwright-ci before reporting a pass
+Web tool failure boundaries.rejects version before reporting a pass
+Web verification artifact adapter.validates actual template hashes and rejects incomplete or altered reports

@@ -1,5 +1,10 @@
 # 改訂履歴
+
 ## 2026-12-15
+
+- Windows と Linux の consumer 実行結果を候補コミット・CI 実行単位で照合し、既存のテンプレート証拠へ統合する経路を追加。
+- CMake 4.0 の最低要件を復元し、C/C++ の構成・ビルド・テストを CI で実行する経路を追加。Java、Kotlin、.NET および Web 系の隔離適用試験を拡充。
+- Pester と Playwright の測定可能な指標を証拠契約に反映。Codex 実機試験の隔離手順と証拠取得方法を補足。
 - テンプレートconsumer証拠生成にCMake preset、Git attributes、npm package manifestの実読込試験を追加し、Pester/Playwright適用試験ランナーを統合経路へ接続。Pester/Playwrightのconsumer試験は成功する一方、現行Pester/Playwright出力が契約必須のstatement/branch/function coverageを提供しない対象はblockedとして記録し、pass証拠を生成しない。
 - Invoke-Tests.ps1のプロセス終了要求をホストアダプター経由にし、dot-source境界と成功・失敗終了コードを親Pesterから直接計測する試験を追加。C#、Java、Kotlinの隔離検証サンプルを追加。新規候補での全カバレッジおよびCI品質ゲートは未確認。
 - Ubuntu ignore-consumer CI jobを追加したが、その個別TSV Artifactは既存の99対象template-evidence契約へ未統合。Docker Engineを含むGitHub Actions実行後の結果と候補全体の自動品質ゲートは未確認。

@@ -20,18 +20,43 @@ dependencies {
 }
 
 tasks.test { useJUnitPlatform() }
-detekt { config.setFrom(files("detekt.yml")); buildUponDefaultConfig = true }
+detekt {
+    config.setFrom(files("detekt.yml"))
+    buildUponDefaultConfig = true
+}
 ktlint { version.set("@ktlintVersion@") }
 
-tasks.jacocoTestReport { dependsOn(tasks.test); reports { xml.required.set(true); html.required.set(true) } }
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+}
 tasks.jacocoTestCoverageVerification {
     dependsOn(tasks.test)
     violationRules {
         rule {
-            limit { counter = "LINE"; value = "COVEREDRATIO"; minimum = "1.00".toBigDecimal() }
-            limit { counter = "BRANCH"; value = "COVEREDRATIO"; minimum = "1.00".toBigDecimal() }
-            limit { counter = "METHOD"; value = "COVEREDRATIO"; minimum = "1.00".toBigDecimal() }
-            limit { counter = "INSTRUCTION"; value = "COVEREDRATIO"; minimum = "1.00".toBigDecimal() }
+            limit {
+                counter = "LINE"
+                value = "COVEREDRATIO"
+                minimum = "1.00".toBigDecimal()
+            }
+            limit {
+                counter = "BRANCH"
+                value = "COVEREDRATIO"
+                minimum = "1.00".toBigDecimal()
+            }
+            limit {
+                counter = "METHOD"
+                value = "COVEREDRATIO"
+                minimum = "1.00".toBigDecimal()
+            }
+            limit {
+                counter = "INSTRUCTION"
+                value = "COVEREDRATIO"
+                minimum = "1.00".toBigDecimal()
+            }
         }
     }
 }

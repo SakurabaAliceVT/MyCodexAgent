@@ -291,7 +291,15 @@ function Invoke-TemplateConsumerEvidence {
                         coverageBranchesCovered=$used.coverageBranchesCovered; coverageBranchesTotal=$used.coverageBranchesTotal
                         coverageFunctionsCovered=$used.coverageFunctionsCovered; coverageFunctionsTotal=$used.coverageFunctionsTotal
                     }
-                    if ($used.status -cne 'pass' -or $metrics.testsDiscovered -le 0 -or $metrics.testsRun -le 0 -or $metrics.testsPassed -ne $metrics.testsRun -or $metrics.testsFailed -ne 0 -or $metrics.coverageStatementsTotal -le 0 -or $metrics.coverageStatementsCovered -ne $metrics.coverageStatementsTotal -or $metrics.coverageBranchesTotal -le 0 -or $metrics.coverageBranchesCovered -ne $metrics.coverageBranchesTotal -or $metrics.coverageFunctionsTotal -le 0 -or $metrics.coverageFunctionsCovered -ne $metrics.coverageFunctionsTotal) { throw "Application-quality consumer did not pass required tests and measured coverage: $($used.status); $(@($used.reasons) -join '; ')" }
+                    if ($kind -eq 'Pester' -and $used.otherMeasuredCoverage.Count -gt 0) {
+                        $metrics = @{ testsDiscovered=$used.testsDiscovered; testsRun=$used.testsRun; testsPassed=$used.testsPassed; testsFailed=$used.testsFailed }
+                        foreach ($key in $used.otherMeasuredCoverage.Keys) { $metrics[$key] = $used.otherMeasuredCoverage[$key] }
+                        if ($used.status -cne 'pass' -or $metrics.testsDiscovered -le 0 -or $metrics.testsRun -ne $metrics.testsDiscovered -or $metrics.testsPassed -ne $metrics.testsRun -or $metrics.testsFailed -ne 0) { throw "Pester consumer failed: $($used.reasons -join '; ')" }
+                        foreach ($metric in @('instructions','lines','methods')) {
+                            if ($metrics["${metric}Total"] -le 0 -or $metrics["${metric}Covered"] -ne $metrics["${metric}Total"]) { throw "Pester coverage is incomplete: $metric" }
+                        }
+                    }
+                    elseif ($used.status -cne 'pass' -or $metrics.testsDiscovered -le 0 -or $metrics.testsRun -le 0 -or $metrics.testsPassed -ne $metrics.testsRun -or $metrics.testsFailed -ne 0 -or $metrics.coverageStatementsTotal -le 0 -or $metrics.coverageStatementsCovered -ne $metrics.coverageStatementsTotal -or $metrics.coverageBranchesTotal -le 0 -or $metrics.coverageBranchesCovered -ne $metrics.coverageBranchesTotal -or $metrics.coverageFunctionsTotal -le 0 -or $metrics.coverageFunctionsCovered -ne $metrics.coverageFunctionsTotal) { throw "Application-quality consumer did not pass required tests and measured coverage: $($used.status); $(@($used.reasons) -join '; ')" }
                 }
                 'markdown-reference' {
                     $metrics = Get-TemplateMarkdownMeasurement -RepositoryRoot $RepositoryRoot -RelativePath $relative -TrackedPaths $trackedSet
@@ -343,6 +351,9 @@ function Invoke-TemplateConsumerEvidence {
                     }
                     if ($metrics.consumerLoaded -ne 1 -or $metrics.consumerAssertionsPassed -le 0 -or $metrics.consumerAssertionsFailed -ne 0) { throw 'Fixture was not consumed successfully.' }
                 }
+            }
+            if ($contract.method_id -ceq 'application-quality' -and $relative -match '\.Tests\.ps1$' -and $kind -eq 'Pester') {
+                $metrics = @{ testsDiscovered=$used.testsDiscovered; testsRun=$used.testsRun; testsPassed=$used.testsPassed; testsFailed=$used.testsFailed }
             }
             $pathStream = [IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($relative))
             try { $pathDigest = (Get-FileHash -InputStream $pathStream -Algorithm SHA256).Hash.ToLowerInvariant() }

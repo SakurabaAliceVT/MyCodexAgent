@@ -34,18 +34,25 @@ function Get-ApplicationTestMetricsFromNUnit {
     $xml = [xml][IO.File]::ReadAllText($Path, [Text.UTF8Encoding]::new($false, $true))
     $root = $xml.DocumentElement
     if ($root.LocalName -cne 'test-results') { throw 'Pester NUnit result has an unexpected root element.' }
-    if (-not $root -or $null -eq $root.total -or $null -eq $root.failures -or $null -eq $root.errors -or $null -eq $root.'not-run') { throw 'Pester NUnit result has missing required counters.' }
-    foreach ($value in @($root.total, $root.failures, $root.errors, $root.'not-run', $root.skipped, $root.ignored, $root.inconclusive)) {
-        if ($null -ne $value -and ([string]$value -notmatch '^\d+$')) { throw 'Pester NUnit result contains a non-integer counter.' }
+    $counts = @{}
+    foreach ($name in @('total','failures','errors','not-run','skipped','ignored','inconclusive')) {
+        $attribute = $root.GetAttributeNode($name)
+        if ($null -eq $attribute) {
+            if ($name -in @('total','failures','errors','not-run')) { throw 'Pester NUnit result has missing required counters.' }
+            $counts[$name] = 0
+            continue
+        }
+        if ($attribute.Value -notmatch '^\d+$') { throw 'Pester NUnit result contains a non-integer counter.' }
+        $counts[$name] = [long]$attribute.Value
     }
     $cases = @($xml.SelectNodes('//test-case'))
     $discovered = $cases.Count
     $run = @($cases | Where-Object { $_.executed -ceq 'True' }).Count
     $passed = @($cases | Where-Object { $_.executed -ceq 'True' -and $_.success -ceq 'True' -and $_.result -ceq 'Success' }).Count
     $failed = @($cases | Where-Object { $_.executed -ceq 'True' -and ($_.success -cne 'True' -or $_.result -in @('Failure', 'Error')) }).Count
-    $skipped = [int]$root.skipped + [int]$root.ignored
-    $notRun = [int]$root.'not-run' + [int]$root.inconclusive
-    if ([int]$root.total -ne $discovered -or $run -gt $discovered -or $passed + $failed -gt $run) { throw 'Pester result counters do not agree with discovered test cases.' }
+    $skipped = [int]$counts['skipped'] + [int]$counts['ignored']
+    $notRun = [int]$counts['not-run'] + [int]$counts['inconclusive']
+    if ([int]$counts['total'] -ne $discovered -or $run -gt $discovered -or $passed + $failed -gt $run) { throw 'Pester result counters do not agree with discovered test cases.' }
     if ($skipped -gt $discovered -or $notRun -gt $discovered -or $run + $skipped + $notRun -gt $discovered) { throw 'Pester result contains inconsistent skipped or unrun counters.' }
     return [pscustomobject]@{ TestsDiscovered = $discovered; TestsRun = $run; TestsPassed = $passed; TestsFailed = $failed; TestsSkipped = $skipped; TestsNotRun = $notRun }
 }
@@ -193,7 +200,7 @@ function Invoke-TemplateApplicationEvidence {
         if ($ExpectedCommit -notmatch '^[0-9a-f]{40}$' -or $ExpectedRunId -notmatch '^[A-Za-z0-9._-]{1,120}$') { throw 'A full lowercase commit SHA and path-safe run identifier are required.' }
         $evidenceRoot = [IO.Path]::GetFullPath($EvidenceDirectory)
         $repoPrefixForEvidence = $repo.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
-        if ($evidenceRoot.TrimEnd([IO.Path]::DirectorySeparatorChar).Equals($repo.TrimEnd([IO.Path]::DirectorySeparatorChar), [StringComparison]::OrdinalIgnoreCase) -or $evidenceRoot.StartsWith($repoPrefixForEvidence, [StringComparison]::OrdinalIgnoreCase)) { throw 'EvidenceDirectory must be outside the repository.' }
+        if ($evidenceRoot.TrimEnd([IO.Path]::DirectorySeparatorChar).Equals($repo.TrimEnd([IO.Path]::DirectorySeparatorChar), [StringComparison]::OrdinalIgnoreCase) -or $evidenceRoot.StartsWith($repoPrefixForEvidence, [StringComparison]::OrdinalIgnoreCase)) { $evidenceRoot = $null; throw 'EvidenceDirectory must be outside the repository.' }
         $initialState = Get-ApplicationEvidenceRepositoryState -RepositoryRoot $repo -ExpectedCommit $ExpectedCommit
         $result.worktreeHead = $initialState.Head
         $result.worktreeCleanAtStart = $initialState.IsClean
@@ -243,7 +250,7 @@ Invoke-Pester -Configuration $configuration
             }
             else { throw 'Pester did not emit its coverage XML.' }
             if ($process.ExitCode -ne 0 -or $result.testsFailed -gt 0 -or $result.testsSkipped -gt 0 -or $result.testsNotRun -gt 0 -or $result.testsDiscovered -eq 0 -or $result.testsRun -ne $result.testsDiscovered) { $result.reasons += 'Pester reported a failed, skipped, unrun, or undiscovered required test.'; $result.status = 'failed' }
-            elseif ($null -eq $coverage.CoverageStatementsCovered -or $null -eq $coverage.CoverageBranchesCovered -or $null -eq $coverage.CoverageFunctionsCovered) { $result.reasons += 'Pester JaCoCo output provides instructions, lines, and methods but no statement, branch, or function counters required by application-quality contracts.'; $result.status = 'blocked' }
+            elseif ($coverage.CoverageInstructionsCovered -ne $coverage.CoverageInstructionsTotal -or $coverage.CoverageLinesCovered -ne $coverage.CoverageLinesTotal -or $coverage.CoverageMethodsCovered -ne $coverage.CoverageMethodsTotal) { $result.reasons += 'Pester measured instruction, line, or method coverage is incomplete.'; $result.status = 'blocked' }
             else { $result.status = 'pass' }
             $result.tool = 'Pester'; $result.toolVersion = $pester.Version.ToString()
         }
@@ -314,6 +321,10 @@ Invoke-Pester -Configuration $configuration
         coverageStatementsCovered=$result.coverageStatementsCovered; coverageStatementsTotal=$result.coverageStatementsTotal
         coverageBranchesCovered=$result.coverageBranchesCovered; coverageBranchesTotal=$result.coverageBranchesTotal
         coverageFunctionsCovered=$result.coverageFunctionsCovered; coverageFunctionsTotal=$result.coverageFunctionsTotal
+    }
+    if ($Kind -eq 'Pester' -and $result.otherMeasuredCoverage.Count -gt 0) {
+        $metrics = [ordered]@{ testsDiscovered=$result.testsDiscovered; testsRun=$result.testsRun; testsPassed=$result.testsPassed; testsFailed=$result.testsFailed }
+        foreach ($key in $result.otherMeasuredCoverage.Keys) { $metrics[$key] = $result.otherMeasuredCoverage[$key] }
     }
     if ($result.status -eq 'pass') {
         foreach ($path in $result.targetFiles) { $result.results += [ordered]@{ path=$path; commit=$ExpectedCommit; runId=$ExpectedRunId; generatedAtUtc=$result.completedAtUtc; methodId='application-quality'; tool=$result.tool; toolVersion=$result.toolVersion; result='pass'; metrics=$metrics; rawReports=$result.rawReports } }

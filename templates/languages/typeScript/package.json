@@ -5,8 +5,8 @@
         "build": "tsc --noEmit",
         "test": "jest --coverage --runInBand",
         "lint": "eslint .",
-        "format:check": "prettier --check .",
-        "format": "prettier --write ."
+        "format:check": "prettier --check . --tab-width 4 --end-of-line crlf",
+        "format": "prettier --write . --tab-width 4 --end-of-line crlf"
     },
     "devDependencies": {
         "@eslint/js": "@eslintJsVersion@",

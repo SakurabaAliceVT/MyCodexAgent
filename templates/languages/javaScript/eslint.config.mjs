@@ -2,7 +2,7 @@ import js from "@eslint/js";
 
 export default [
     {
-        ignores: ["node_modules/**", "dist/**", "coverage/**", "**/generated/**"]
+        ignores: ["node_modules/**", "dist/**", "coverage/**", "**/generated/**"],
     },
     js.configs.recommended,
     {
@@ -11,7 +11,7 @@ export default [
             curly: ["error", "all"],
             eqeqeq: ["error", "always"],
             "no-var": "error",
-            "prefer-const": "error"
-        }
-    }
+            "prefer-const": "error",
+        },
+    },
 ];

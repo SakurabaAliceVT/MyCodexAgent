@@ -4,21 +4,29 @@ import tseslint from "typescript-eslint";
 
 export default defineConfig(
     {
-        ignores: ["node_modules/**", "dist/**", "coverage/**", "**/generated/**"]
+        ignores: [
+            "node_modules/**",
+            "dist/**",
+            "coverage/**",
+            "**/generated/**",
+        ],
     },
     {
         files: ["**/*.ts", "**/*.tsx"],
-        extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],
+        extends: [
+            js.configs.recommended,
+            tseslint.configs.recommendedTypeChecked,
+        ],
         languageOptions: {
             parserOptions: {
                 projectService: true,
-                tsconfigRootDir: import.meta.dirname
-            }
+                tsconfigRootDir: import.meta.dirname,
+            },
         },
         rules: {
             curly: ["error", "all"],
             eqeqeq: ["error", "always"],
-            "@typescript-eslint/no-explicit-any": "error"
-        }
-    }
+            "@typescript-eslint/no-explicit-any": "error",
+        },
+    },
 );

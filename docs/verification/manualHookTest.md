@@ -41,6 +41,42 @@ Expected result: one JSON response with `continue` set to `false`; the command e
 
 Record only: Windows build, `codex --version`, PowerShell version, isolated repository commit, whether `/hooks` showed the exact reviewed project source, whether the normal startup/compact/end events produced the expected result, whether the malformed-input probe returned `continue: false`, and the final `git status --short`. Do not include the session ID, prompts, transcript, auth data, or full state JSON. Label direct child-process results separately from observed Codex events.
 
+## Candidate acceptance with CLI and Desktop
+
+Run the existing preparation helper from the clean candidate checkout. Use the generated private fixture and its separate home. Record the candidate SHA, Windows build and architecture, Codex version and PowerShell version.
+
+```powershell
+$source = (git rev-parse --show-toplevel).Trim()
+$candidate = (git -C $source rev-parse HEAD).Trim()
+$fixture = (pwsh -NoProfile -File "$source/docs/verification/Prepare-HookManualTest.ps1" | ConvertFrom-Json)
+$repo = $fixture.repository
+$codexHome = $fixture.codexHome
+git -C $repo fetch --no-tags $source $candidate
+if ($LASTEXITCODE -ne 0) { throw 'Candidate fetch failed' }
+git -C $repo checkout --detach FETCH_HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Candidate checkout failed' }
+New-Item -ItemType Directory -Path "$repo/.codex/agents", "$repo/.agents/skills" -Force | Out-Null
+Copy-Item -LiteralPath "$repo/hooks/hooks.json" -Destination "$repo/.codex/hooks.json"
+Copy-Item -LiteralPath "$repo/config.toml" -Destination "$repo/.codex/config.toml"
+Copy-Item -Path "$repo/agents/*.toml" -Destination "$repo/.codex/agents"
+Copy-Item -Path "$repo/skills/*" -Destination "$repo/.agents/skills" -Recurse
+$env:CODEX_HOME = $codexHome
+codex --no-daemon --cd $repo
+```
+
+Record the overlay file hashes and Git status with the candidate SHA. If preparation or ACL checks fail, stop and record the reason. Sign in to the isolated home through the normal Codex flow. Review /hooks and trust only the displayed commands from the fixture. Never copy credentials or bypass trust.
+
+1. Start a session and verify SessionStart startup creates a minimal ignored state with no inferred approval. Exit and use `codex --no-daemon --cd $repo resume --last` to verify SessionStart resume. Run `/compact` and observe PreCompact and PostCompact, then exit to observe SessionEnd. Record unsupported events as unverified. The current event reference is https://learn.chatgpt.com/docs/hooks.
+2. Run the malformed input probe above. Use separate disposable fixtures for missing or damaged state and recovery. Verify denial or a restoration request, and no inferred approval. Check timeout and unsupported environments in a child process. Record process probes separately from Codex events.
+3. Invoke each of the 13 named Agents and 13 Skills on harmless fixture tasks. Record the requested model and effort, the result and main agent control. Check reviewer write restrictions with a disposable file and compare Git status before and after. Record unavailable models and unrecognized definitions as unverified.
+4. Run `codex mcp list` and request a documentation lookup through the OpenAI Docs server. Record the observed tool and endpoint, connection result and permission boundary. Exclude credentials.
+5. Close other Desktop sessions and launch `codex app $repo` from this isolated environment. Verify the app uses the isolated home and fixture before trusting hooks. Repeat configuration, Agent, Skill, MCP and lifecycle checks. Record an unverified result if isolation cannot be established.
+6. In a second disposable project, follow the README manual installation and update steps with a harmless existing configuration and a multi-language fixture. Verify conflicts are reported and existing settings are preserved.
+
+For each check record candidate SHA, OS build and architecture, Codex version and surface, test ID, expected and observed behavior, exit code where available, UTC time and pass/fail/notRun. Keep evidence outside the candidate checkout. Omit authentication data, conversation text, session identifiers and full state JSON.
+
+Close CLI and Desktop sessions and the PowerShell window with the temporary CODEX_HOME. In a fresh window run the helper's emitted cleanupCommand. Its ownership, ACL, marker and reparse-point checks must succeed. Retain the paths for security review if cleanup refuses. Confirm both generated paths are absent after successful cleanup.
+
 ## Restore / cleanup
 
 Exit Codex and close the PowerShell window using the temporary `CODEX_HOME`. Then run the emitted cleanup command. The cleanup helper accepts only a direct-child repository named exactly `MyCodexAgent-HookTest-<32 hex GUID>` and its matching `-CODEX_HOME` sibling. Before deletion it verifies both directory owners are the current user, both ACLs are protected and contain exactly the expected full-control principals, both marker files match, and neither tree contains reparse points. Confirm both emitted paths no longer exist. The script does not alter or remove the regular `%USERPROFILE%\.codex` directory, and it does not modify ACLs on pre-existing directories.
