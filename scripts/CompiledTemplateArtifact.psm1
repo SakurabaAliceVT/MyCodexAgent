@@ -96,7 +96,7 @@ function Get-CMakeSourceCoverage {
 }
 
 function Get-CompiledConfigurationMetric {
-    param([string]$Path, [string]$Language, [string]$Tool, [array]$Probes)
+    param([string]$Path, [string]$Language, [string]$Tool, [array]$Probes, [bool]$MavenMirror = $false)
     $name = [IO.Path]::GetFileName($Path)
     $command = $null
     $staged = $name
@@ -130,6 +130,7 @@ function Get-CompiledConfigurationMetric {
         if ($name -eq 'checkstyle.xml') { $staged = 'config/checkstyle/checkstyle.xml' }
     }
     if (-not $command) { return $null }
+    if ($Tool -eq 'maven' -and $MavenMirror) { $command = $command.Replace('mvn -B ', 'mvn -B -s isolated-maven-settings.xml ') }
     $probeMatches = @($Probes | Where-Object { $_.path -ceq $Path })
     if ($probeMatches.Count -ne 1) { throw "Missing or duplicate compiled configuration probe: $Path" }
     $probe = $probeMatches[0]
@@ -188,7 +189,19 @@ function Merge-CompiledTemplateEvidence {
         $fileItem = Get-Item -LiteralPath $reportFile -Force -ErrorAction Stop
         if ($fileItem.PSIsContainer -or ($fileItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Compiled report must be a plain file.' }
         $consumer = Get-Content -LiteralPath $reportFile -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable -ErrorAction Stop
-        if ($consumer.commit -cne $ExpectedCommit -or $consumer.runId -cne $RunId -or [string]$consumer.runAttempt -cne [string]$RunAttempt -or $consumer.language -cne $language -or $consumer.tool -cne $tool -or $consumer.source -cne $source -or $consumer.status -cne 'passed' -or [string]::IsNullOrWhiteSpace([string]$consumer.toolVersion) -or @($consumer.commands).Count -lt 1 -or @($consumer.commands | Where-Object { $_.exitCode -ne 0 }).Count -gt 0) { throw "Compiled report identity or execution failed: $key" }
+        if ($consumer.commit -cne $ExpectedCommit -or $consumer.runId -cne $RunId -or [string]$consumer.runAttempt -cne [string]$RunAttempt -or $consumer.language -cne $language -or $consumer.tool -cne $tool -or $consumer.source -cne $source -or $consumer.status -cne 'passed' -or [string]::IsNullOrWhiteSpace([string]$consumer.toolVersion) -or @($consumer.commands).Count -lt 1) { throw "Compiled report identity or execution failed: $key" }
+        $executions = @($consumer.commands)
+        for ($index = 0; $index -lt $executions.Count; $index++) {
+            $execution = $executions[$index]
+            if ($execution.exitCode -eq 0) { continue }
+            $diagnostic = [string]$execution.failureDiagnostic
+            $isThrottled = $diagnostic -match '(status(?: code)?\s*:\s*429\b|HTTP(?:/\d(?:\.\d)?)?\s+429\b|\b429\s+Too Many Requests\b)' -and $diagnostic -match 'repo\.maven\.apache\.org|central'
+            if ($tool -cne 'maven' -or ($execution.arguments -join ' ') -cne 'mvn -B verify' -or
+                $execution.failureReason -cne 'maven-central-http-429' -or -not $isThrottled -or
+                $index + 1 -ge $executions.Count -or
+                ($executions[$index + 1].arguments -join ' ') -cne 'mvn -B -s isolated-maven-settings.xml verify' -or
+                $executions[$index + 1].exitCode -ne 0) { throw "Compiled report identity or execution failed: $key" }
+        }
         $applied = @($consumer.appliedTemplates)
         if ($applied.Count -eq 0 -or @($applied | Sort-Object -Unique).Count -ne $applied.Count) { throw "Invalid applied template list: $key" }
         $expectedNames = switch ($language) {
@@ -388,7 +401,10 @@ function Merge-CompiledTemplateEvidence {
                     @(Compare-Object ($required | Sort-Object) ($configMetrics | Sort-Object)).Count -ne 0) { $unverified += $path; continue }
                 $metrics = if ($path -ceq $verifiedPreset) {
                     [ordered]@{ syntaxParsePassed=1; consumerLoadPassed=1; consumerAssertionsPassed=4; consumerAssertionsFailed=0 }
-                } else { Get-CompiledConfigurationMetric -Path $path -Language $language -Tool $tool -Probes $configProbes }
+                } else {
+                    $mavenMirror = @($executions | Where-Object { ($_.arguments -join ' ') -ceq 'mvn -B -s isolated-maven-settings.xml verify' -and $_.exitCode -eq 0 }).Count -gt 0
+                    Get-CompiledConfigurationMetric -Path $path -Language $language -Tool $tool -Probes $configProbes -MavenMirror $mavenMirror
+                }
                 if (-not $metrics) { $unverified += $path; continue }
                 # The shared Checkstyle file is applied by multiple projects. Use the Gradle template run as its canonical evidence.
                 if ($path -ceq 'templates/languages/java/config/checkstyle/checkstyle.xml' -and ($tool -ne 'gradle' -or $source -ne 'template')) { continue }

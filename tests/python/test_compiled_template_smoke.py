@@ -101,6 +101,30 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsupported configuration"):
             smoke.configuration_probes("c", "unknown", self.directory)
 
+    def test_maven_configuration_probes_use_staged_mirror_after_retry(self):
+        for name in ("pom.xml", "config/checkstyle/checkstyle.xml"):
+            smoke.render(smoke.TEMPLATES / "java" / name, self.directory / name)
+        (self.directory / "isolated-maven-settings.xml").write_text(smoke.MAVEN_SETTINGS, encoding="utf-8")
+        calls = []
+
+        def consumer(root, *command, **options):
+            calls.append(command)
+            self.assertEqual(command[:4], ("mvn", "-B", "-s", "isolated-maven-settings.xml"))
+            failed = options.get("expect_failure", False)
+            if failed:
+                self.assertIn(b"MYCODEX_CONFIG_PROBE" if command[-1] == "checkstyle:check" else b"<project>",
+                              (root / ("config/checkstyle/checkstyle.xml" if command[-1] == "checkstyle:check" else "pom.xml")).read_bytes())
+            return subprocess.CompletedProcess(command, int(failed), "MYCODEX_CONFIG_PROBE" if failed else "success")
+
+        with patch.object(smoke, "SOURCE", "template"), patch.object(smoke, "run", side_effect=consumer):
+            smoke.configuration_probes("java", "maven", self.directory)
+        self.assertEqual([call[-1] for call in calls], ["validate", "validate", "checkstyle:check", "checkstyle:check"])
+        probes = json.loads((self.directory / "compiled-configuration-probes.json").read_text(encoding="utf-8"))
+        self.assertEqual([probe["arguments"] for probe in probes], [list(calls[0]), list(calls[2])])
+        self.assertEqual((self.directory / "pom.xml").read_text(encoding="utf-8"),
+                         __import__("re").sub(r"@([A-Za-z][A-Za-z0-9]*)@", lambda m: smoke.VALUES[m[1]],
+                                              (smoke.TEMPLATES / "java/pom.xml").read_text(encoding="utf-8")))
+
     def test_run_rejects_accepted_invalid_configuration(self):
         result = subprocess.CompletedProcess(["tool"], 0, "ok")
         with patch.object(smoke.shutil, "which", return_value="tool"), patch.object(smoke.subprocess, "run", return_value=result):
@@ -279,6 +303,43 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
         with patch.object(smoke.shutil, "which", return_value=None):
             with self.assertRaises(FileNotFoundError):
                 smoke.run(self.directory, "missing")
+
+    def test_maven_retries_only_central_throttling_with_isolated_settings(self):
+        calls = []
+
+        def invoke(directory, *arguments):
+            calls.append(arguments)
+            if len(calls) == 1:
+                smoke.REPORT["commands"].append({"arguments": list(arguments), "exitCode": 1})
+                raise subprocess.CalledProcessError(1, arguments, output="Central status code: 429, reason phrase: Too Many Requests")
+            self.assertEqual((directory / "isolated-maven-settings.xml").read_text(encoding="utf-8"), smoke.MAVEN_SETTINGS)
+            smoke.REPORT["commands"].append({"arguments": list(arguments), "exitCode": 0})
+
+        with patch.object(smoke, "run", side_effect=invoke):
+            smoke.maven_verify(self.directory)
+        self.assertEqual(calls, [("mvn", "-B", "verify"),
+                                 ("mvn", "-B", "-s", "isolated-maven-settings.xml", "verify")])
+        self.assertIn("https://repo1.maven.org/maven2/", smoke.MAVEN_SETTINGS)
+        self.assertEqual(smoke.REPORT["commands"][0]["failureReason"], "maven-central-http-429")
+
+    def test_maven_does_not_retry_unrelated_failures(self):
+        for diagnostic in ("Central status code: 503", "private repository status code: 429", "compilation failed"):
+            with self.subTest(diagnostic=diagnostic):
+                error = subprocess.CalledProcessError(1, "mvn", output=diagnostic)
+                with patch.object(smoke, "run", side_effect=error) as run:
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        smoke.maven_verify(self.directory)
+                    self.assertEqual(run.call_count, 1)
+        self.assertFalse((self.directory / "isolated-maven-settings.xml").exists())
+
+    def test_maven_retry_failure_propagates(self):
+        smoke.REPORT["commands"].append({"arguments": ["mvn", "-B", "verify"], "exitCode": 1})
+        throttled = subprocess.CalledProcessError(1, "mvn", output="Central status code: 429")
+        failed = subprocess.CalledProcessError(1, "mvn", output="mirror unavailable")
+        with patch.object(smoke, "run", side_effect=[throttled, failed]):
+            with self.assertRaises(subprocess.CalledProcessError) as caught:
+                smoke.maven_verify(self.directory)
+        self.assertIs(caught.exception, failed)
 
     def test_all_template_placeholders_have_values(self):
         for language in ("c", "cpp", "cSharp", "java", "kotlin"):

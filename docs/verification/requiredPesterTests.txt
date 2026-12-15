@@ -27,15 +27,16 @@ Application evidence report validation.rejects invalid NUnit reports for unrun m
 Application evidence report validation.rejects unsafe evidence destinations and invalid identifiers
 C++ configuration consumer boundaries.checks vcpkg dry-run and rejects failed or accepted invalid manifests
 C++ configuration consumer boundaries.finds clang through the Visual Studio locator when it is absent from PATH
+C++ configuration consumer boundaries.resolves vcpkg from PATH when the installation root is unset
 C++ configuration consumer boundaries.validates clang format and tidy output and rejects failed consumers
 Common template consumer verification.applies each language EditorConfig fragment to matching and unrelated files
 Common template consumer verification.checks Git checkout bytes and binary attributes in an isolated repository
 Common template consumer verification.loads the supplied Codex configuration and rejects an invalid sandbox setting
+Common template consumer verification.rejects Git attributes that change checkout bytes or omit binary attributes
+Common template consumer verification.rejects Git setup, staging and checkout failures
 Common template consumer verification.rejects a configuration without the expected sandbox negative control
 Common template consumer verification.rejects an editor fragment that changes required consumer behavior
 Common template consumer verification.rejects failed and malformed EditorConfig consumer output
-Common template consumer verification.rejects Git attributes that change checkout bytes or omit binary attributes
-Common template consumer verification.rejects Git setup, staging and checkout failures
 Common template consumer verification.rejects missing Codex server and a missing negative-control rejection
 Common template consumer verification.rejects missing source files
 Common template consumer verification.rejects paths outside the supported configuration set
@@ -44,15 +45,15 @@ Compiled configuration consumer selection.does not promote configurations withou
 Compiled configuration consumer selection.rejects unsupported CMake commands, foreign trace sources, and incomplete traces
 Compiled configuration consumer selection.requires a successful and rejected consumer probe for CMake
 Compiled configuration consumer selection.requires a successful and rejected consumer probe for Detekt
-Compiled configuration consumer selection.requires a successful and rejected consumer probe for Gradle build
 Compiled configuration consumer selection.requires a successful and rejected consumer probe for Gradle Checkstyle
+Compiled configuration consumer selection.requires a successful and rejected consumer probe for Gradle build
 Compiled configuration consumer selection.requires a successful and rejected consumer probe for Gradle properties
-Compiled configuration consumer selection.requires a successful and rejected consumer probe for Maven Checkstyle
-Compiled configuration consumer selection.requires a successful and rejected consumer probe for Maven POM
 Compiled configuration consumer selection.requires a successful and rejected consumer probe for MSBuild props
 Compiled configuration consumer selection.requires a successful and rejected consumer probe for MSBuild targets
-Compiled configuration consumer selection.requires a successful and rejected consumer probe for project
+Compiled configuration consumer selection.requires a successful and rejected consumer probe for Maven Checkstyle
+Compiled configuration consumer selection.requires a successful and rejected consumer probe for Maven POM
 Compiled configuration consumer selection.requires a successful and rejected consumer probe for SDK
+Compiled configuration consumer selection.requires a successful and rejected consumer probe for project
 Compiled consumer coverage validation boundaries.rejects malformed dotnet coverage for covered exceeds total
 Compiled consumer coverage validation boundaries.rejects malformed dotnet coverage for missing counters
 Compiled consumer coverage validation boundaries.rejects malformed dotnet coverage for wrong root
@@ -62,6 +63,7 @@ Compiled consumer coverage validation boundaries.rejects malformed gradle covera
 Compiled consumer coverage validation boundaries.rejects malformed gradle coverage for negative counter
 Compiled consumer coverage validation boundaries.rejects malformed gradle coverage for wrong root
 Compiled template artifact import.accepts only a CMake preset matched to its actual cache selection
+Compiled template artifact import.accepts only a documented Central throttling retry followed by successful Maven verify
 Compiled template artifact import.does not promote a configuration with an unsupported contract
 Compiled template artifact import.does not promote a contract with an unsupported verification method
 Compiled template artifact import.handles report objects and removes replaced results and failures
@@ -110,17 +112,6 @@ Cross-language product code inventory detection.accepts a registered JavaScript 
 Cross-language product code inventory detection.detects an extensionless shebang executable outside the scripts directory
 Cross-language product code inventory detection.detects unregistered JavaScript module and CommonJS product files outside scripts
 Cross-language product code inventory detection.rejects a PowerShell-only verification route for JavaScript product code
-golangci-lint template verification.captures process output and exit codes
-golangci-lint template verification.checks a clean fixture and a staticcheck violation
-golangci-lint template verification.rejects an archive that differs from the pinned official release
-golangci-lint template verification.rejects an unexpected tool version and cleans its working directory
-golangci-lint template verification.rejects an unsupported or missing template
-golangci-lint template verification.rejects format failures and cleans the isolated directory
-golangci-lint template verification.rejects go failures and cleans the isolated directory
-golangci-lint template verification.rejects lint failures and cleans the isolated directory
-golangci-lint template verification.rejects negative failures and cleans the isolated directory
-golangci-lint template verification.requires Windows x64 for the pinned release
-golangci-lint template verification.verifies downloaded archive and rejects a missing extracted executable
 Interpreted template artifact import.accepts exact source-byte hashes as well as normalized text hashes
 Interpreted template artifact import.handles object reports and unsupported contracts without claiming success
 Interpreted template artifact import.imports verified configuration and script contracts
@@ -129,8 +120,8 @@ Interpreted template artifact import.leaves project coverage without a script me
 Interpreted template artifact import.marks the report complete only when all selected contracts are present
 Interpreted template artifact import.rejects a configuration probe that did not fail or used another command
 Interpreted template artifact import.rejects a linked artifact root and linked artifact directory
-Interpreted template artifact import.rejects a missing consumer command
 Interpreted template artifact import.rejects a missing Flyway validation and duplicate contracts
+Interpreted template artifact import.rejects a missing consumer command
 Interpreted template artifact import.rejects a report from another run attempt
 Interpreted template artifact import.rejects a script coverage command index that points to an unrelated successful command
 Interpreted template artifact import.rejects an unsupported script coverage contract
@@ -226,8 +217,8 @@ MyCodexAgent state store.removes a temporary restore file when replacing the cur
 MyCodexAgent state store.reports an invalid previous state when the current state is missing
 MyCodexAgent state store.reports both generations invalid without deleting either file
 MyCodexAgent state store.reports the previous generation when the current file is missing
-MyCodexAgent state store.requires a nonempty Git verification before restoring a previous generation
 MyCodexAgent state store.requires Git ignore rules before creating a state directory
+MyCodexAgent state store.requires a nonempty Git verification before restoring a previous generation
 MyCodexAgent state store.restores a previous generation only after Git identity is verified
 MyCodexAgent state store.returns a missing-state diagnostic without writing a file
 MyCodexAgent state store.times out cleanly when another process holds the state lock
@@ -239,13 +230,13 @@ Python parser runtime selection.distinguishes unavailable parser results, malfor
 Python parser runtime selection.excludes untracked CI evidence files from repository fixtures
 Python parser runtime selection.fails the full validator when Python lacks the pinned YAML dependency
 Python parser runtime selection.passes the full tracked-file validator with the configured Python environment
-Python parser runtime selection.rejects a configured executable that does not exist
+Python parser runtime selection.rejects Python versions below the parser minimum before dependency probing
 Python parser runtime selection.rejects a PyYAML version below the repository pin
+Python parser runtime selection.rejects a configured executable that does not exist
 Python parser runtime selection.rejects a runtime without PyYAML
 Python parser runtime selection.rejects an invalid variable catalog and an empty Git index
 Python parser runtime selection.rejects invalid output from the dependency probe
 Python parser runtime selection.rejects output that does not identify a Python version
-Python parser runtime selection.rejects Python versions below the parser minimum before dependency probing
 Python parser runtime selection.rejects repository policy, path, metadata, encoding, and secret violations
 Python parser runtime selection.rejects template variables when their catalog is absent
 Python parser runtime selection.reports successful parser results and emits both console and JSON output
@@ -265,30 +256,30 @@ Quality report validation.detects invalid product classifications and JavaScript
 Quality report validation.distinguishes UTF-8, UTF-16, invalid text, unexpected NUL, and recognized binary files
 Quality report validation.matches tracked product code and executable templates to the code inventory
 Quality report validation.registers executable JavaScript module templates by their relative paths
+Quality report validation.rejects Python coverage documents with missing top-level objects and source summaries
+Quality report validation.rejects Python coverage paths, summaries, counters, and aggregate totals that are incomplete
 Quality report validation.rejects absent template inventories, empty tracked repositories, and invalid applicability rows
 Quality report validation.rejects coverage targets and sources that escape the repository or lack complete aggregates
 Quality report validation.rejects duplicate coverage targets and classes without a package or source path
 Quality report validation.rejects incomplete code classifications and language declarations that disagree with the file extension
-Quality report validation.rejects malformed code inventories and overflow coverage counters
 Quality report validation.rejects malformed Python coverage structures, duplicate paths, overflow, and zero measurements
 Quality report validation.rejects malformed Python required-test manifests and report counters at boundary values
+Quality report validation.rejects malformed code inventories and overflow coverage counters
 Quality report validation.rejects malformed reports, absent files, and an empty target list
 Quality report validation.rejects malformed required-test manifests and NUnit counters outside the tracked repository
 Quality report validation.rejects missing required tests, skipped tests, and declared failures
 Quality report validation.rejects missing, malformed, mismatched, skipped, and incomplete Python test reports
 Quality report validation.rejects negative, missing, duplicate, invalid, and inconsistent coverage counters
 Quality report validation.rejects omitted targets, missed metrics, empty metrics, and duplicate report sources
-Quality report validation.rejects Python coverage documents with missing top-level objects and source summaries
-Quality report validation.rejects Python coverage paths, summaries, counters, and aggregate totals that are incomplete
 Quality report validation.rejects unknown and duplicate tests and malformed or missing NUnit reports
 Quality report validation.rejects unregistered tracked code and exclusions without a reason
 Quality report validation.rejects unsupported and missing template evidence records and invalid report schemas
 Quality report validation.reports tracked-file inventory omissions, untracked entries, and category mismatches
 Quality report validation.requires nonempty instruction, line, and method metrics for every expected source
 Quality report validation.scans recognized binary data for credential-shaped ASCII without exposing values
+Quality report validation.validates Python coverage JSON by normalized file path and exact statement and branch totals
 Quality report validation.validates every supported product language and rejects unsupported declarations
 Quality report validation.validates evidence for every supported template verification method and raw report integrity
-Quality report validation.validates Python coverage JSON by normalized file path and exact statement and branch totals
 Quality test-run evidence isolation.binds quality evidence to one exact commit and rejects tracked or untracked worktree changes
 Quality test-run evidence isolation.binds template evidence callbacks to the CI run and local fallback identifiers
 Quality test-run evidence isolation.builds the Pester run configuration and validates both generated reports through injected tools
@@ -298,10 +289,6 @@ Quality test-run evidence isolation.defaults to an invocation-specific child of 
 Quality test-run evidence isolation.distinguishes a real clean Git worktree from tracked and untracked changes
 Quality test-run evidence isolation.fails closed before running tests when preflight validation fails
 Quality test-run evidence isolation.fails closed when Git cannot determine the worktree status
-Quality test-run evidence isolation.fails the combined gate when Python tests or their report fail validation
-Quality test-run evidence isolation.fails the combined gate when required Pester tests fail
-Quality test-run evidence isolation.fails the combined gate when template evidence is invalid
-Quality test-run evidence isolation.fails the integrated runner when the real template evidence validator finds no report
 Quality test-run evidence isolation.fails the Pester stage when the default report validators find missing reports
 Quality test-run evidence isolation.fails the Python coverage stage when the default validator finds no generated JSON report
 Quality test-run evidence isolation.fails the Python stage when its runtime is unavailable
@@ -312,6 +299,10 @@ Quality test-run evidence isolation.fails the Python stage when the default test
 Quality test-run evidence isolation.fails the Python stage when the selected coverage tool has the wrong version
 Quality test-run evidence isolation.fails the Python stage when the test process fails even if its report validator passes
 Quality test-run evidence isolation.fails the Python stage when the test report is invalid despite a successful process exit
+Quality test-run evidence isolation.fails the combined gate when Python tests or their report fail validation
+Quality test-run evidence isolation.fails the combined gate when required Pester tests fail
+Quality test-run evidence isolation.fails the combined gate when template evidence is invalid
+Quality test-run evidence isolation.fails the integrated runner when the real template evidence validator finds no report
 Quality test-run evidence isolation.fails when the configured evidence root is a file
 Quality test-run evidence isolation.generates and copies consumer evidence on the default integrated runner path
 Quality test-run evidence isolation.honors WhatIf and does not create an evidence run directory
@@ -333,8 +324,8 @@ Quality test-run evidence isolation.returns a successful runner result from the 
 Quality test-run evidence isolation.returns only the scalar process exit code when coverage diagnostics are present
 Quality test-run evidence isolation.routes the default Pester stage through the injectable invocation boundary
 Quality test-run evidence isolation.routes the integrated runner through the default Pester quality stage when no stage is injected
-Quality test-run evidence isolation.runs the default inventory and stage orchestration against a clean isolated repository
 Quality test-run evidence isolation.runs the Python coverage stage and validates test and coverage reports through injected tools
+Quality test-run evidence isolation.runs the default inventory and stage orchestration against a clean isolated repository
 Quality test-run evidence isolation.tests the production entry adapter with an in-process runner and exit-code return
 Quality test-run evidence isolation.uses the default Python runtime resolver and process runner and rejects a missing test report
 Quality test-run evidence isolation.uses the real CLI exit path for a failing entry result in pwsh
@@ -347,9 +338,9 @@ Template application evidence consumers.rejects inconsistent Pester coverage tot
 Template application evidence consumers.rejects missing and malformed consumer reports
 Template application evidence consumers.rejects missing configuration, incomplete Playwright fixtures and missing tools
 Template application evidence consumers.rejects paths outside the repository before invoking a consumer
-Template application evidence consumers.reports missing Pester output files and a failed consumer exit
 Template application evidence consumers.reports Playwright discoveries and does not invent coverage counters
 Template application evidence consumers.reports Playwright installation, browser setup and reporter failures without installing tools
+Template application evidence consumers.reports missing Pester output files and a failed consumer exit
 Template application evidence consumers.reports truthful Pester test and coverage counters and blocks unsupported contract indicators
 Template application evidence consumers.runs the real Pester consumer in a clean committed fixture and retains its measured reports
 Template configuration consumer evidence.accepts the object form of the npm package name response
@@ -360,8 +351,8 @@ Template configuration consumer evidence.fails closed when a configuration has n
 Template configuration consumer evidence.loads and executes both Pester configurations with the real consumer
 Template configuration consumer evidence.passes environment values to isolated consumer processes
 Template configuration consumer evidence.passes the selected Python executable to the common consumer
-Template configuration consumer evidence.rejects a missing configuration file
 Template configuration consumer evidence.rejects a missing Pester consumer and missing configured reports
+Template configuration consumer evidence.rejects a missing configuration file
 Template configuration consumer evidence.rejects a variable catalog that cannot resolve the consumer fixture
 Template configuration consumer evidence.rejects an analyzer result that does not include the configured rule
 Template configuration consumer evidence.rejects npm failures and mismatched names and accepts scalar names
@@ -371,10 +362,10 @@ Template configuration consumer evidence.requires a configure build and test art
 Template configuration consumer evidence.uses Git check-attr to consume the common Git attribute template
 Template configuration consumer evidence.uses npm to consume the JavaScript package manifest
 Template consumer process boundaries.cleans up the owned Docker image after a failed build
+Template consumer process boundaries.rejects Docker when its version cannot be determined
 Template consumer process boundaries.rejects a Go consumer that does not load the supplied environment
 Template consumer process boundaries.rejects a Go fixture without the required setting
 Template consumer process boundaries.rejects a missing Compose consumer
-Template consumer process boundaries.rejects Docker when its version cannot be determined
 Template verification contracts.binds each contract to the inventory classification and an approved verification procedure
 Template verification contracts.binds partial consumer evidence to a clean committed fixture and refuses stale or dirty worktrees
 Template verification contracts.does not emit passing evidence rows when Docker and Go consumers report failures
@@ -406,8 +397,8 @@ Test runner command and process boundaries.uses the installed-command lookup whe
 Test runner command and process boundaries.uses the resolved Pester stage when every injected quality stage passes
 Test runner command and process boundaries.validates preflight template evidence when no evidence generator is provided
 Web executable configuration evidence.counts only required successful consumer assertions for each configuration
-Web executable configuration evidence.records the expected ESLint rule and removes the probe
 Web executable configuration evidence.records the Jest result and measured configuration statements
+Web executable configuration evidence.records the expected ESLint rule and removes the probe
 Web executable configuration evidence.rejects ESLint probes with missing violations or unexpected exit codes
 Web executable configuration evidence.rejects failed Jest instrumentation and invalid measured results for coverage
 Web executable configuration evidence.rejects failed Jest instrumentation and invalid measured results for instrument
@@ -432,3 +423,14 @@ Web tool failure boundaries.rejects package-version before reporting a pass
 Web tool failure boundaries.rejects playwright-ci before reporting a pass
 Web tool failure boundaries.rejects version before reporting a pass
 Web verification artifact adapter.validates actual template hashes and rejects incomplete or altered reports
+golangci-lint template verification.captures process output and exit codes
+golangci-lint template verification.checks a clean fixture and a staticcheck violation
+golangci-lint template verification.rejects an archive that differs from the pinned official release
+golangci-lint template verification.rejects an unexpected tool version and cleans its working directory
+golangci-lint template verification.rejects an unsupported or missing template
+golangci-lint template verification.rejects format failures and cleans the isolated directory
+golangci-lint template verification.rejects go failures and cleans the isolated directory
+golangci-lint template verification.rejects lint failures and cleans the isolated directory
+golangci-lint template verification.rejects negative failures and cleans the isolated directory
+golangci-lint template verification.requires Windows x64 for the pinned release
+golangci-lint template verification.verifies downloaded archive and rejects a missing extracted executable

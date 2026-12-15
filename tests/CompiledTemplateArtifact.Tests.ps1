@@ -131,7 +131,7 @@ Describe 'Compiled template artifact import' {
             }
         }
         $fixtureContract = Join-Path $root 'fixture-contract.csv'
-        $contracts | Export-Csv $fixtureContract -NoTypeInformation -Encoding utf8
+        $contracts | Export-Csv $fixtureContract -Encoding utf8
         $report = @{ schemaVersion=1; commit=$commit; runId='12345-2'; status='complete'; results=@(); failures=@() }
         $script:parameters = @{ Report=$report; ArtifactRoot=$root; EvidenceDirectory=(Join-Path $root 'evidence'); ExpectedCommit=$commit; RunId='12345'; RunAttempt=2; ContractPath=$fixtureContract }
     }
@@ -440,6 +440,35 @@ Describe 'Compiled template artifact import' {
             [IO.File]::WriteAllText($file, $original)
         }
     }
+    It 'accepts only a documented Central throttling retry followed by successful Maven verify' {
+        $file = Join-Path $root 'compiled-template-12345-2-java-maven-template/report.json'
+        $original = Get-Content $file -Raw
+        $data = $original | ConvertFrom-Json -AsHashtable
+        $probeFile = Join-Path (Split-Path $file) 'compiled-configuration-probes.json'
+        $probes = @(Get-Content $probeFile -Raw | ConvertFrom-Json -AsHashtable)
+        foreach ($probe in $probes) { $probe.arguments = @('mvn','-B','-s','isolated-maven-settings.xml') + @($probe.arguments | Select-Object -Skip 2) }
+        [IO.File]::WriteAllText($probeFile, (ConvertTo-Json -InputObject $probes -Depth 8))
+        ($data.rawReports | Where-Object path -EQ 'compiled-configuration-probes.json').sha256 = (Get-FileHash $probeFile -Algorithm SHA256).Hash.ToLowerInvariant()
+        $data.commands = @(
+            @{ exitCode=1; arguments=@('mvn','-B','verify'); failureReason='maven-central-http-429'; failureDiagnostic='Central status code: 429' },
+            @{ exitCode=0; arguments=@('mvn','-B','-s','isolated-maven-settings.xml','verify') }
+        )
+        $data | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Not -Throw
+        foreach ($case in @('diagnostic','reason','retry','exit','tool')) {
+            $bad = ($data | ConvertTo-Json -Depth 12) | ConvertFrom-Json -AsHashtable
+            switch ($case) {
+                'diagnostic' { $bad.commands[0].failureDiagnostic = 'Central status code: 503' }
+                'reason' { $bad.commands[0].failureReason = 'other' }
+                'retry' { $bad.commands[1].arguments = @('mvn','-B','verify') }
+                'exit' { $bad.commands[1].exitCode = 1 }
+                'tool' { $bad.commands[0].arguments = @('gradle','check') }
+            }
+            $bad | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
+            { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*identity or execution failed*'
+        }
+        [IO.File]::WriteAllText($file, $original)
+    }
     It 'rejects incomplete .NET test counters and missing test commands' {
         $dir = Join-Path $root 'compiled-template-12345-2-cSharp-dotnet-template'
         $file = Join-Path $dir 'report.json'
@@ -582,7 +611,10 @@ Describe 'Compiled configuration consumer selection' {
         @{ caseName='Maven POM'; path='templates/languages/java/pom.xml'; language='java'; tool='maven'; command='mvn -B validate' }
         @{ caseName='Maven Checkstyle'; path='templates/languages/java/config/checkstyle/checkstyle.xml'; language='java'; tool='maven'; command='mvn -B checkstyle:check' }
     ) {
-        $probe = @{ path=$path; sha256=Get-FixtureTextHash (Join-Path $PSScriptRoot "../$path")
+        $repository = Split-Path -Parent $PSScriptRoot
+        $relativePath = if ([IO.Path]::IsPathRooted($path)) { [IO.Path]::GetRelativePath($repository, $path).Replace('\','/') } else { $path }
+        $sourcePath = [IO.Path]::GetFullPath($relativePath, $repository)
+        $probe = @{ path=$relativePath; sha256=Get-FixtureTextHash $sourcePath
             stagedPath=switch ([IO.Path]::GetFileName($path)) {
                 'checkstyle.xml' { 'config/checkstyle/checkstyle.xml' }
                 'VerificationSample.csproj' { 'SampleApp/VerificationSample.csproj' }
@@ -595,7 +627,7 @@ Describe 'Compiled configuration consumer selection' {
             $Probe.negativeExitCode = 0
             { Get-CompiledConfigurationMetric -Path $Path -Language $Language -Tool $Tool -Probes @($Probe) } | Should -Throw '*Invalid compiled configuration probe*'
             { Get-CompiledConfigurationMetric -Path $Path -Language $Language -Tool $Tool -Probes @() } | Should -Throw '*Missing or duplicate*'
-        } $path $language $tool $probe
+        } $relativePath $language $tool $probe
     }
 
     It 'does not promote configurations without a supported consumer' {

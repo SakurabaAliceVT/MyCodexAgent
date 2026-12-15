@@ -33,6 +33,30 @@ INVALID_CHECKSTYLE = (b'<?xml version="1.0"?>\n'
                       b'"https://checkstyle.org/dtds/configuration_1_3.dtd">\n'
                       b'<module name="Checker"><module name="MYCODEX_CONFIG_PROBE"/></module>')
 
+MAVEN_429 = re.compile(r"(?:status(?: code)?\s*:\s*429\b|HTTP(?:/\d(?:\.\d)?)?\s+429\b|\b429\s+Too Many Requests\b)", re.IGNORECASE)
+MAVEN_SETTINGS = '''<?xml version="1.0" encoding="UTF-8"?>
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">
+  <mirrors><mirror><id>central-alternate</id><mirrorOf>central</mirrorOf>
+    <url>https://repo1.maven.org/maven2/</url></mirror></mirrors>
+</settings>
+'''
+
+
+def maven_verify(directory):
+    """Retry Central throttling once using a project-local mirror configuration."""
+    try:
+        run(directory, "mvn", "-B", "verify")
+    except subprocess.CalledProcessError as failure:
+        diagnostic = next((line.strip() for line in (failure.stdout or "").splitlines()
+                           if MAVEN_429.search(line) and
+                           ("repo.maven.apache.org" in line or "central" in line.lower())), None)
+        if not diagnostic:
+            raise
+        REPORT["commands"][-1].update(failureReason="maven-central-http-429",
+                                      failureDiagnostic=diagnostic[:2048])
+        (directory / "isolated-maven-settings.xml").write_text(MAVEN_SETTINGS, encoding="utf-8")
+        run(directory, "mvn", "-B", "-s", "isolated-maven-settings.xml", "verify")
+
 def render(source, destination):
     text = source.read_text(encoding="utf-8")
     text = re.sub(r"@([A-Za-z][A-Za-z0-9]*)@", lambda m: VALUES[m[1]], text)
@@ -112,6 +136,8 @@ def configuration_probes(language, tool, directory):
         raise ValueError("Unsupported configuration consumer")
     checks = []
     for name, staged_name, command, invalid in specs:
+        if tool == "maven" and (directory / "isolated-maven-settings.xml").is_file():
+            command = (*command[:2], "-s", "isolated-maven-settings.xml", *command[2:])
         source = SAMPLES / language / name if SOURCE == "sample" and (SAMPLES / language / name).is_file() else TEMPLATES / language / name
         staged = directory / staged_name
         rendered = re.sub(r"@([A-Za-z][A-Za-z0-9]*)@", lambda m: VALUES[m[1]], source.read_text(encoding="utf-8"))
@@ -394,7 +420,7 @@ def jvm_sample(language, tool, directory):
         require_junit_reports(directory / "build/test-results/test")
         coverage = directory / "build/reports/jacoco/test/jacocoTestReport.xml"
     else:
-        run(directory, "mvn", "-B", "verify")
+        maven_verify(directory)
         require_junit_reports(directory / "target/surefire-reports")
         coverage = directory / "target/site/jacoco/jacoco.xml"
     if not coverage.is_file() or ET.parse(coverage).getroot().tag != "report":

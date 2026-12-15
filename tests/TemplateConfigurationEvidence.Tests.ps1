@@ -184,6 +184,26 @@ Describe 'Template configuration consumer evidence' {
     }}
 
 Describe 'C++ configuration consumer boundaries' {
+    It 'resolves vcpkg from PATH when the installation root is unset' {
+        InModuleScope TemplateConfigurationEvidence -Parameters @{ root=(Split-Path -Parent $PSScriptRoot); scratch=$TestDrive } {
+            param($root,$scratch)
+            $paths = @{ RepositoryRoot=$root; ScratchRoot=$scratch }
+            $script:vcpkgTool = (Get-Process -Id $PID).Path
+            $previous = $env:VCPKG_INSTALLATION_ROOT
+            try {
+                $env:VCPKG_INSTALLATION_ROOT = $null
+                Mock Get-Command { [pscustomobject]@{ Source=$script:vcpkgTool } } -ParameterFilter { $Name -eq 'vcpkg' }
+                Mock Invoke-ConfigurationConsumerProcess {
+                    if ($Arguments -contains 'version') { return [pscustomobject]@{ ExitCode=0; Output='fixture'; Error='' } }
+                    $manifest = Get-Content (Join-Path $WorkingDirectory 'vcpkg.json') -Raw | ConvertFrom-Json
+                    [pscustomobject]@{ ExitCode=($manifest.name -eq 'sample' ? 0 : 1); Output=''; Error='' }
+                }
+                (Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/vcpkg.json').metrics.consumerAssertionsPassed | Should -Be 2
+                Should -Invoke Get-Command -Times 1 -Exactly -ParameterFilter { $Name -eq 'vcpkg' }
+            }
+            finally { $env:VCPKG_INSTALLATION_ROOT = $previous }
+        }
+    }
     It 'validates clang format and tidy output and rejects failed consumers' {
         InModuleScope TemplateConfigurationEvidence -Parameters @{ root=(Split-Path -Parent $PSScriptRoot); scratch=$TestDrive; tool=(Get-Process -Id $PID).Path } {
             param($root,$scratch,$tool)
