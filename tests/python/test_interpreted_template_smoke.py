@@ -155,7 +155,7 @@ class InterpretedSmokeTests(unittest.TestCase):
 
     def test_non_toml_configuration_requires_one_successful_consumer(self):
         smoke.apply(self.root, "shellScript", ".shellcheckrc")
-        command = ["shellcheck", "--rcfile=.shellcheckrc", "sample.sh"]
+        command = ["shellcheck", "sample.sh"]
         smoke.REPORT["configurationChecks"] = []
         smoke.REPORT["commands"] = [{"arguments": command, "exitCode": 0}]
         smoke.record_configuration(self.root, "shellScript", ".shellcheckrc", command)

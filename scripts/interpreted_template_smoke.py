@@ -157,6 +157,8 @@ def rust_sample(root):
     apply(root, "rust", "rustfmt.toml")
     write(root, "Cargo.toml", '[package]\nname = "sample"\nversion = "0.1.0"\nedition = "2021"\n')
     write(root, "src/lib.rs", "pub fn add(left: i32, right: i32) -> i32 {\n    left + right\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn adds() {\n        assert_eq!(super::add(20, 22), 42);\n    }\n}\n")
+    source = root / "src/lib.rs"
+    source.write_bytes(source.read_bytes().replace(b"\n", b"\r\n"))
     format_command = ["cargo", "fmt", "--check", "--", "--config-path", "rustfmt.toml"]
     run(root, *format_command)
     record_configuration(root, "rust", "rustfmt.toml", format_command)
@@ -194,7 +196,7 @@ def shell_sample(root):
     write(root, "test.sh", '#!/usr/bin/env bash\nset -euo pipefail\n\n# shellcheck source=sample.sh\nsource ./sample.sh\n[[ "$(add 20 22)" == 42 ]]\n')
     run(root, "bash", "-n", "sample.sh")
     run(root, "bash", "-n", "test.sh")
-    lint_command = ["shellcheck", "--rcfile=.shellcheckrc", "-x", "sample.sh", "test.sh"]
+    lint_command = ["shellcheck", "-x", "sample.sh", "test.sh"]
     run(root, *lint_command)
     record_configuration(root, "shellScript", ".shellcheckrc", lint_command)
     run(root, "bash", "test.sh")

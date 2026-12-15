@@ -491,6 +491,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - { language: c, tool: cmake, os: windows-2022, source: template }

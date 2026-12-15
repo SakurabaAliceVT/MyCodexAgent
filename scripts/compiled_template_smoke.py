@@ -255,7 +255,7 @@ def main():
         sys.stdout.reconfigure(errors="replace")
     parser = argparse.ArgumentParser()
     parser.add_argument("language", choices=["c", "cpp", "cSharp", "java", "kotlin"])
-    parser.add_argument("--tool", choices=["gradle", "maven"], default="gradle")
+    parser.add_argument("--tool", choices=["gradle", "maven", "cmake", "dotnet"], default="gradle")
     parser.add_argument("--source", choices=["template", "sample"], default="template")
     parser.add_argument("--evidence-dir", type=Path)
     args = parser.parse_args()
