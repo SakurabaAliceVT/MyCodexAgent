@@ -28,6 +28,10 @@ VALUES = dict(projectName="sample", groupId="org.mycodexagent", artifactId="samp
               ktlintPluginVersion="12.1.2", ktlintVersion="1.3.1", coroutinesTestVersion="1.9.0",
               vcpkgBaseline="0" * 40)
 
+INVALID_CHECKSTYLE = (b'<?xml version="1.0"?>\n'
+                      b'<!DOCTYPE module PUBLIC "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN" '
+                      b'"https://checkstyle.org/dtds/configuration_1_3.dtd">\n'
+                      b'<module name="Checker"><module name="MYCODEX_CONFIG_PROBE"/></module>')
 
 def render(source, destination):
     text = source.read_text(encoding="utf-8")
@@ -42,12 +46,13 @@ def configuration(language, name):
     return sample if SOURCE == "sample" and sample.is_file() else TEMPLATES / language / name
 
 
-def run(directory, *command):
+def run(directory, *command, expect_failure=False, record=True):
     print("+", *command, flush=True)
     executable = shutil.which(command[0])
     if executable is None:
         raise FileNotFoundError(f"Required tool is unavailable: {command[0]}")
     environment = os.environ.copy()
+    environment.update(DOTNET_COVERAGE_TELEMETRY_OPTOUT="1", DOTNET_COVERAGE_NOLOGO="1")
     if command[0] == "dotnet":
         environment.update(DOTNET_GENERATE_ASPNET_CERTIFICATE="false",
                            DOTNET_CLI_HOME=str(directory / ".dotnet-home"),
@@ -57,8 +62,86 @@ def run(directory, *command):
                             stderr=subprocess.STDOUT, text=True, errors="replace", timeout=900,
                             env=environment)
     print(result.stdout, flush=True)
-    REPORT["commands"].append({"arguments": list(command), "exitCode": result.returncode})
-    result.check_returncode()
+    if expect_failure:
+        if result.returncode == 0:
+            raise RuntimeError("Invalid configuration was accepted by its consumer")
+    else:
+        if record:
+            REPORT["commands"].append({"arguments": list(command), "exitCode": result.returncode})
+        result.check_returncode()
+    return result
+
+
+def configuration_probes(language, tool, directory):
+    """Prove each staged configuration is read by its actual consumer using a rejection control."""
+    if tool == "cmake":
+        specs = [("CMakeLists.txt", "CMakeLists.txt",
+                  ("cmake", "--preset", "windows-msvc-x64", "-DCMAKE_EXE_LINKER_FLAGS=/PROFILE"),
+                  b'\nmessage(FATAL_ERROR "MYCODEX_CONFIG_PROBE")\n')]
+    elif tool == "dotnet":
+        specs = [
+            ("Directory.Build.props", "Directory.Build.props",
+             ("dotnet", "msbuild", "Tests/Sample.Tests.csproj", "-getProperty:Nullable,ImplicitUsings,Deterministic,EnableNETAnalyzers,AnalysisLevel,AllowUnsafeBlocks,TreatWarningsAsErrors"), b"<Project>"),
+            ("Directory.Build.targets", "Directory.Build.targets",
+             ("dotnet", "msbuild", "Tests/Sample.Tests.csproj", "-getProperty:CollectCoverage,CoverletOutputFormat,Threshold,ThresholdType,ThresholdStat"), b"<Project>"),
+            ("global.json", "global.json", ("dotnet", "--version"),
+             b'{"sdk":{"version":"99.0.999","rollForward":"disable"}}'),
+        ]
+        if SOURCE == "sample":
+            specs.append(("VerificationSample.csproj", "SampleApp/VerificationSample.csproj",
+                          ("dotnet", "msbuild", "SampleApp/VerificationSample.csproj", "-getProperty:TargetFramework"), b"<Project>"))
+    elif tool == "gradle":
+        specs = [
+            ("build.gradle.kts", "build.gradle.kts", ("gradle", "--no-daemon", "help"),
+             b'\nthrow GradleException("MYCODEX_CONFIG_PROBE")\n'),
+            ("gradle.properties", "gradle.properties", ("gradle", "--no-daemon", "help"),
+             b"\norg.gradle.java.home=MYCODEX_CONFIG_PROBE\n"),
+        ]
+        if language == "java":
+            specs.append(("config/checkstyle/checkstyle.xml", "config/checkstyle/checkstyle.xml",
+                          ("gradle", "--no-daemon", "checkstyleMain"), INVALID_CHECKSTYLE))
+        else:
+            specs.append(("detekt.yml", "detekt.yml", ("gradle", "--no-daemon", "detekt"),
+                          b"MYCODEX_CONFIG_PROBE: [ }\n"))
+    elif tool == "maven":
+        specs = [("pom.xml", "pom.xml", ("mvn", "-B", "validate"), b"<project>")]
+        if language == "java":
+            specs.append(("config/checkstyle/checkstyle.xml", "config/checkstyle/checkstyle.xml",
+                          ("mvn", "-B", "checkstyle:check"), INVALID_CHECKSTYLE))
+    else:
+        raise ValueError("Unsupported configuration consumer")
+    checks = []
+    for name, staged_name, command, invalid in specs:
+        source = SAMPLES / language / name if SOURCE == "sample" and (SAMPLES / language / name).is_file() else TEMPLATES / language / name
+        staged = directory / staged_name
+        rendered = re.sub(r"@([A-Za-z][A-Za-z0-9]*)@", lambda m: VALUES[m[1]], source.read_text(encoding="utf-8"))
+        actual = staged.read_text(encoding="utf-8")
+        if not (actual.startswith(rendered) if tool == "cmake" and SOURCE == "template" else actual == rendered):
+            raise RuntimeError(f"Staged configuration differs from source: {name}")
+        original = staged.read_bytes()
+        positive = run(directory, *command, record=False)
+        if tool == "dotnet" and name == "global.json" and positive.stdout.strip() != json.loads(actual)["sdk"]["version"]:
+            raise RuntimeError("Selected .NET SDK differs from global.json")
+        if tool == "dotnet" and name in ("Directory.Build.props", "Directory.Build.targets"):
+            properties = json.loads(positive.stdout)["Properties"]
+            expected = {element.tag: element.text for element in ET.fromstring(actual).findall("./PropertyGroup/*")}
+            if any(properties.get(key) != value for key, value in expected.items()):
+                raise RuntimeError(f"MSBuild did not apply {name}")
+        try:
+            staged.write_bytes(invalid)
+            negative = run(directory, *command, expect_failure=True, record=False)
+        finally:
+            staged.write_bytes(original)
+        diagnostic = next((line for line in negative.stdout.splitlines()
+                           if Path(name).name.lower() in line.lower() or "mycodex_config_probe" in line.lower()), "")
+        if not diagnostic:
+            raise RuntimeError(f"Consumer failure did not identify the altered configuration: {name}")
+        checks.append({"path": source.relative_to(ROOT).as_posix(),
+                       "sha256": hashlib.sha256(source.read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
+                       "stagedPath": staged_name, "arguments": list(command), "positiveExitCode": positive.returncode,
+                       "negativeExitCode": negative.returncode, "diagnostic": diagnostic.strip()})
+    report = directory / "compiled-configuration-probes.json"
+    report.write_text(json.dumps(checks, indent=2), encoding="utf-8")
 
 
 def require_junit_reports(directory):
@@ -99,6 +182,79 @@ def record_cmake_preset(directory, language, source):
     }), encoding="utf-8")
 
 
+def native_coverage_tool():
+    """Locate the coverage console installed with Visual Studio 2022 Enterprise."""
+    locator = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
+    result = subprocess.run([str(locator), "-latest", "-products", "*", "-version", "[17.0,18.0)",
+                             "-property", "installationPath"], capture_output=True, text=True,
+                            errors="replace", timeout=60, check=True)
+    installation = result.stdout.strip()
+    if not installation:
+        raise RuntimeError("Visual Studio 2022 is unavailable for native coverage")
+    tool = Path(installation) / "Common7/IDE/Extensions/Microsoft/CodeCoverage.Console/Microsoft.CodeCoverage.Console.exe"
+    if not tool.is_file():
+        raise FileNotFoundError(f"Visual Studio native coverage console is unavailable: {tool}")
+    return tool
+
+
+def native_coverage(language, directory):
+    """Instrument the built test and bind its source-specific Cobertura report."""
+    extension = "c" if language == "c" else "cpp"
+    source = SAMPLES / language / "tests" / ("test." + extension)
+    staged = directory / "tests" / ("test." + extension)
+    if source.read_bytes() != staged.read_bytes():
+        raise RuntimeError("Native test source differs from its sample")
+    target = "sample_test" if SOURCE == "template" else f"{language}_template_test"
+    executable = directory / "out/build/windows-msvc-x64/Debug" / (target + ".exe")
+    tool = native_coverage_tool()
+    run(directory, str(tool), "instrument", str(executable))
+    report = directory / "native-coverage.cobertura.xml"
+    run(directory, str(tool), "collect", "--output", str(report), "--output-format", "cobertura", str(executable))
+    root = ET.parse(report).getroot()
+    classes = [item for item in root.findall(".//class")
+               if Path(item.get("filename", "")).resolve() == staged.resolve()]
+    if root.tag != "coverage" or len(classes) != 1:
+        raise RuntimeError("Missing or duplicate native test source coverage")
+    lines = classes[0].findall("./lines/line")
+    methods = classes[0].findall("./methods/method")
+    covered_lines = sum(int(line.get("hits", "0")) > 0 for line in lines)
+    covered_methods = sum(any(int(line.get("hits", "0")) > 0 for line in method.findall("./lines/line"))
+                          for method in methods)
+    if not lines or covered_lines != len(lines) or not methods or covered_methods != len(methods):
+        raise RuntimeError("Incomplete native test source coverage")
+    REPORT["coveredSources"] = [{"path": source.relative_to(ROOT).as_posix(),
+                                 "sha256": hashlib.sha256(source.read_bytes().replace(b"\r\n", b"\n")).hexdigest()}]
+    REPORT["metrics"].update(coverageLinesCovered=covered_lines, coverageLinesTotal=len(lines),
+                             coverageMethodsCovered=covered_methods, coverageMethodsTotal=len(methods))
+
+
+def cmake_source_coverage(language, directory):
+    """Measure execution of the supported CMake command inventory from CMake's JSON trace."""
+    source = TEMPLATES / language / "CMakeLists.txt"
+    inventory = {}
+    for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        match = re.fullmatch(r"\s*(cmake_minimum_required|project|set)\([^()]*\)\s*", line, re.IGNORECASE)
+        if not match:
+            raise RuntimeError("CMake source contains commands outside the measured inventory")
+        inventory[number] = match[1].lower()
+    if not inventory:
+        raise RuntimeError("Empty CMake source inventory")
+    staged = directory / "CMakeLists.txt"
+    trace = directory / "cmake-config-trace.jsonl"
+    run(directory, "cmake", "--preset", "windows-msvc-x64", "-DCMAKE_EXE_LINKER_FLAGS=/PROFILE",
+        f"--trace-source={staged}", "--trace-format=json-v1", f"--trace-redirect={trace}", record=False)
+    records = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
+    observed = {(entry["line"], entry["cmd"].lower()) for entry in records
+                if "cmd" in entry and Path(entry["file"]).resolve() == staged.resolve()}
+    if not all(item in observed for item in inventory.items()):
+        raise RuntimeError("CMake trace did not execute every source command")
+    REPORT["cmakeSourceCoverage"] = {"path": source.relative_to(ROOT).as_posix(),
+        "sha256": hashlib.sha256(source.read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
+        "statementsCovered": len(inventory), "statementsTotal": len(inventory)}
+
+
 def cmake_sample(language, directory):
     for name in ("CMakeLists.txt", "CMakePresets.json"):
         render(configuration(language, name), directory / name)
@@ -113,7 +269,7 @@ def cmake_sample(language, directory):
                          "  add_test(NAME sample_assertion COMMAND sample_test)\nendif()\n")
     run(directory, "cmake", "--list-presets")
     if os.name == "nt":
-        run(directory, "cmake", "--preset", "windows-msvc-x64")
+        run(directory, "cmake", "--preset", "windows-msvc-x64", "-DCMAKE_EXE_LINKER_FLAGS=/PROFILE")
         record_cmake_preset(directory, language, configuration(language, "CMakePresets.json"))
         run(directory, "cmake", "--build", "--preset", "windows-msvc-x64-debug")
         run(directory, "ctest", "--preset", "windows-msvc-x64-debug", "--output-junit", str(directory / "Test.xml"), "--no-tests=error")
@@ -128,6 +284,10 @@ def cmake_sample(language, directory):
     if count < 1 or int(root.get("failures", "0")) or int(root.get("errors", "0")):
         raise RuntimeError("CTest did not pass any tests")
     REPORT["metrics"]["testsExecuted"] = count
+    if os.name == "nt":
+        native_coverage(language, directory)
+        if SOURCE == "template":
+            cmake_source_coverage(language, directory)
 
 
 def dotnet_sample(directory):
@@ -245,8 +405,9 @@ def jvm_sample(language, tool, directory):
         REPORT["metrics"][kind + "Covered"] = int(counter.get("covered", "0"))
         REPORT["metrics"][kind + "Total"] = int(counter.get("covered", "0")) + int(counter.get("missed", "0"))
     source = next((SAMPLES / language / "src/main").rglob("VerificationSample.*"))
+    # Text source identity uses UTF-8 bytes with CRLF normalized to LF.
     REPORT["coveredSources"] = [{"path": source.relative_to(ROOT).as_posix(),
-                                 "sha256": hashlib.sha256(source.read_bytes()).hexdigest()}]
+                                 "sha256": hashlib.sha256(source.read_bytes().replace(b"\r\n", b"\n")).hexdigest()}]
 
 
 def main():
@@ -285,6 +446,7 @@ def main():
                     dotnet_sample(directory)
                 else:
                     jvm_sample(args.language, args.tool, directory)
+                configuration_probes(args.language, REPORT["tool"], directory)
                 REPORT["status"] = "passed"
             finally:
                 if evidence:
@@ -292,7 +454,8 @@ def main():
                                     "**/reports/spotbugs/*.xml",
                                     "**/*.dump", "**/*.dumpstream",
                                     "**/jacoco.xml", "**/jacocoTestReport.xml", "**/Test.xml",
-                                    "**/cmake-cache-selection.json"):
+                                    "**/cmake-cache-selection.json", "**/native-coverage.cobertura.xml",
+                                    "**/compiled-configuration-probes.json", "**/cmake-config-trace.jsonl"):
                         for source in directory.glob(pattern):
                             relative = source.relative_to(directory)
                             target = evidence / relative

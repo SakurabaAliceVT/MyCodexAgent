@@ -1,6 +1,11 @@
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '../scripts/InterpretedTemplateArtifact.psm1') -Force
     $script:contract = Join-Path $PSScriptRoot '../docs/verification/templateVerificationContracts.csv'
+    function Get-FixtureTextHash([string]$Path) {
+        $bytes = [IO.File]::ReadAllBytes($Path)
+        $text = [Text.Encoding]::UTF8.GetString($bytes).Replace("`r`n", "`n")
+        [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
+    }
 }
 Describe 'Interpreted template artifact import' {
     BeforeEach {
@@ -17,7 +22,7 @@ Describe 'Interpreted template artifact import' {
             go=@('gofmt -l sample.go sample_test.go','go vet ./...','go test -coverprofile=coverage.out ./...','go tool cover -func=coverage.out','pwsh -NoProfile -File coverage.ps1')
             rust=@('cargo fmt --check -- --config-path rustfmt.toml','cargo clippy --all-targets --all-features -- -D warnings','pwsh -NoProfile -File coverage.ps1','cargo llvm-cov --json --output-path coverage.json')
             lua=@('stylua --config-path stylua.toml --check sample.lua test.lua','luacheck --config .luacheckrc sample.lua test.lua','lua test.lua')
-            shellScript=@('bash -n sample.sh','bash -n test.sh','shellcheck --rcfile=.shellcheckrc -x sample.sh test.sh','bash test.sh')
+            shellScript=@('bash -n sample.sh','bash -n test.sh','shellcheck -x sample.sh test.sh','bash test.sh')
             sql=@('flyway -configFiles=flyway.conf -url=test migrate','flyway -configFiles=flyway.conf -url=test validate','flyway -configFiles=flyway.conf -url=test info')
             powerShell=@('pwsh -NoProfile -File verify.ps1 -SettingsPath PSScriptAnalyzerSettings.psd1')
         }
@@ -32,8 +37,9 @@ Describe 'Interpreted template artifact import' {
                 if ($target -eq 'coverage.ps1') { continue }
                 $path = "templates/languages/$language/$target"
                 $index = [Array]::FindIndex([string[]]$commands[$language], [Predicate[string]]{ param($command) $command.Contains($target) })
+                if ($language -eq 'shellScript') { $index = 2 }
                 if ($index -lt 0) { $index = 0 }
-                $data.configurationChecks += @{ path=$path; sha256=(Get-FileHash (Join-Path (Split-Path -Parent $PSScriptRoot) $path) -Algorithm SHA256).Hash.ToLowerInvariant(); commandIndex=$index; syntaxParsed=$true; assertionsPassed=1 }
+                $data.configurationChecks += @{ path=$path; sha256=Get-FixtureTextHash (Join-Path (Split-Path -Parent $PSScriptRoot) $path); commandIndex=$index; syntaxParsed=$true; assertionsPassed=1; invalidConfigProbe=@{ arguments=$data.commands[$index].arguments; exitCode=2; output="invalid configuration" } }
             }
             $rawFiles = switch ($language) {
                 'python' { @{ 'coverage.json'='{"totals":{"num_statements":1,"missing_lines":0,"missing_branches":0}}'; 'results.xml'='<testsuite><testcase name="test"/></testsuite>' } }
@@ -45,7 +51,7 @@ Describe 'Interpreted template artifact import' {
             if ($language -in @('go','rust')) {
                 $path = "templates/languages/$language/coverage.ps1"
                 $data.commands += @{ exitCode=0; arguments=@('pwsh','-NoProfile','-File','verify-coverage.ps1','-Language',$language,'-TestPath','InterpretedCoverage.Tests.ps1') }
-                $data.scriptCoverageChecks = @(@{ path=$path; sha256=(Get-FileHash (Join-Path (Split-Path -Parent $PSScriptRoot) $path) -Algorithm SHA256).Hash.ToLowerInvariant(); commandIndex=$data.commands.Count-1 })
+                $data.scriptCoverageChecks = @(@{ path=$path; sha256=Get-FixtureTextHash (Join-Path (Split-Path -Parent $PSScriptRoot) $path); commandIndex=$data.commands.Count-1 })
                 $rawFiles['coverage.xml'] = '<report><package><sourcefile name="coverage.ps1"/></package><counter type="INSTRUCTION" covered="2" missed="0"/><counter type="LINE" covered="2" missed="0"/><counter type="METHOD" covered="1" missed="0"/></report>'
                 $rawFiles['results.xml'] = '<test-results total="2" errors="0" failures="0" skipped="0" not-run="0" invalid="0" inconclusive="0"/>'
             }
@@ -80,12 +86,106 @@ Describe 'Interpreted template artifact import' {
         $data | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
         { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw '*configuration check*'
     }
+    It 'rejects a configuration probe that did not fail or used another command' {
+        $file = Join-Path $root 'interpreted-template-12345-2-rust/report.json'
+        $original = Get-Content $file -Raw
+        foreach ($mutation in @('success','different-command','no-diagnostic')) {
+            $data = $original | ConvertFrom-Json -AsHashtable
+            $probe = $data.configurationChecks[0].invalidConfigProbe
+            switch ($mutation) {
+                success { $probe.exitCode = 0 }
+                different-command { $probe.arguments = @('other') }
+                no-diagnostic { $probe.output = 'ok' }
+            }
+            $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+            { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw '*negative control failed*'
+        }
+    }
+
+    It 'rejects malformed script evidence for <mutation>' -ForEach @(
+        @{ mutation='missing-report'; expected='*Missing script coverage report*' }
+        @{ mutation='command'; expected='*Script coverage command mismatch*' }
+        @{ mutation='source'; expected='*Invalid script coverage source*' }
+        @{ mutation='count'; expected='*Invalid script test count*' }
+        @{ mutation='failed'; expected='*Failed script tests*' }
+        @{ mutation='counter'; expected='*Missing script coverage counter*' }
+        @{ mutation='contract'; expected='*Unsupported script coverage contract*' }
+    ) {
+        $dir = Join-Path $root 'interpreted-template-12345-2-go'
+        $file = Join-Path $dir 'report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        if ($mutation -eq 'missing-report') { $data.rawReports = @($data.rawReports | Where-Object path -ne 'coverage.xml') }
+        if ($mutation -eq 'command') { $data.scriptCoverageChecks[0].commandIndex = -1 }
+        if ($mutation -eq 'contract') {
+            $contracts = @(Import-Csv $script:contract)
+            ($contracts | Where-Object path -eq 'templates/languages/go/coverage.ps1').required_metrics = 'unsupported'
+            $contractFile = Join-Path $root 'invalid-script-contract.csv'
+            $contracts | Export-Csv $contractFile -Encoding utf8
+            $script:parameters.ContractPath = $contractFile
+        }
+        if ($mutation -in @('source','count','failed','counter')) {
+            $name = if ($mutation -in @('source','counter')) { 'coverage.xml' } else { 'results.xml' }
+            $raw = Join-Path $dir $name
+            $xml = switch ($mutation) {
+                source { '<report><package><sourcefile name="other.ps1"/></package></report>' }
+                counter { '<report><package><sourcefile name="coverage.ps1"/></package></report>' }
+                count { '<test-results total="0"/>' }
+                failed { '<test-results total="1" errors="1"/>' }
+            }
+            [IO.File]::WriteAllText($raw, $xml)
+            ($data.rawReports | Where-Object path -eq $name).sha256 = (Get-FileHash $raw -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw $expected
+    }
+
+    It 'removes replaced failures and retains unrelated failures' {
+        $script:parameters.Report.failures = @(@{ Path='templates/languages/python/pyproject.toml' }, @{ Path='other' })
+        $result = Merge-InterpretedTemplateEvidence @parameters
+        @($result.failures | Where-Object Path -eq 'templates/languages/python/pyproject.toml').Count | Should -Be 0
+        @($result.failures | Where-Object Path -eq 'other').Count | Should -Be 1
+    }
+
+    It 'leaves an unsupported verification method unverified' {
+        $contracts = @(Import-Csv $script:contract)
+        ($contracts | Where-Object path -eq 'templates/languages/python/pyproject.toml').method_id = 'unsupported'
+        $contractFile = Join-Path $root 'unsupported-method.csv'
+        $contracts | Export-Csv $contractFile -Encoding utf8
+        $script:parameters.ContractPath = $contractFile
+        $result = Merge-InterpretedTemplateEvidence @parameters
+        @($result.results | Where-Object path -eq 'templates/languages/python/pyproject.toml').Count | Should -Be 0
+    }
+
     It 'rejects mismatched script coverage source hashes' {
         $file = Join-Path $root 'interpreted-template-12345-2-go/report.json'
         $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
         $data.scriptCoverageChecks[0].sha256 = '0' * 64
         $data | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
         { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw '*Script coverage source mismatch*'
+    }
+    It 'accepts exact source-byte hashes as well as normalized text hashes' {
+        $file = Join-Path $root 'interpreted-template-12345-2-lua/report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        foreach ($check in $data.configurationChecks) {
+            $source = Join-Path (Split-Path -Parent $PSScriptRoot) $check.path
+            $check.sha256 = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+        $data | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
+        $result = Merge-InterpretedTemplateEvidence @parameters
+        @($result.results | Where-Object path -eq 'templates/languages/lua/.luacheckrc').Count | Should -Be 1
+    }
+    It 'requires the supported ShellCheck invocation for automatic configuration discovery' {
+        $file = Join-Path $root 'interpreted-template-12345-2-shellScript/report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $result = Merge-InterpretedTemplateEvidence @parameters
+        @($result.results | Where-Object path -eq 'templates/languages/shellScript/.shellcheckrc').Count | Should -Be 1
+        $data.configurationChecks[0].commandIndex = 0
+        $data | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
+        { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw '*configuration check*'
+        $data.configurationChecks[0].commandIndex = 2
+        $data.commands[2].arguments = @('shellcheck','-x','other.sh')
+        $data | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
+        { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw '*Required interpreted command missing*'
     }
     It 'rejects incomplete script instructions with a matching raw hash' {
         $dir = Join-Path $root 'interpreted-template-12345-2-rust'

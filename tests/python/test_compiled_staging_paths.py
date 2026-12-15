@@ -80,6 +80,7 @@ class CompiledConsumerPathsTests(unittest.TestCase):
             with patch.object(smoke.sys, "argv", ["smoke", language]), \
                     patch.object(smoke.shutil, "which", return_value="tool"), \
                     patch.object(smoke.subprocess, "run", return_value=version), \
+                    patch.object(smoke, "configuration_probes"), \
                     patch.object(smoke, function) as stage, contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(smoke.main(), 0)
                 stage.assert_called_once()
@@ -123,6 +124,7 @@ class CompiledConsumerPathsTests(unittest.TestCase):
                 patch.object(smoke.sys, "argv", ["smoke", "c"]), \
                 patch.object(smoke.shutil, "which", return_value="cmake"), \
                 patch.object(smoke.subprocess, "run", return_value=version), \
+                patch.object(smoke, "configuration_probes"), \
                 patch.object(smoke, "cmake_sample"):
             self.assertEqual(smoke.main(), 0)
         self.assertEqual(output.options, {"errors": "replace"})

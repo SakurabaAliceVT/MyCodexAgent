@@ -37,7 +37,7 @@ function Merge-InterpretedTemplateEvidence {
         go=@('gofmt -l sample.go sample_test.go','go vet ./...','go test -coverprofile=coverage.out ./...','go tool cover -func=coverage.out','pwsh -NoProfile -File coverage.ps1')
         rust=@('cargo fmt --check -- --config-path rustfmt.toml','cargo clippy --all-targets --all-features -- -D warnings','pwsh -NoProfile -File coverage.ps1','cargo llvm-cov --json --output-path coverage.json')
         lua=@('stylua --config-path stylua.toml --check sample.lua test.lua','luacheck --config .luacheckrc sample.lua test.lua','lua test.lua')
-        shellScript=@('bash -n sample.sh','bash -n test.sh','shellcheck --rcfile=.shellcheckrc -x sample.sh test.sh','bash test.sh')
+        shellScript=@('bash -n sample.sh','bash -n test.sh','shellcheck -x sample.sh test.sh','bash test.sh')
         sql=@('flyway -configFiles=flyway.conf')
         powerShell=@('pwsh -NoProfile -File verify.ps1')
     }
@@ -115,8 +115,10 @@ function Merge-InterpretedTemplateEvidence {
                     if ($name -notin $rawNames) { throw "Missing script coverage report: $language/$name" }
                 }
                 $checks = @($consumer.scriptCoverageChecks | Where-Object { $_.path -ceq $path })
-                $sourceHash = (Get-FileHash -LiteralPath (Join-Path ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))) $path) -Algorithm SHA256).Hash.ToLowerInvariant()
-                if ($checks.Count -ne 1 -or $checks[0].sha256 -cne $sourceHash) { throw "Script coverage source mismatch: $path" }
+                $sourceBytes = [IO.File]::ReadAllBytes((Join-Path ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))) $path))
+                $normalizedBytes = [Text.Encoding]::UTF8.GetBytes([Text.Encoding]::UTF8.GetString($sourceBytes).Replace("`r`n", "`n"))
+                $sourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($normalizedBytes)).ToLowerInvariant()
+                if ($checks.Count -ne 1 -or $checks[0].sha256 -cnotin @($sourceHash, (Get-FileHash -LiteralPath (Join-Path ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))) $path) -Algorithm SHA256).Hash.ToLowerInvariant())) { throw "Script coverage source mismatch: $path" }
                 $index = $checks[0].commandIndex
                 if (($index -isnot [int] -and $index -isnot [long]) -or $index -lt 0 -or $index -ge $commands.Count -or
                     ($commands[$index].arguments -join ' ') -cnotlike "*-File verify-coverage.ps1 -Language $language -TestPath *InterpretedCoverage.Tests.ps1") {
@@ -166,12 +168,22 @@ function Merge-InterpretedTemplateEvidence {
             $check = $checks[0]
             $index = $check.commandIndex
             $repositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-            $sourceHash = (Get-FileHash -LiteralPath (Join-Path $repositoryRoot $path) -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($check.sha256 -cne $sourceHash -or $check.syntaxParsed -isnot [bool] -or -not $check.syntaxParsed -or
+            $sourceBytes = [IO.File]::ReadAllBytes((Join-Path $repositoryRoot $path))
+            $normalizedBytes = [Text.Encoding]::UTF8.GetBytes([Text.Encoding]::UTF8.GetString($sourceBytes).Replace("`r`n", "`n"))
+            $sourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($normalizedBytes)).ToLowerInvariant()
+            if ($check.sha256 -cnotin @($sourceHash, (Get-FileHash -LiteralPath (Join-Path $repositoryRoot $path) -Algorithm SHA256).Hash.ToLowerInvariant()) -or $check.syntaxParsed -isnot [bool] -or -not $check.syntaxParsed -or
                 $check.assertionsPassed -ne 1 -or ($index -isnot [int] -and $index -isnot [long]) -or
                 $index -lt 0 -or $index -ge $commands.Count -or $commands[$index].exitCode -ne 0 -or
-                ($commands[$index].arguments -join ' ') -cnotlike "*$([IO.Path]::GetFileName($path))*") {
+                ($language -cne 'shellScript' -and ($commands[$index].arguments -join ' ') -cnotlike "*$([IO.Path]::GetFileName($path))*") -or
+                ($language -ceq 'shellScript' -and ($path -cne 'templates/languages/shellScript/.shellcheckrc' -or
+                    ($commands[$index].arguments -join ' ') -cne 'shellcheck -x sample.sh test.sh'))) {
                 throw "Interpreted configuration check does not match its source and consumer: $path"
+            }
+            $probe = $check.invalidConfigProbe
+            if (-not $probe -or ($probe.exitCode -isnot [int] -and $probe.exitCode -isnot [long]) -or $probe.exitCode -le 0 -or
+                (@($probe.arguments) -join [char]0) -cne (@($commands[$index].arguments) -join [char]0) -or
+                [string]$probe.output -notmatch '(?i)error|invalid|failed|parse|unknown|unsupported') {
+                throw "Interpreted configuration negative control failed: $path"
             }
             $metrics = [ordered]@{ syntaxParsePassed=[int]$check.syntaxParsed; consumerLoadPassed=1; consumerAssertionsPassed=[int]$check.assertionsPassed; consumerAssertionsFailed=0 }
             $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($path))).ToLowerInvariant()

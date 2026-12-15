@@ -25,6 +25,25 @@ class InterpretedSmokeTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_configuration_identity_normalizes_checkout_line_endings(self):
+        templates = self.root / "templates"
+        source = templates / "shellScript/.shellcheckrc"
+        source.parent.mkdir(parents=True)
+        applied = self.root / ".shellcheckrc"
+        command = ["shellcheck", "--rcfile=.shellcheckrc"]
+        smoke.REPORT["commands"] = [{"arguments": command, "exitCode": 0}]
+        smoke.REPORT["configurationChecks"] = []
+        hashes = []
+        with patch.object(smoke, "ROOT", self.root), patch.object(smoke, "TEMPLATES", templates), \
+                patch.object(smoke, "probe_configuration", return_value={"exitCode": 2}):
+            for content in (b"shell=bash\n", b"shell=bash\r\n", b"shell=sh\n"):
+                source.write_bytes(content)
+                applied.write_bytes(content)
+                smoke.record_configuration(self.root, "shellScript", ".shellcheckrc", command)
+                hashes.append(smoke.REPORT["configurationChecks"][-1]["sha256"])
+        self.assertEqual(hashes[0], hashes[1])
+        self.assertNotEqual(hashes[0], hashes[2])
+
     def test_apply_records_real_template(self):
         smoke.apply(self.root, "python", "pyproject.toml")
         self.assertEqual((self.root / "pyproject.toml").read_bytes(),
@@ -147,11 +166,33 @@ class InterpretedSmokeTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Missing or duplicate"):
             smoke.record_configuration(self.root, "python", "pyproject.toml", command)
         smoke.REPORT["commands"].append({"arguments": command, "exitCode": 0})
-        smoke.record_configuration(self.root, "python", "pyproject.toml", command)
+        with patch.object(smoke, "probe_configuration", return_value={"exitCode": 2}):
+            smoke.record_configuration(self.root, "python", "pyproject.toml", command)
         self.assertTrue(smoke.REPORT["configurationChecks"][0]["syntaxParsed"])
         (self.root / "pyproject.toml").write_text("changed", encoding="utf-8")
         with self.assertRaisesRegex(RuntimeError, "differs"):
             smoke.record_configuration(self.root, "python", "pyproject.toml", command)
+
+    def test_invalid_configuration_probe_restores_source(self):
+        smoke.apply(self.root, "rust", "rustfmt.toml")
+        config = self.root / "rustfmt.toml"
+        original = config.read_bytes()
+        def reject(*args, **kwargs):
+            self.assertEqual(config.read_text(), smoke.INVALID_CONFIG["rustfmt.toml"])
+            return subprocess.CompletedProcess(args, 1, "invalid config")
+        with patch.object(smoke.shutil, "which", return_value="cargo"), patch.object(smoke.subprocess, "run", side_effect=reject):
+            probe = smoke.probe_configuration(self.root, "rustfmt.toml", ["cargo", "fmt"])
+        self.assertEqual(probe["exitCode"], 1)
+        self.assertEqual(config.read_bytes(), original)
+        for code, output in ((0, "invalid"), (1, "unrelated failure message".replace("failure", "message"))):
+            with patch.object(smoke.shutil, "which", return_value="cargo"), patch.object(smoke.subprocess, "run", return_value=subprocess.CompletedProcess([], code, output)):
+                with self.assertRaisesRegex(RuntimeError, "did not reject"):
+                    smoke.probe_configuration(self.root, "rustfmt.toml", ["cargo", "fmt"])
+            self.assertEqual(config.read_bytes(), original)
+        with patch.object(smoke.shutil, "which", return_value=None):
+            with self.assertRaises(FileNotFoundError):
+                smoke.probe_configuration(self.root, "rustfmt.toml", ["cargo", "fmt"])
+        self.assertEqual(config.read_bytes(), original)
 
     def test_non_toml_configuration_requires_one_successful_consumer(self):
         smoke.apply(self.root, "shellScript", ".shellcheckrc")
@@ -160,7 +201,8 @@ class InterpretedSmokeTests(unittest.TestCase):
         smoke.REPORT["commands"] = [{"arguments": command, "exitCode": 0}]
         config = self.root / ".shellcheckrc"
         config.write_bytes(config.read_bytes().replace(b"\r\n", b"\n"))
-        smoke.record_configuration(self.root, "shellScript", ".shellcheckrc", command)
+        with patch.object(smoke, "probe_configuration", return_value={"exitCode": 2}):
+            smoke.record_configuration(self.root, "shellScript", ".shellcheckrc", command)
         self.assertEqual(smoke.REPORT["configurationChecks"][0]["commandIndex"], 0)
         smoke.REPORT["commands"].append({"arguments": command, "exitCode": 0})
         with self.assertRaisesRegex(RuntimeError, "Missing or duplicate"):

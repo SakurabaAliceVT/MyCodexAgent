@@ -1,9 +1,11 @@
 """Offline tests for compiled template application and report validation."""
 import importlib.util
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location(
@@ -20,6 +22,216 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def test_native_coverage_tool_requires_installed_visual_studio_console(self):
+        tool = self.directory / "vs/Common7/IDE/Extensions/Microsoft/CodeCoverage.Console/Microsoft.CodeCoverage.Console.exe"
+        with patch.object(smoke, "os", SimpleNamespace(environ={"ProgramFiles(x86)": str(self.directory)})), \
+                patch.object(smoke.subprocess, "run") as run:
+            run.return_value = subprocess.CompletedProcess([], 0, "", "")
+            with self.assertRaisesRegex(RuntimeError, "Visual Studio 2022"):
+                smoke.native_coverage_tool()
+            run.return_value = subprocess.CompletedProcess([], 0, str(self.directory / "vs"), "")
+            with self.assertRaisesRegex(FileNotFoundError, "coverage console"):
+                smoke.native_coverage_tool()
+            tool.parent.mkdir(parents=True)
+            tool.touch()
+            self.assertEqual(smoke.native_coverage_tool(), tool)
+
+    def test_configuration_probes_require_real_consumer_rejection(self):
+        configurations = (
+            ("c", "cmake", ("CMakeLists.txt",)),
+            ("cSharp", "dotnet", ("Directory.Build.props", "Directory.Build.targets", "global.json", "VerificationSample.csproj")),
+            ("java", "gradle", ("build.gradle.kts", "gradle.properties", "config/checkstyle/checkstyle.xml")),
+            ("kotlin", "gradle", ("build.gradle.kts", "gradle.properties", "detekt.yml")),
+            ("java", "maven", ("pom.xml", "config/checkstyle/checkstyle.xml")),
+            ("kotlin", "maven", ("pom.xml",)),
+        )
+        for language, tool, names in configurations:
+            directory = self.directory / (language + tool)
+            directory.mkdir()
+            with patch.object(smoke, "SOURCE", "sample"):
+                mode = "valid"
+                for name in names:
+                    source = (smoke.SAMPLES / language / name if (smoke.SAMPLES / language / name).is_file()
+                              else smoke.TEMPLATES / language / name)
+                    destination = directory / ("SampleApp/VerificationSample.csproj" if name == "VerificationSample.csproj" else name)
+                    smoke.render(source, destination)
+
+                def consumer(root, *command, **options):
+                    if options.get("expect_failure"):
+                        return subprocess.CompletedProcess(command, 1, "unrelated" if mode == "diagnostic" else "MYCODEX_CONFIG_PROBE")
+                    if "-getProperty:Nullable," in command[-1] or "-getProperty:CollectCoverage," in command[-1]:
+                        filename = "Directory.Build.props" if "Nullable" in command[-1] else "Directory.Build.targets"
+                        xml = smoke.ET.fromstring((root / filename).read_text(encoding="utf-8"))
+                        output = json.dumps({"Properties": {} if mode == "properties" else
+                                             {node.tag: node.text for node in xml.findall("./PropertyGroup/*")}})
+                    elif command == ("dotnet", "--version"):
+                        output = ("wrong" if mode == "sdk" else
+                                  json.loads((root / "global.json").read_text(encoding="utf-8"))["sdk"]["version"])
+                    else:
+                        output = "success"
+                    return subprocess.CompletedProcess(command, 0, output)
+
+                with patch.object(smoke, "run", side_effect=consumer):
+                    smoke.configuration_probes(language, tool, directory)
+                    probes = json.loads((directory / "compiled-configuration-probes.json").read_text(encoding="utf-8"))
+                    if tool == "cmake":
+                        with patch.object(smoke, "SOURCE", "template"):
+                            smoke.render(smoke.TEMPLATES / language / "CMakeLists.txt", directory / "CMakeLists.txt")
+                            with (directory / "CMakeLists.txt").open("a", encoding="utf-8") as stream:
+                                stream.write("\n# added consumer fixture\n")
+                            smoke.configuration_probes(language, tool, directory)
+                    if tool == "dotnet":
+                        mode = "valid"
+                        with patch.object(smoke, "SOURCE", "template"):
+                            for name in ("Directory.Build.props", "Directory.Build.targets", "global.json"):
+                                smoke.render(smoke.TEMPLATES / language / name, directory / name)
+                            smoke.configuration_probes(language, tool, directory)
+                        for name in ("Directory.Build.props", "Directory.Build.targets", "global.json"):
+                            smoke.render(smoke.SAMPLES / language / name, directory / name)
+                        for mode, message in (("properties", "MSBuild"), ("sdk", "SDK differs"), ("diagnostic", "did not identify")):
+                            with self.assertRaisesRegex(RuntimeError, message):
+                                smoke.configuration_probes(language, tool, directory)
+                        mode = "valid"
+                        (directory / "Directory.Build.props").write_text("changed", encoding="utf-8")
+                        with self.assertRaisesRegex(RuntimeError, "Staged configuration differs"):
+                            smoke.configuration_probes(language, tool, directory)
+                self.assertEqual(len(probes), len(names))
+                self.assertTrue(all(probe["negativeExitCode"] == 1 for probe in probes))
+        with self.assertRaisesRegex(ValueError, "Unsupported configuration"):
+            smoke.configuration_probes("c", "unknown", self.directory)
+
+    def test_run_rejects_accepted_invalid_configuration(self):
+        result = subprocess.CompletedProcess(["tool"], 0, "ok")
+        with patch.object(smoke.shutil, "which", return_value="tool"), patch.object(smoke.subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(RuntimeError, "Invalid configuration was accepted"):
+                smoke.run(self.directory, "tool", expect_failure=True, record=False)
+            smoke.run(self.directory, "tool", record=False)
+        failed = subprocess.CompletedProcess(["tool"], 1, "invalid")
+        with patch.object(smoke.shutil, "which", return_value="tool"), patch.object(smoke.subprocess, "run", return_value=failed):
+            self.assertEqual(smoke.run(self.directory, "tool", expect_failure=True, record=False).returncode, 1)
+
+    def test_cmake_trace_requires_every_supported_source_command(self):
+        source = self.directory / "CMakeLists.txt"
+        smoke.render(smoke.TEMPLATES / "c/CMakeLists.txt", source)
+
+        def consumer(root, *command, **options):
+            trace = root / "cmake-config-trace.jsonl"
+            records = [{"version": {"major": 1}}]
+            for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+                match = smoke.re.match(r"\s*(cmake_minimum_required|project|set)\(", line)
+                if match:
+                    records.append({"file": str(source), "line": number, "cmd": match[1]})
+            trace.write_text("\n".join(json.dumps(record) for record in records), encoding="utf-8")
+
+        with patch.object(smoke, "run", side_effect=consumer):
+            smoke.cmake_source_coverage("c", self.directory)
+        self.assertEqual(smoke.REPORT["cmakeSourceCoverage"]["statementsCovered"], 5)
+        with patch.object(smoke, "run"):
+            (self.directory / "cmake-config-trace.jsonl").write_text('{"version":{}}', encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "did not execute"):
+                smoke.cmake_source_coverage("c", self.directory)
+        templates = self.directory / "templates"
+        source = templates / "c/CMakeLists.txt"
+        source.parent.mkdir(parents=True)
+        with patch.object(smoke, "TEMPLATES", templates):
+            source.write_text("if(TEST)", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "outside the measured"):
+                smoke.cmake_source_coverage("c", self.directory)
+            source.write_text("# empty\n", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "Empty CMake"):
+                smoke.cmake_source_coverage("c", self.directory)
+
+    def test_native_coverage_requires_matching_source_and_complete_measurements(self):
+        samples = self.directory / "samples"
+        for language in ("c", "cpp"):
+            source = samples / language / "tests" / ("test." + language)
+            source.parent.mkdir(parents=True)
+            source.write_text("int main() {}\n", encoding="utf-8")
+            directory = self.directory / language
+            staged = directory / "tests" / source.name
+            staged.parent.mkdir(parents=True)
+            staged.write_bytes(source.read_bytes())
+
+            def consumer(root, *command):
+                if command[1] == "collect":
+                    xml = smoke.ET.Element("coverage")
+                    classes = smoke.ET.SubElement(xml, "classes")
+                    item = smoke.ET.SubElement(classes, "class", filename=str(staged if match else root / "other.c"))
+                    if invalid_root:
+                        xml.tag = "invalid"
+                    lines = smoke.ET.SubElement(item, "lines")
+                    smoke.ET.SubElement(lines, "line", hits=str(hits))
+                    methods = smoke.ET.SubElement(item, "methods")
+                    method = smoke.ET.SubElement(methods, "method")
+                    method_lines = smoke.ET.SubElement(method, "lines")
+                    smoke.ET.SubElement(method_lines, "line", hits=str(method_hits))
+                    if duplicate:
+                        smoke.ET.SubElement(classes, "class", filename=str(staged))
+                    smoke.ET.ElementTree(xml).write(root / "native-coverage.cobertura.xml", encoding="utf-8")
+
+            with patch.object(smoke, "ROOT", self.directory), patch.object(smoke, "SAMPLES", samples), \
+                    patch.object(smoke, "native_coverage_tool", return_value="coverage.exe"), patch.object(smoke, "run", side_effect=consumer):
+                hits, method_hits, duplicate, match, invalid_root = 1, 1, False, True, False
+                smoke.native_coverage(language, directory)
+                self.assertEqual(smoke.REPORT["metrics"]["coverageLinesCovered"], 1)
+                self.assertEqual(smoke.REPORT["coveredSources"][0]["path"], source.relative_to(self.directory).as_posix())
+                with patch.object(smoke, "SOURCE", "sample"):
+                    smoke.native_coverage(language, directory)
+                hits, method_hits = 0, 1
+                with self.assertRaisesRegex(RuntimeError, "Incomplete native"):
+                    smoke.native_coverage(language, directory)
+                hits, method_hits = 1, 0
+                with self.assertRaisesRegex(RuntimeError, "Incomplete native"):
+                    smoke.native_coverage(language, directory)
+                duplicate = True
+                with self.assertRaisesRegex(RuntimeError, "duplicate native"):
+                    smoke.native_coverage(language, directory)
+                duplicate, match = False, False
+                with self.assertRaisesRegex(RuntimeError, "Missing or duplicate"):
+                    smoke.native_coverage(language, directory)
+                match, invalid_root = True, True
+                with self.assertRaisesRegex(RuntimeError, "Missing or duplicate"):
+                    smoke.native_coverage(language, directory)
+                staged.write_text("changed", encoding="utf-8")
+                with self.assertRaisesRegex(RuntimeError, "differs"):
+                    smoke.native_coverage(language, directory)
+
+    def test_cmake_executes_native_coverage_only_on_windows(self):
+        for platform, source in (("nt", "template"), ("nt", "sample"), ("posix", "sample")):
+            directory = self.directory / (platform + source)
+            directory.mkdir()
+
+            def consumer(root, *command):
+                if command[0] == "ctest":
+                    (root / "Test.xml").write_text('<testsuite><testcase name="test"/></testsuite>', encoding="utf-8")
+
+            with patch.object(smoke, "os", SimpleNamespace(name=platform)), \
+                    patch.object(smoke, "SOURCE", source), \
+                    patch.object(smoke, "run", side_effect=consumer), patch.object(smoke, "record_cmake_preset"), \
+                    patch.object(smoke, "cmake_source_coverage"), patch.object(smoke, "native_coverage") as native:
+                smoke.cmake_sample("c", directory)
+                self.assertEqual(native.call_count, int(platform == "nt"))
+
+    def test_jvm_source_identity_normalizes_checkout_line_endings(self):
+        samples = self.directory / "samples"
+        source = samples / "java/src/main/java/VerificationSample.java"
+        source.parent.mkdir(parents=True)
+        hashes = []
+        for index, content in enumerate((b"class Sample {\n}\n", b"class Sample {\r\n}\r\n",
+                                         b"class Changed {\n}\n")):
+            source.write_bytes(content)
+            destination = self.directory / str(index)
+            destination.mkdir()
+            coverage = destination / "build/reports/jacoco/test/jacocoTestReport.xml"
+            coverage.parent.mkdir(parents=True)
+            coverage.write_text("<report/>", encoding="utf-8")
+            with patch.object(smoke, "ROOT", self.directory), patch.object(smoke, "SAMPLES", samples), \
+                    patch.object(smoke, "render"), patch.object(smoke, "run"), patch.object(smoke, "require_junit_reports"):
+                smoke.jvm_sample("java", "gradle", destination)
+            hashes.append(smoke.REPORT["coveredSources"][0]["sha256"])
+        self.assertEqual(hashes[0], hashes[1])
+        self.assertNotEqual(hashes[0], hashes[2])
 
     def test_render_applies_real_template(self):
         target = self.directory / "CMakeLists.txt"

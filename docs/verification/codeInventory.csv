@@ -49,3 +49,4 @@
 "scripts/WebTemplateVerification.psm1","product-code","pending","PowerShell","","Pester instruction/line/method and consumer integration"
 "scripts/compiled_template_smoke.py","product-code","pending","Python","","unittest and coverage.py statement/branch"
 "scripts/interpreted_template_smoke.py","product-code","pending","Python","","unittest and coverage.py statement/branch"
+"scripts/GoLintTemplateVerification.psm1","product-code","pending","PowerShell","","Pester instruction/line/method and consumer integration"

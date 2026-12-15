@@ -17,7 +17,7 @@ Describe 'Interpreted template artifact import' {
             go=@('gofmt -l sample.go sample_test.go','go vet ./...','go test -coverprofile=coverage.out ./...','go tool cover -func=coverage.out','pwsh -NoProfile -File coverage.ps1')
             rust=@('cargo fmt --check -- --config-path rustfmt.toml','cargo clippy --all-targets --all-features -- -D warnings','pwsh -NoProfile -File coverage.ps1','cargo llvm-cov --json --output-path coverage.json')
             lua=@('stylua --config-path stylua.toml --check sample.lua test.lua','luacheck --config .luacheckrc sample.lua test.lua','lua test.lua')
-            shellScript=@('bash -n sample.sh','bash -n test.sh','shellcheck --rcfile=.shellcheckrc -x sample.sh test.sh','bash test.sh')
+            shellScript=@('bash -n sample.sh','bash -n test.sh','shellcheck -x sample.sh test.sh','bash test.sh')
             sql=@('flyway -configFiles=flyway.conf -url=test migrate','flyway -configFiles=flyway.conf -url=test validate','flyway -configFiles=flyway.conf -url=test info')
             powerShell=@('pwsh -NoProfile -File verify.ps1 -SettingsPath PSScriptAnalyzerSettings.psd1')
         }
@@ -32,8 +32,13 @@ Describe 'Interpreted template artifact import' {
                 if ($target -eq 'coverage.ps1') { continue }
                 $path = "templates/languages/$language/$target"
                 $index = [Array]::FindIndex([string[]]$commands[$language], [Predicate[string]]{ param($command) $command.Contains($target) })
+                if ($language -eq 'shellScript') { $index = 2 }
                 if ($index -lt 0) { $index = 0 }
-                $data.configurationChecks += @{ path=$path; sha256=(Get-FileHash (Join-Path (Split-Path -Parent $PSScriptRoot) $path) -Algorithm SHA256).Hash.ToLowerInvariant(); commandIndex=$index; syntaxParsed=$true; assertionsPassed=1 }
+                $data.configurationChecks += @{
+                    path=$path; sha256=(Get-FileHash (Join-Path (Split-Path -Parent $PSScriptRoot) $path) -Algorithm SHA256).Hash.ToLowerInvariant()
+                    commandIndex=$index; syntaxParsed=$true; assertionsPassed=1
+                    invalidConfigProbe=@{ arguments=@($commands[$language][$index] -split ' '); exitCode=2; output='invalid configuration' }
+                }
             }
             $rawFiles = switch ($language) {
                 'python' { @{ 'coverage.json'='{"totals":{"num_statements":1,"missing_lines":0,"missing_branches":0}}'; 'results.xml'='<testsuite><testcase name="test"/></testsuite>' } }

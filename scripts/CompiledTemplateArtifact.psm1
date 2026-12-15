@@ -47,6 +47,105 @@ function Get-CompiledConsumerCoverage {
     return $counts
 }
 
+function Get-NativeConsumerCoverage {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$SourceFile)
+    $xml = [xml](Get-Content -LiteralPath $Path -Raw -Encoding utf8)
+    $classes = @($xml.SelectNodes('/coverage/packages/package/classes/class') | Where-Object {
+        $_.GetAttribute('filename').Replace('\','/').EndsWith("/tests/$SourceFile", [StringComparison]::OrdinalIgnoreCase)
+    })
+    if ($classes.Count -ne 1) { throw 'Missing or duplicate native test source coverage.' }
+    $lines = @($classes[0].SelectNodes('./lines/line'))
+    $methods = @($classes[0].SelectNodes('./methods/method'))
+    $coveredLines = @($lines | Where-Object { $_.GetAttribute('hits') -match '^[1-9]\d*$' }).Count
+    $coveredMethods = @($methods | Where-Object {
+        @($_.SelectNodes('./lines/line') | Where-Object { $_.GetAttribute('hits') -match '^[1-9]\d*$' }).Count -gt 0
+    }).Count
+    if ($lines.Count -lt 1 -or $coveredLines -ne $lines.Count -or $methods.Count -lt 1 -or $coveredMethods -ne $methods.Count) {
+        throw 'Incomplete native test source coverage.'
+    }
+    return @{ coverageLinesCovered=$coveredLines; coverageLinesTotal=$lines.Count
+        coverageMethodsCovered=$coveredMethods; coverageMethodsTotal=$methods.Count }
+}
+
+function Get-CMakeSourceCoverage {
+    param([string]$SourcePath, [string]$TracePath, $Report)
+    $file = Join-Path (Split-Path -Parent $PSScriptRoot) $SourcePath
+    $bytes = [IO.File]::ReadAllBytes($file)
+    $text = [Text.Encoding]::UTF8.GetString($bytes).Replace("`r`n", "`n")
+    $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
+    $inventory = @{}
+    $lines = $text -split "`n"
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        if ([string]::IsNullOrWhiteSpace($line) -or $line.TrimStart().StartsWith('#')) { continue }
+        if ($line -notmatch '^\s*(cmake_minimum_required|project|set)\([^()]*\)\s*$') { throw 'Unsupported CMake source command inventory.' }
+        $inventory[[string]($i + 1)] = $Matches[1].ToLowerInvariant()
+    }
+    $trace = @(Get-Content -LiteralPath $TracePath -Encoding utf8 | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable })
+    $executed = @{}
+    foreach ($entry in $trace) {
+        if (-not $entry.Contains('cmd')) { continue }
+        if (-not ([string]$entry.file).Replace('\','/').EndsWith('/CMakeLists.txt', [StringComparison]::OrdinalIgnoreCase)) { throw 'Unexpected CMake trace source.' }
+        $key = [string]$entry.line
+        if ($inventory.ContainsKey($key) -and $inventory[$key] -ceq ([string]$entry.cmd).ToLowerInvariant()) { $executed[$key] = $true }
+    }
+    if ($Report.path -cne $SourcePath -or $Report.sha256 -cne $hash -or $inventory.Count -eq 0 -or
+        $executed.Count -ne $inventory.Count -or $Report.statementsCovered -ne $executed.Count -or
+        $Report.statementsTotal -ne $inventory.Count) { throw 'Incomplete CMake source command coverage.' }
+    return @{ coverageStatementsCovered=$executed.Count; coverageStatementsTotal=$inventory.Count }
+}
+
+function Get-CompiledConfigurationMetric {
+    param([string]$Path, [string]$Language, [string]$Tool, [array]$Probes)
+    $name = [IO.Path]::GetFileName($Path)
+    $command = $null
+    $staged = $name
+    if ($Language -in @('c','cpp') -and $Tool -eq 'cmake' -and $name -eq 'CMakeLists.txt') {
+        $command = 'cmake --preset windows-msvc-x64 -DCMAKE_EXE_LINKER_FLAGS=/PROFILE'
+    }
+    elseif ($Language -eq 'cSharp' -and $Tool -eq 'dotnet') {
+        $command = switch ($name) {
+            'Directory.Build.props' { 'dotnet msbuild Tests/Sample.Tests.csproj -getProperty:Nullable,ImplicitUsings,Deterministic,EnableNETAnalyzers,AnalysisLevel,AllowUnsafeBlocks,TreatWarningsAsErrors' }
+            'Directory.Build.targets' { 'dotnet msbuild Tests/Sample.Tests.csproj -getProperty:CollectCoverage,CoverletOutputFormat,Threshold,ThresholdType,ThresholdStat' }
+            'global.json' { 'dotnet --version' }
+            'VerificationSample.csproj' { 'dotnet msbuild SampleApp/VerificationSample.csproj -getProperty:TargetFramework' }
+        }
+        if ($name -eq 'VerificationSample.csproj') { $staged = 'SampleApp/VerificationSample.csproj' }
+    }
+    elseif ($Language -in @('java','kotlin')) {
+        if ($Tool -eq 'gradle') {
+            $command = switch ($name) {
+                'build.gradle.kts' { 'gradle --no-daemon help' }
+                'gradle.properties' { 'gradle --no-daemon help' }
+                'checkstyle.xml' { 'gradle --no-daemon checkstyleMain' }
+                'detekt.yml' { 'gradle --no-daemon detekt' }
+            }
+        }
+        elseif ($Tool -eq 'maven') {
+            $command = switch ($name) {
+                'pom.xml' { 'mvn -B validate' }
+                'checkstyle.xml' { 'mvn -B checkstyle:check' }
+            }
+        }
+        if ($name -eq 'checkstyle.xml') { $staged = 'config/checkstyle/checkstyle.xml' }
+    }
+    if (-not $command) { return $null }
+    $probeMatches = @($Probes | Where-Object { $_.path -ceq $Path })
+    if ($probeMatches.Count -ne 1) { throw "Missing or duplicate compiled configuration probe: $Path" }
+    $probe = $probeMatches[0]
+    $bytes = [IO.File]::ReadAllBytes((Join-Path (Split-Path -Parent $PSScriptRoot) $Path))
+    $normalized = [Text.Encoding]::UTF8.GetBytes([Text.Encoding]::UTF8.GetString($bytes).Replace("`r`n", "`n"))
+    $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($normalized)).ToLowerInvariant()
+    if ($probe.sha256 -cne $hash -or $probe.stagedPath -cne $staged -or ($probe.arguments -join ' ') -cne $command -or
+        $null -eq $probe.positiveExitCode -or $probe.positiveExitCode -ne 0 -or
+        $null -eq $probe.negativeExitCode -or $probe.negativeExitCode -eq 0 -or
+        [string]::IsNullOrWhiteSpace([string]$probe.diagnostic) -or
+        ([string]$probe.diagnostic -notlike "*$name*" -and [string]$probe.diagnostic -notlike '*MYCODEX_CONFIG_PROBE*')) {
+        throw "Invalid compiled configuration probe: $Path"
+    }
+    return [ordered]@{ syntaxParsePassed=1; consumerLoadPassed=1; consumerAssertionsPassed=1; consumerAssertionsFailed=0 }
+}
+
 function Merge-CompiledTemplateEvidence {
     <#
     .SYNOPSIS
@@ -99,7 +198,7 @@ function Merge-CompiledTemplateEvidence {
                 if ($tool -eq 'gradle') { @('build.gradle.kts','gradle.properties') }
                 else { @('pom.xml') }
                 if ($language -eq 'kotlin') { 'detekt.yml' }
-                elseif ($tool -eq 'gradle') { 'config/checkstyle/checkstyle.xml' }
+                else { 'config/checkstyle/checkstyle.xml' }
             }
         }
         if ($language -eq 'kotlin') { $expectedNames += 'editorconfig.fragment' }
@@ -116,16 +215,32 @@ function Merge-CompiledTemplateEvidence {
             $extension = if ($language -eq 'java') { 'java' } else { 'kt' }
             $expectedSource = "docs/verification/samples/languages/$language/src/main/$language/org/mycodexagent/verification/VerificationSample.$extension"
             $sources = @($consumer.coveredSources)
+            # Source identity normalizes CRLF to LF in UTF-8, matching the Linux producer.
+            $sourceBytes = [IO.File]::ReadAllBytes((Join-Path (Split-Path -Parent $PSScriptRoot) $expectedSource))
+            $normalizedBytes = [Text.Encoding]::UTF8.GetBytes([Text.Encoding]::UTF8.GetString($sourceBytes).Replace("`r`n", "`n"))
+            $sourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($normalizedBytes)).ToLowerInvariant()
             if ($sources.Count -ne 1 -or $sources[0].path -cne $expectedSource -or
-                $sources[0].sha256 -cne (Get-FileHash -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) $expectedSource) -Algorithm SHA256).Hash.ToLowerInvariant()) {
+                $sources[0].sha256 -cnotin @($sourceHash, (Get-FileHash -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) $expectedSource) -Algorithm SHA256).Hash.ToLowerInvariant())) {
                 throw "Compiled source identity mismatch: $key"
             }
             if ($tool -eq 'gradle' -and $source -eq 'template') { $coveredSourcePaths = @($expectedSource) }
         }
+        elseif ($tool -eq 'cmake') {
+            $expectedSource = "docs/verification/samples/languages/$language/tests/test.$language"
+            $sources = @($consumer.coveredSources)
+            $sourceBytes = [IO.File]::ReadAllBytes((Join-Path (Split-Path -Parent $PSScriptRoot) $expectedSource))
+            $normalizedBytes = [Text.Encoding]::UTF8.GetBytes([Text.Encoding]::UTF8.GetString($sourceBytes).Replace("`r`n", "`n"))
+            $sourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($normalizedBytes)).ToLowerInvariant()
+            if ($sources.Count -ne 1 -or $sources[0].path -cne $expectedSource -or
+                $sources[0].sha256 -cnotin @($sourceHash, (Get-FileHash -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) $expectedSource) -Algorithm SHA256).Hash.ToLowerInvariant())) {
+                throw "Compiled source identity mismatch: $key"
+            }
+            if ($source -eq 'sample') { $coveredSourcePaths = @($expectedSource) }
+        }
         $rawReports = @($consumer.rawReports)
         if ($rawReports.Count -eq 0 -or @($rawReports | ForEach-Object path | Sort-Object -Unique).Count -ne $rawReports.Count) { throw "Missing or duplicate raw compiled reports: $key" }
         foreach ($raw in $rawReports) {
-            if (([string]$raw.path -notmatch '^[A-Za-z0-9._/-]+\.(xml|trx|dump|dumpstream)$' -and $raw.path -cne 'cmake-cache-selection.json') -or [string]$raw.path -match '(^/|(^|/)\.\.?(/|$))' -or [string]$raw.sha256 -notmatch '^[0-9a-f]{64}$') { throw "Invalid raw compiled report reference: $key" }
+            if (([string]$raw.path -notmatch '^[A-Za-z0-9._/-]+\.(xml|trx|dump|dumpstream)$' -and $raw.path -cnotin @('cmake-cache-selection.json','compiled-configuration-probes.json','cmake-config-trace.jsonl')) -or [string]$raw.path -match '(^/|(^|/)\.\.?(/|$))' -or [string]$raw.sha256 -notmatch '^[0-9a-f]{64}$') { throw "Invalid raw compiled report reference: $key" }
             $rawPath = [IO.Path]::GetFullPath((Join-Path $directory $raw.path))
             # The validated relative path excludes rooted paths and dot segments.
             $prefix = [IO.Path]::GetFullPath($directory).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
@@ -171,10 +286,18 @@ function Merge-CompiledTemplateEvidence {
             if ($null -eq $consumer.metrics.testsExecuted -or $consumer.metrics.testsExecuted -ne $testCount -or $testCount -lt 1) { throw "Compiled test count does not match XML: $key" }
             $commands = @($consumer.commands | ForEach-Object { ,@($_.arguments) })
             if ($tool -eq 'cmake') {
-                $configure = @($commands | Where-Object { ($_ -join ' ') -ceq 'cmake --preset windows-msvc-x64' }).Count
+                $configure = @($commands | Where-Object { ($_ -join ' ') -ceq 'cmake --preset windows-msvc-x64 -DCMAKE_EXE_LINKER_FLAGS=/PROFILE' }).Count
                 $build = @($commands | Where-Object { ($_ -join ' ') -ceq 'cmake --build --preset windows-msvc-x64-debug' }).Count
                 $test = @($commands | Where-Object { ($_ -join ' ') -like 'ctest --preset windows-msvc-x64-debug *' }).Count
                 if ($configure -ne 1 -or $build -ne 1 -or $test -ne 1) { throw "Required MSVC configure/build/test commands missing: $key" }
+                $instrument = @($commands | Where-Object { $_.Count -eq 3 -and [IO.Path]::GetFileName($_[0]) -ceq 'Microsoft.CodeCoverage.Console.exe' -and $_[1] -ceq 'instrument' })
+                $collect = @($commands | Where-Object { $_.Count -eq 7 -and [IO.Path]::GetFileName($_[0]) -ceq 'Microsoft.CodeCoverage.Console.exe' -and $_[1] -ceq 'collect' })
+                $target = if ($source -eq 'template') { 'sample_test.exe' } else { "${language}_template_test.exe" }
+                if ($instrument.Count -ne 1 -or $collect.Count -ne 1 -or $instrument[0][0] -cne $collect[0][0] -or
+                    $instrument[0][2] -cne $collect[0][6] -or
+                    -not $instrument[0][2].Replace('\','/').EndsWith("/Debug/$target", [StringComparison]::OrdinalIgnoreCase) -or
+                    $collect[0][2] -cne '--output' -or [IO.Path]::GetFileName($collect[0][3]) -cne 'native-coverage.cobertura.xml' -or
+                    $collect[0][4] -cne '--output-format' -or $collect[0][5] -cne 'cobertura') { throw "Required native coverage commands missing: $key" }
             }
             elseif ($tool -eq 'maven') {
                 $check = @($commands | Where-Object { ($_ -join ' ') -ceq 'mvn -B verify' }).Count
@@ -185,8 +308,24 @@ function Merge-CompiledTemplateEvidence {
                 if ($check -ne 1) { throw "Required Gradle check command missing: $key" }
             }
         }
+        $probeReports = @($rawReports | Where-Object path -CEQ 'compiled-configuration-probes.json')
+        if ($probeReports.Count -ne 1) { throw "Missing compiled configuration probes: $key" }
+        $configProbes = @(Get-Content -LiteralPath (Join-Path $directory $probeReports[0].path) -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable)
         $coverageMetrics = $null
-        if ($tool -in @('dotnet','gradle','maven')) {
+        $cmakeSourceMetrics = $null
+        if ($tool -eq 'cmake') {
+            $coveragePaths = @($rawReports | Where-Object { $_.path -ceq 'native-coverage.cobertura.xml' })
+            if ($coveragePaths.Count -ne 1) { throw "Missing native coverage report: $key" }
+            $coverageMetrics = Get-NativeConsumerCoverage -Path (Join-Path $directory $coveragePaths[0].path) -SourceFile "test.$language"
+            if ($source -eq 'template') {
+                $traceReports = @($rawReports | Where-Object path -CEQ 'cmake-config-trace.jsonl')
+                if ($traceReports.Count -ne 1) { throw "Missing CMake source trace: $key" }
+                $cmakePath = "templates/languages/$language/CMakeLists.txt"
+                $cmakeSourceMetrics = Get-CMakeSourceCoverage -SourcePath $cmakePath -TracePath (Join-Path $directory $traceReports[0].path) -Report $consumer.cmakeSourceCoverage
+                $coveredSourcePaths += $cmakePath
+            }
+        }
+        elseif ($tool -in @('dotnet','gradle','maven')) {
             $coveragePaths = @(if ($tool -eq 'dotnet') {
                     @($rawReports | Where-Object { $_.path -match '(^|/)coverage\.cobertura\.xml$' })
                 } else {
@@ -228,27 +367,43 @@ function Merge-CompiledTemplateEvidence {
                 $verifiedPreset = $presetPath[0]
             }
         }
-        foreach ($path in @($applied) + $coveredSourcePaths) {
+        foreach ($path in @((@($applied) + $coveredSourcePaths) | Select-Object -Unique)) {
             if (-not $contractMap.ContainsKey($path)) { continue }
+            # EditorConfig is verified separately by the EditorConfig consumer.
+            if ($path -in @('templates/languages/cSharp/editorconfig.fragment','templates/languages/kotlin/editorconfig.fragment','docs/verification/samples/languages/cSharp/.editorconfig','docs/verification/samples/languages/kotlin/.editorconfig') -and
+                @($Report.results | Where-Object path -CEQ $path).Count -eq 1) { continue }
             $contract = $contractMap[$path]
             $required = @($contract.required_metrics -split ';')
             $qualityMetrics = @('testsDiscovered','testsRun','testsPassed','testsFailed','coverageInstructionsCovered','coverageInstructionsTotal','coverageLinesCovered','coverageLinesTotal',
                 'coverageBranchesCovered','coverageBranchesTotal','coverageMethodsCovered','coverageMethodsTotal')
+            if ($tool -eq 'cmake') {
+                $qualityMetrics = @('testsDiscovered','testsRun','testsPassed','testsFailed','coverageLinesCovered','coverageLinesTotal','coverageMethodsCovered','coverageMethodsTotal')
+                if ($path -ceq "templates/languages/$language/CMakeLists.txt") {
+                    $qualityMetrics = @('testsDiscovered','testsRun','testsPassed','testsFailed','coverageStatementsCovered','coverageStatementsTotal')
+                }
+            }
             if ($contract.method_id -ceq 'consumer-configuration') {
                 $configMetrics = @('syntaxParsePassed','consumerLoadPassed','consumerAssertionsPassed','consumerAssertionsFailed')
-                if ($path -cne $verifiedPreset -or $required.Count -ne $configMetrics.Count -or
+                if ($required.Count -ne $configMetrics.Count -or
                     @(Compare-Object ($required | Sort-Object) ($configMetrics | Sort-Object)).Count -ne 0) { $unverified += $path; continue }
+                $metrics = if ($path -ceq $verifiedPreset) {
+                    [ordered]@{ syntaxParsePassed=1; consumerLoadPassed=1; consumerAssertionsPassed=4; consumerAssertionsFailed=0 }
+                } else { Get-CompiledConfigurationMetric -Path $path -Language $language -Tool $tool -Probes $configProbes }
+                if (-not $metrics) { $unverified += $path; continue }
+                # The shared Checkstyle file is applied by multiple projects. Use the Gradle template run as its canonical evidence.
+                if ($path -ceq 'templates/languages/java/config/checkstyle/checkstyle.xml' -and ($tool -ne 'gradle' -or $source -ne 'template')) { continue }
                 $methodId = 'consumer-configuration'
-                $metrics = [ordered]@{ syntaxParsePassed=1; consumerLoadPassed=1; consumerAssertionsPassed=4; consumerAssertionsFailed=0 }
             }
             elseif ($contract.method_id -ceq 'application-quality') {
                 if ($path -cnotin $coveredSourcePaths -or -not $coverageMetrics -or $required.Count -ne $qualityMetrics.Count -or
                     @(Compare-Object ($required | Sort-Object) ($qualityMetrics | Sort-Object)).Count -ne 0) { $unverified += $path; continue }
-                $targetCoverage = $coverageMetrics
-                if ($path -cin $coveredSourcePaths) {
+                $targetCoverage = if ($path -ceq "templates/languages/$language/CMakeLists.txt") { $cmakeSourceMetrics } else { $coverageMetrics }
+                if ($path -cin $coveredSourcePaths -and $tool -ne 'cmake') {
                     $targetCoverage = Get-CompiledConsumerCoverage -Path (Join-Path $directory $coveragePaths[0].path) -Tool $tool -SourceFile ([IO.Path]::GetFileName($path))
                 }
-                foreach ($kind in @('Instructions','Lines','Branches','Methods')) {
+                $kinds = if ($path -ceq "templates/languages/$language/CMakeLists.txt") { @('Statements') }
+                         elseif ($tool -eq 'cmake') { @('Lines','Methods') } else { @('Instructions','Lines','Branches','Methods') }
+                foreach ($kind in $kinds) {
                     if ($targetCoverage["coverage${kind}Total"] -lt 1 -or $targetCoverage["coverage${kind}Covered"] -ne $targetCoverage["coverage${kind}Total"]) {
                         throw "Incomplete compiled $kind coverage: $key"
                     }
@@ -273,6 +428,8 @@ function Merge-CompiledTemplateEvidence {
     $merged = [ordered]@{}
     if ($Report -is [System.Collections.IDictionary]) { foreach ($key in $Report.Keys) { $merged[$key] = $Report[$key] } }
     else { foreach ($property in $Report.PSObject.Properties) { $merged[$property.Name] = $property.Value } }
+    # A shared configuration can be verified by one tool and unverified by another.
+    $unverified = @($unverified | Where-Object { $_ -cnotin $verifiedPaths } | Sort-Object -Unique)
     $replacedPaths = @($verifiedPaths) + @($unverified)
     $merged.results = @($Report.results | Where-Object { $_.path -cnotin $replacedPaths }) + $newRows
     $merged.failures = @($Report.failures | Where-Object { $_.Path -cnotin $replacedPaths })

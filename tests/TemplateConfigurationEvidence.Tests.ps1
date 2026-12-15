@@ -4,6 +4,14 @@ BeforeAll {
 }
 
 Describe 'Template configuration consumer evidence' {
+    It 'applies native formatting, naming and package manifest configurations' {
+        foreach ($path in @('templates/languages/cpp/.clang-format','templates/languages/cpp/.clang-tidy','templates/languages/cpp/vcpkg.json')) {
+            $result = Get-TemplateConfigurationEvidence -RepositoryRoot $script:RepositoryRoot -RelativePath $path -ScratchRoot $TestDrive
+            $result.metrics.consumerAssertionsPassed | Should -Be 2
+            $result.metrics.consumerAssertionsFailed | Should -Be 0
+        }
+    }
+
     It 'passes environment values to isolated consumer processes' {
         InModuleScope TemplateConfigurationEvidence -Parameters @{ scratch=$TestDrive } {
             param($scratch)
@@ -61,6 +69,25 @@ Describe 'Template configuration consumer evidence' {
             Mock Invoke-ConfigurationConsumerProcess { [pscustomobject]@{ ExitCode=0; Output='"wrong"'; Error='' } }
             { Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/javaScript/package.json' } | Should -Throw '*differs*'
             Mock Invoke-ConfigurationConsumerProcess { [pscustomobject]@{ ExitCode=0; Output='"mycodexagent-template-consumer"'; Error='' } }
+            (Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/javaScript/package.json').metrics.consumerAssertionsPassed | Should -Be 1
+        }
+    }
+
+    It 'accepts the object form of the npm package name response' {
+        $npmRoot = Join-Path $TestDrive 'fake-npm'
+        $cliDirectory = Join-Path $npmRoot 'node_modules/npm/bin'
+        $null = New-Item -ItemType Directory -Path $cliDirectory -Force
+        [IO.File]::WriteAllText((Join-Path $cliDirectory 'npm-cli.js'), '')
+        InModuleScope TemplateConfigurationEvidence -Parameters @{ root=$script:RepositoryRoot; scratch=(Join-Path $TestDrive 'npm-object'); npmRoot=$npmRoot } {
+            param($root,$scratch,$npmRoot)
+            $npmSource = Join-Path $npmRoot 'npm.cmd'
+            Mock Get-Command {
+                [pscustomobject]@{ Source=$npmSource }
+            } -ParameterFilter { $Name -in @('node','npm') }
+            Mock Invoke-ConfigurationConsumerProcess {
+                [pscustomobject]@{ ExitCode=0; Output='{"name":"mycodexagent-template-consumer"}'; Error='' }
+            }
+            $paths = @{ RepositoryRoot=$root; ScratchRoot=$scratch }
             (Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/javaScript/package.json').metrics.consumerAssertionsPassed | Should -Be 1
         }
     }
@@ -155,3 +182,167 @@ Describe 'Template configuration consumer evidence' {
             { Get-TemplateConfigurationEvidence @fixtureParameters -RelativePath 'templates/frameworks/pester/Pester.config.psd1' } | Should -Throw '*did not produce*'
         }
     }}
+
+Describe 'C++ configuration consumer boundaries' {
+    It 'validates clang format and tidy output and rejects failed consumers' {
+        InModuleScope TemplateConfigurationEvidence -Parameters @{ root=(Split-Path -Parent $PSScriptRoot); scratch=$TestDrive; tool=(Get-Process -Id $PID).Path } {
+            param($root,$scratch,$tool)
+            $paths = @{ RepositoryRoot=$root; ScratchRoot=$scratch }
+            $script:clangTool = $tool
+            Mock Get-Command { [pscustomobject]@{ Source=$script:clangTool } } -ParameterFilter { $Name -in @('clang-format','clang-tidy') }
+            Mock Invoke-ConfigurationConsumerProcess {
+                if ($Arguments -contains '--style=file') { return [pscustomobject]@{ ExitCode=0; Output="if (true) {`n    if"; Error='' } }
+                if ($Arguments -contains 'probe.cpp') { return [pscustomobject]@{ ExitCode=0; Output='readability-identifier-naming'; Error='' } }
+                return [pscustomobject]@{ ExitCode=0; Output='clang version fixture'; Error='' }
+            }
+            (Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/.clang-format').metrics.consumerAssertionsPassed | Should -Be 2
+            (Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/.clang-tidy').metrics.consumerAssertionsPassed | Should -Be 2
+            Mock Invoke-ConfigurationConsumerProcess { [pscustomobject]@{ ExitCode=1; Output=''; Error='fixture failure' } }
+            { Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/.clang-format' } | Should -Throw '*clang-format did not apply*'
+            { Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/.clang-tidy' } | Should -Throw '*clang-tidy did not apply*'
+            @(Get-ChildItem -LiteralPath $scratch -Directory -Filter 'clang-*').Count | Should -Be 0
+        }
+    }
+
+    It 'finds clang through the Visual Studio locator when it is absent from PATH' {
+        InModuleScope TemplateConfigurationEvidence -Parameters @{ root=(Split-Path -Parent $PSScriptRoot); scratch=$TestDrive } {
+            param($root,$scratch)
+            $paths = @{ RepositoryRoot=$root; ScratchRoot=$scratch }
+            $installation = Join-Path $scratch 'visual-studio'
+            $bin = Join-Path $installation 'VC/Tools/Llvm/x64/bin'
+            $null = New-Item -ItemType Directory -Path $bin -Force
+            [IO.File]::WriteAllText((Join-Path $bin 'clang-format.exe'), '')
+            $locator = Join-Path $scratch 'vswhere.ps1'
+            [IO.File]::WriteAllText($locator, ("Write-Output '" + $installation.Replace("'","''") + "'"))
+            $script:clangLocator = $locator
+            $previous = ${env:ProgramFiles(x86)}
+            try {
+                ${env:ProgramFiles(x86)} = $scratch
+                Mock Get-Command { $null } -ParameterFilter { $Name -eq 'clang-format' }
+                Mock Join-Path { Microsoft.PowerShell.Management\Join-Path -Path $Path -ChildPath $ChildPath }
+                Mock Join-Path { $script:clangLocator } -ParameterFilter { $ChildPath -eq 'Microsoft Visual Studio/Installer/vswhere.exe' }
+                Mock Invoke-ConfigurationConsumerProcess { [pscustomobject]@{ ExitCode=0; Output="if (true) {`n    if"; Error='' } }
+                $result = Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/.clang-format'
+                $result.tool | Should -Be 'clang-format configuration consumer'
+                Should -Invoke Invoke-ConfigurationConsumerProcess -Times 2 -Exactly -ParameterFilter { $Command -like '*clang-format.exe' }
+            }
+            finally { ${env:ProgramFiles(x86)} = $previous }
+        }
+    }
+
+    It 'checks vcpkg dry-run and rejects failed or accepted invalid manifests' {
+        InModuleScope TemplateConfigurationEvidence -Parameters @{ root=(Split-Path -Parent $PSScriptRoot); scratch=$TestDrive } {
+            param($root,$scratch)
+            $paths = @{ RepositoryRoot=$root; ScratchRoot=$scratch }
+            $toolRoot = Join-Path $scratch 'vcpkg-tool'
+            $null = New-Item -ItemType Directory -Path $toolRoot -Force
+            [IO.File]::WriteAllText((Join-Path $toolRoot 'vcpkg.exe'), '')
+            $previous = $env:VCPKG_INSTALLATION_ROOT
+            try {
+                $env:VCPKG_INSTALLATION_ROOT = $toolRoot
+                Mock Invoke-ConfigurationConsumerProcess {
+                    if ($Arguments -contains 'version') { return [pscustomobject]@{ ExitCode=0; Output='vcpkg fixture'; Error='' } }
+                    $manifest = Get-Content (Join-Path $WorkingDirectory 'vcpkg.json') -Raw | ConvertFrom-Json
+                    return [pscustomobject]@{ ExitCode=($manifest.name -eq 'sample' ? 0 : 1); Output=''; Error='' }
+                }
+                $result = Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/vcpkg.json'
+                $result.metrics.consumerAssertionsPassed | Should -Be 2
+                $result.observations.invalidManifestRejected | Should -BeTrue
+                Mock Invoke-ConfigurationConsumerProcess { [pscustomobject]@{ ExitCode=1; Output=''; Error='failed' } }
+                { Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/vcpkg.json' } | Should -Throw '*could not consume the manifest*'
+                Mock Invoke-ConfigurationConsumerProcess { [pscustomobject]@{ ExitCode=0; Output=''; Error='' } }
+                { Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/vcpkg.json' } | Should -Throw '*accepted an invalid manifest*'
+                $env:VCPKG_INSTALLATION_ROOT = Join-Path $scratch 'missing-tool'
+                { Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/vcpkg.json' } | Should -Throw '*vcpkg consumer is unavailable*'
+                @(Get-ChildItem -LiteralPath $scratch -Directory -Filter 'vcpkg-*' | Where-Object Name -ne 'vcpkg-tool').Count | Should -Be 0
+            }
+            finally { $env:VCPKG_INSTALLATION_ROOT = $previous }
+        }
+    }
+}
+
+Describe 'Configuration failure boundaries' {
+    It 'rejects a clang executable that cannot be found on disk' {
+        InModuleScope TemplateConfigurationEvidence -Parameters @{ root=(Split-Path -Parent $PSScriptRoot); scratch=$TestDrive } {
+            param($root,$scratch)
+            $paths = @{ RepositoryRoot=$root; ScratchRoot=$scratch }
+            $script:missingClang = Join-Path $scratch 'missing-clang.exe'
+            Mock Get-Command { [pscustomobject]@{ Source=$script:missingClang } } -ParameterFilter { $Name -eq 'clang-format' }
+            { Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/.clang-format' } | Should -Throw '*clang-format consumer is unavailable*'
+        }
+    }
+
+    It 'rejects a resolved vcpkg manifest with an invalid name before running the consumer' {
+        $root = Join-Path $TestDrive 'invalid-vcpkg'
+        $dir = Join-Path $root 'templates/languages/cpp'
+        $tool = Join-Path $root 'tool'
+        $null = New-Item -ItemType Directory -Path $dir,$tool -Force
+        [IO.File]::WriteAllText((Join-Path $tool 'vcpkg.exe'), '')
+        [IO.File]::WriteAllText((Join-Path $dir 'vcpkg.json'), '{"name":"Bad Name","builtin-baseline":"@vcpkgBaseline@","dependencies":[]}')
+        $previous = $env:VCPKG_INSTALLATION_ROOT
+        try {
+            $env:VCPKG_INSTALLATION_ROOT = $tool
+            { Get-TemplateConfigurationEvidence -RepositoryRoot $root -RelativePath 'templates/languages/cpp/vcpkg.json' -ScratchRoot $root } | Should -Throw '*Invalid resolved vcpkg manifest*'
+            @(Get-ChildItem -LiteralPath $root -Directory -Filter 'vcpkg-*').Count | Should -Be 0
+        }
+        finally { $env:VCPKG_INSTALLATION_ROOT = $previous }
+    }
+
+    It 'rejects invalid catalog schema and duplicate variable names' {
+        $root = Join-Path $TestDrive 'invalid-catalog'
+        $dir = Join-Path $root 'templates'
+        $null = New-Item -ItemType Directory -Path $dir -Force
+        $file = Join-Path $dir 'variables.json'
+        [IO.File]::WriteAllText($file, '{"schemaVersion":2,"variables":[]}')
+        { Get-TemplateConfigurationEvidence -RepositoryRoot $root -RelativePath 'templates/variables.json' -ScratchRoot $root } | Should -Throw '*invalid schema*'
+        [IO.File]::WriteAllText($file, '{"schemaVersion":1,"variables":[{"name":"same","purpose":"one"},{"name":"same","purpose":"two"}]}')
+        { Get-TemplateConfigurationEvidence -RepositoryRoot $root -RelativePath 'templates/variables.json' -ScratchRoot $root } | Should -Throw '*invalid or duplicate entry*'
+    }
+
+    It 'delegates the Go lint configuration to its consumer' {
+        InModuleScope TemplateConfigurationEvidence -Parameters @{ root=(Split-Path -Parent $PSScriptRoot); scratch=$TestDrive } {
+            param($root,$scratch)
+            $paths = @{ RepositoryRoot=$root; ScratchRoot=$scratch }
+            Mock Get-GoLintTemplateVerification { [pscustomobject]@{ tool='golangci-lint fixture' } }
+            $result = Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/go/.golangci.yml'
+            $result.tool | Should -Be 'golangci-lint fixture'
+            Should -Invoke Get-GoLintTemplateVerification -Times 1 -Exactly
+        }
+    }
+}
+
+Describe 'Additional configuration validation boundaries' {
+    It 'rejects standalone .NET SDK configuration evidence' {
+        { Get-TemplateConfigurationEvidence -RepositoryRoot $script:RepositoryRoot -RelativePath 'templates/languages/cSharp/global.json' -ScratchRoot $TestDrive } | Should -Throw '*.NET SDK configuration requires*'
+    }
+
+    It 'rejects state templates containing a real commit' {
+        $root = Join-Path $TestDrive 'state-commit'
+        $null = New-Item -ItemType Directory -Path (Join-Path $root 'templates/state') -Force
+        [IO.File]::WriteAllText((Join-Path $root 'templates/state/review.json'), '{"commit":"abc","model":"fixture","reasoningEffort":"high","status":"notRun","findings":[]}')
+        { Get-TemplateConfigurationEvidence -RepositoryRoot $root -RelativePath 'templates/state/review.json' -ScratchRoot $TestDrive } | Should -Throw '*must not contain a real commit*'
+    }
+
+    It 'rejects missing Pester fixtures and failed configured test reports' {
+        $root = Join-Path $TestDrive 'pester-fixture-boundaries'
+        $configDir = Join-Path $root 'templates/frameworks/pester'
+        $sampleDir = Join-Path $root 'docs/verification/samples/frameworks/pester'
+        $null = New-Item -ItemType Directory -Path $configDir,$sampleDir -Force
+        Copy-Item (Join-Path $script:RepositoryRoot 'templates/frameworks/pester/Pester.config.psd1') $configDir
+        InModuleScope TemplateConfigurationEvidence -Parameters @{ root=$root } {
+            param($root)
+            $paths = @{ RepositoryRoot=$root; ScratchRoot=$root }
+            Mock Get-Module { [pscustomobject]@{ Version=[version]'6.3.0' } } -ParameterFilter { $Name -eq 'Pester' }
+            { Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/frameworks/pester/Pester.config.psd1' } | Should -Throw '*Pester fixture is missing*'
+            $sample = Join-Path $root 'docs/verification/samples/frameworks/pester'
+            $null = New-Item -ItemType Directory -Path (Join-Path $sample 'src'),(Join-Path $sample 'tests') -Force
+            Mock Invoke-ConfigurationConsumerProcess {
+                $null = New-Item -ItemType Directory -Path (Join-Path $WorkingDirectory 'TestResults') -Force
+                [IO.File]::WriteAllText((Join-Path $WorkingDirectory 'TestResults/pester.xml'), '<test-results failures="1" errors="0"><test-case success="False" executed="True"/></test-results>')
+                [pscustomobject]@{ ExitCode=0; Output=''; Error='' }
+            }
+            { Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/frameworks/pester/Pester.config.psd1' } | Should -Throw '*incomplete or failed tests*'
+            @(Get-ChildItem -LiteralPath $root -Directory -Filter 'pester-config-*').Count | Should -Be 0
+        }
+    }
+}

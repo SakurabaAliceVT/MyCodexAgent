@@ -56,6 +56,15 @@ Describe 'Template verification contracts' {
             elseif ($contract.path -match '^docs/verification/samples/languages/(java|kotlin)/src/main/.*/VerificationSample\.(java|kt)$') {
                 $expectedMetrics = @('testsDiscovered','testsRun','testsPassed','testsFailed','coverageInstructionsCovered','coverageInstructionsTotal','coverageLinesCovered','coverageLinesTotal','coverageBranchesCovered','coverageBranchesTotal','coverageMethodsCovered','coverageMethodsTotal')
             }
+            elseif ($contract.path -in @('templates/languages/javaScript/jest.config.cjs','templates/languages/typeScript/jest.config.cjs')) {
+                $expectedMetrics = @('testsDiscovered','testsRun','testsPassed','testsFailed','coverageStatementsCovered','coverageStatementsTotal')
+            }
+            elseif ($contract.path -in @('templates/languages/c/CMakeLists.txt','templates/languages/cpp/CMakeLists.txt')) {
+                $expectedMetrics = @('testsDiscovered','testsRun','testsPassed','testsFailed','coverageStatementsCovered','coverageStatementsTotal')
+            }
+            elseif ($contract.path -in @('docs/verification/samples/languages/c/tests/test.c','docs/verification/samples/languages/cpp/tests/test.cpp')) {
+                $expectedMetrics = @('testsDiscovered','testsRun','testsPassed','testsFailed','coverageLinesCovered','coverageLinesTotal','coverageMethodsCovered','coverageMethodsTotal')
+            }
             @($actualMetrics | Sort-Object -Unique).Count | Should -Be $actualMetrics.Count
             @(Compare-Object @($expectedMetrics | Sort-Object) @($actualMetrics | Sort-Object)).Count | Should -Be 0 -Because "Metric contract mismatch for $($contract.path)"
         }
@@ -74,7 +83,20 @@ Describe 'Template verification contracts' {
             $inventoryRow.Count | Should -Be 1
             $inventoryRow[0].classification | Should -Be $contract.classification
             $methods.ContainsKey($contract.method_id) | Should -BeTrue
-            $inventoryRow[0].verification_method | Should -Be $methods[$contract.method_id]
+            $expectedMethod = $methods[$contract.method_id]
+            if ($contract.path -in @('templates/languages/javaScript/eslint.config.mjs','templates/languages/typeScript/eslint.config.mjs')) {
+                $expectedMethod = 'ESLint loads the declarative configuration and lints the isolated fixture'
+            }
+            elseif ($contract.path -in @('templates/languages/javaScript/jest.config.cjs','templates/languages/typeScript/jest.config.cjs')) {
+                $expectedMethod = 'Jest executes tests using an Istanbul-instrumented configuration; the configuration has no branches or functions'
+            }
+            elseif ($contract.path -in @('docs/verification/samples/languages/c/tests/test.c','docs/verification/samples/languages/cpp/tests/test.cpp')) {
+                $expectedMethod = 'MSVC /PROFILE with Microsoft.CodeCoverage.Console source-specific line and method coverage; branch counters unavailable'
+            }
+            elseif ($contract.path -in @('templates/languages/c/CMakeLists.txt','templates/languages/cpp/CMakeLists.txt')) {
+                $expectedMethod = 'CMake JSON trace against the source command inventory and CTest; current source has no conditional or function commands'
+            }
+            $inventoryRow[0].verification_method | Should -Be $expectedMethod
         }
     }
 
@@ -82,6 +104,21 @@ Describe 'Template verification contracts' {
         $executable = @($script:Contracts | Where-Object classification -CEQ 'executable-code')
         $executable.Count | Should -BeGreaterThan 0
         foreach ($contract in $executable) {
+            if ($contract.path -in @('templates/languages/c/CMakeLists.txt','templates/languages/cpp/CMakeLists.txt')) {
+                $contract.required_metrics | Should -Match 'coverageStatementsCovered;coverageStatementsTotal'
+                $contract.required_metrics | Should -Not -Match 'coverageBranches|coverageFunctions'
+                continue
+            }
+            if ($contract.path -in @('docs/verification/samples/languages/c/tests/test.c','docs/verification/samples/languages/cpp/tests/test.cpp')) {
+                $contract.required_metrics | Should -Match 'coverageLinesCovered;coverageLinesTotal'
+                $contract.required_metrics | Should -Match 'coverageMethodsCovered;coverageMethodsTotal'
+                continue
+            }
+            if ($contract.path -in @('templates/languages/javaScript/jest.config.cjs','templates/languages/typeScript/jest.config.cjs')) {
+                $contract.required_metrics | Should -Match 'coverageStatementsCovered;coverageStatementsTotal'
+                $contract.required_metrics | Should -Not -Match 'coverageBranches|coverageFunctions'
+                continue
+            }
             if ($contract.path -in @('docs/verification/samples/frameworks/pester/tests/Greeting.Tests.ps1','docs/verification/samples/languages/powerShell/tests/Get-NonEmptyLineCount.Tests.ps1')) {
                 $contract.required_metrics | Should -Be 'testsDiscovered;testsRun;testsPassed;testsFailed'
                 continue

@@ -1,5 +1,6 @@
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'CommonTemplateVerification.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'GoLintTemplateVerification.psm1') -Force
 
 function Invoke-ConfigurationConsumerProcess {
     [CmdletBinding()]
@@ -40,9 +41,12 @@ function Get-TemplateConfigurationEvidence {
     $version = $null
     $consumerObservations = $null
 
-    if ($RelativePath.Replace([char]92,[char]47) -cin @('templates/common/.editorconfig', 'templates/common/.gitattributes')) {
+    if ($RelativePath.Replace([char]92,[char]47) -cin @('templates/common/.editorconfig', 'templates/common/.gitattributes', 'templates/languages/powerShell/editorconfig.fragment', 'templates/languages/shellScript/editorconfig.fragment', 'templates/languages/cSharp/editorconfig.fragment', 'templates/languages/kotlin/editorconfig.fragment', 'docs/verification/samples/languages/cSharp/.editorconfig', 'docs/verification/samples/languages/kotlin/.editorconfig')) {
         $python = if ($env:MYCODEXAGENT_PYTHON) { $env:MYCODEXAGENT_PYTHON } else { 'python' }
         return Get-CommonTemplateVerification -RepositoryRoot $RepositoryRoot -RelativePath $RelativePath -ScratchRoot $ScratchRoot -Python $python
+    }
+    elseif ($RelativePath.Replace('\','/') -ceq 'templates/languages/go/.golangci.yml') {
+        return Get-GoLintTemplateVerification -RepositoryRoot $RepositoryRoot -RelativePath $RelativePath -ScratchRoot $ScratchRoot
     }
     elseif ([IO.Path]::GetFileName($RelativePath) -ceq 'CMakePresets.json') {
         throw 'CMake presets require the compiled configure, build and test artifact.'
@@ -75,6 +79,69 @@ function Get-TemplateConfigurationEvidence {
     }
     elseif ([IO.Path]::GetFileName($RelativePath) -ceq 'global.json') {
         throw '.NET SDK configuration requires the compiled restore, build and test artifact.'
+    }
+    elseif ($RelativePath.Replace('\','/') -cin @('templates/languages/cpp/.clang-format','templates/languages/cpp/.clang-tidy')) {
+        $format = [IO.Path]::GetFileName($RelativePath) -ceq '.clang-format'
+        $toolName = if ($format) { 'clang-format' } else { 'clang-tidy' }
+        $command = Get-Command $toolName -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($command) { $executable = $command.Source }
+        else {
+            $locator = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+            $installation = (& $locator -latest -products '*' -version '[17.0,19.0)' -property installationPath).Trim()
+            $executable = Join-Path $installation "VC/Tools/Llvm/x64/bin/$toolName.exe"
+        }
+        if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) { throw "$toolName consumer is unavailable." }
+        $null = New-Item -ItemType Directory -Path $ScratchRoot -Force
+        $project = Join-Path $ScratchRoot ('clang-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $project
+        try {
+            Copy-Item -LiteralPath $sourcePath -Destination (Join-Path $project ([IO.Path]::GetFileName($RelativePath)))
+            $probe = Join-Path $project 'probe.cpp'
+            $utf8 = [Text.UTF8Encoding]::new($false)
+            if ($format) {
+                [IO.File]::WriteAllText($probe, "int main(){if(true)return 0;return 1;}`n", $utf8)
+                $run = Invoke-ConfigurationConsumerProcess -Command $executable -Arguments @('--style=file','probe.cpp') -WorkingDirectory $project
+                if ($run.ExitCode -ne 0 -or $run.Output -notmatch 'if \(true\) \{' -or $run.Output -notmatch '    if') { throw "clang-format did not apply the supplied style: $($run.Error) $($run.Output)" }
+                $consumerAssertions = 2
+            }
+            else {
+                [IO.File]::WriteAllText($probe, "class bad_name {};`n", $utf8)
+                $verify = Invoke-ConfigurationConsumerProcess -Command $executable -Arguments @('--config-file=.clang-tidy','--verify-config') -WorkingDirectory $project
+                $run = Invoke-ConfigurationConsumerProcess -Command $executable -Arguments @('--config-file=.clang-tidy','probe.cpp','--','-std=c++20') -WorkingDirectory $project
+                if ($verify.ExitCode -ne 0 -or $run.ExitCode -ne 0 -or ($run.Output + $run.Error) -notmatch 'readability-identifier-naming') { throw "clang-tidy did not apply the naming rule: $($verify.Error) $($run.Error) $($run.Output)" }
+                $consumerAssertions = 2
+            }
+            $tool = "$toolName configuration consumer"
+            $version = (Invoke-ConfigurationConsumerProcess -Command $executable -Arguments @('--version') -WorkingDirectory $project).Output.Trim().Replace("`r", '').Replace("`n", ' ')
+            $consumerObservations = [ordered]@{ testedPath=$RelativePath; configuredProbePassed=$true }
+        }
+        finally { Remove-Item -LiteralPath $project -Recurse -Force }
+    }
+    elseif ($RelativePath.Replace('\','/') -ceq 'templates/languages/cpp/vcpkg.json') {
+        $vcpkg = if ($env:VCPKG_INSTALLATION_ROOT) { Join-Path $env:VCPKG_INSTALLATION_ROOT 'vcpkg.exe' } else { (Get-Command vcpkg -CommandType Application -ErrorAction Stop).Source }
+        if (-not (Test-Path -LiteralPath $vcpkg -PathType Leaf)) { throw 'vcpkg consumer is unavailable.' }
+        $null = New-Item -ItemType Directory -Path $ScratchRoot -Force
+        $project = Join-Path $ScratchRoot ('vcpkg-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $project
+        try {
+            # The baseline is the example commit in the official vcpkg manifest documentation.
+            $content = [IO.File]::ReadAllText($sourcePath).Replace('@projectName@','sample').Replace('@projectVersion@','1.0.0').Replace('@vcpkgBaseline@','7476f0d4e77d3333fbb249657df8251c28c4faae')
+            $manifest = $content | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+            if ($manifest.name -cne 'sample' -or $manifest.'builtin-baseline' -notmatch '^[0-9a-f]{40}$' -or $manifest.dependencies -isnot [array]) { throw 'Invalid resolved vcpkg manifest.' }
+            $manifestPath = Join-Path $project 'vcpkg.json'
+            [IO.File]::WriteAllText($manifestPath, $content, [Text.UTF8Encoding]::new($false))
+            $arguments = @('install','--dry-run','--disable-metrics','--no-downloads', ('--x-install-root=' + (Join-Path $project 'installed')))
+            $run = Invoke-ConfigurationConsumerProcess -Command $vcpkg -Arguments $arguments -WorkingDirectory $project
+            if ($run.ExitCode -ne 0) { throw "vcpkg could not consume the manifest: $($run.Error) $($run.Output)" }
+            [IO.File]::WriteAllText($manifestPath, $content.Replace('"sample"','"Invalid Name!"'), [Text.UTF8Encoding]::new($false))
+            $negative = Invoke-ConfigurationConsumerProcess -Command $vcpkg -Arguments $arguments -WorkingDirectory $project
+            if ($negative.ExitCode -eq 0) { throw 'vcpkg accepted an invalid manifest name.' }
+            $consumerAssertions = 2
+            $tool = 'vcpkg manifest consumer'
+            $version = (Invoke-ConfigurationConsumerProcess -Command $vcpkg -Arguments @('version','--disable-metrics') -WorkingDirectory $project).Output.Trim().Split([char]10)[0].Trim()
+            $consumerObservations = [ordered]@{ testedPath=$RelativePath; mode='install --dry-run'; invalidManifestRejected=$true; baseline=$manifest.'builtin-baseline' }
+        }
+        finally { Remove-Item -LiteralPath $project -Recurse -Force }
     }
     elseif ($RelativePath.Replace('\','/') -in @('templates/state/currentTask.json','templates/state/review.json','templates/state/validation.json')) {
         $stateTemplate = Get-Content -LiteralPath $sourcePath -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable -ErrorAction Stop

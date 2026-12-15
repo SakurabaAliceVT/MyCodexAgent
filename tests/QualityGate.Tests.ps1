@@ -377,9 +377,9 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $InventoryPath = Join-Path $PSScriptRoot '..\docs\verification\templateInventory.csv'
         $Rows = @(Import-Csv -LiteralPath $InventoryPath)
         $ExpectedClassifications = @{
-            'templates/languages/javaScript/eslint.config.mjs' = 'executable-code'
+            'templates/languages/javaScript/eslint.config.mjs' = 'configuration'
             'templates/languages/javaScript/jest.config.cjs' = 'executable-code'
-            'templates/languages/typeScript/eslint.config.mjs' = 'executable-code'
+            'templates/languages/typeScript/eslint.config.mjs' = 'configuration'
             'templates/languages/typeScript/jest.config.cjs' = 'executable-code'
             'templates/languages/java/build.gradle.kts' = 'executable-code'
             'templates/languages/kotlin/build.gradle.kts' = 'executable-code'

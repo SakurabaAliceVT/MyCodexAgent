@@ -49,11 +49,43 @@ def run(root, *args):
     return result.stdout
 
 
+# Deliberately invalid configurations used only in the disposable project.
+INVALID_CONFIG = {
+    "pyproject.toml": "[invalid\n",
+    "rustfmt.toml": "[invalid\n",
+    "stylua.toml": "[invalid\n",
+    ".luacheckrc": 'error("MYCODEXAGENT_INVALID_CONFIG")\n',
+    ".shellcheckrc": "shell=invalid\n",
+    "flyway.conf": "flyway.mycodexagentInvalidSetting=true\n",
+    "PSScriptAnalyzerSettings.psd1": "@{ Invalid = \n",
+}
+
+
+def probe_configuration(root, name, command_arguments):
+    """Require the same consumer to reject a deliberately invalid configuration."""
+    target = root / name
+    original = target.read_bytes()
+    try:
+        target.write_text(INVALID_CONFIG[name], encoding="utf-8", newline="\n")
+        executable = shutil.which(command_arguments[0])
+        if not executable:
+            raise FileNotFoundError(f"Required tool unavailable: {command_arguments[0]}")
+        result = subprocess.run([executable, *command_arguments[1:]], cwd=root, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, errors="replace", timeout=900)
+        output = result.stdout
+        if result.returncode <= 0 or not re.search(r"error|invalid|failed|parse|unknown|unsupported", output, re.I):
+            raise RuntimeError(f"Consumer did not reject invalid configuration: {name}: {output[:300]}")
+        return {"arguments": list(command_arguments), "exitCode": result.returncode, "output": output[:4096]}
+    finally:
+        target.write_bytes(original)
+
+
 def record_configuration(root, language, name, command_arguments):
     """Bind a successful consumer command to the exact applied configuration."""
     source = TEMPLATES / language / name
     applied = root / name
-    source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    # Text source identity normalizes CRLF to LF across checkout platforms.
+    source_hash = hashlib.sha256(source.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
     source_bytes = source.read_bytes()
     applied_bytes = applied.read_bytes()
     if language == "shellScript" and name == ".shellcheckrc":
@@ -68,9 +100,10 @@ def record_configuration(root, language, name, command_arguments):
                if command["exitCode"] == 0 and command["arguments"] == command_arguments]
     if len(matches) != 1:
         raise RuntimeError(f"Missing or duplicate successful configuration consumer: {name}")
+    probe = probe_configuration(root, name, command_arguments)
     REPORT["configurationChecks"].append({
         "path": source.relative_to(ROOT).as_posix(), "sha256": source_hash,
-        "commandIndex": matches[0], "syntaxParsed": True, "assertionsPassed": 1,
+        "commandIndex": matches[0], "syntaxParsed": True, "assertionsPassed": 1, "invalidConfigProbe": probe,
     })
 
 
@@ -103,8 +136,8 @@ def python_sample(root):
 def measure_coverage_script(root, language):
     """Measure the copied PowerShell script with Pester in the same process."""
     source = TEMPLATES / language / "coverage.ps1"
-    digest = hashlib.sha256(source.read_bytes()).hexdigest()
-    if hashlib.sha256((root / "coverage.ps1").read_bytes()).hexdigest() != digest:
+    digest = hashlib.sha256(source.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    if hashlib.sha256((root / "coverage.ps1").read_bytes().replace(b"\r\n", b"\n")).hexdigest() != digest:
         raise RuntimeError("Coverage script differs from its template")
     write(root, "verify-coverage.ps1", """param([string]$Language, [string]$TestPath)
 $ErrorActionPreference = 'Stop'
@@ -124,7 +157,7 @@ if ($r.FailedCount -gt 0 -or $r.PassedCount -lt 1 -or $r.SkippedCount -gt 0) { e
     command = ["pwsh", "-NoProfile", "-File", "verify-coverage.ps1", "-Language", language,
                "-TestPath", str(ROOT / "tests/InterpretedCoverage.Tests.ps1")]
     run(root, *command)
-    if hashlib.sha256((root / "coverage.ps1").read_bytes()).hexdigest() != digest:
+    if hashlib.sha256((root / "coverage.ps1").read_bytes().replace(b"\r\n", b"\n")).hexdigest() != digest:
         raise RuntimeError("Coverage script changed during measurement")
     coverage = ET.parse(root / "coverage.xml").getroot()
     for kind in ("INSTRUCTION", "LINE", "METHOD"):
@@ -202,6 +235,7 @@ def shell_sample(root):
     write(root, "test.sh", '#!/usr/bin/env bash\nset -euo pipefail\n\n# shellcheck source=sample.sh\nsource ./sample.sh\n[[ "$(add 20 22)" == 42 ]]\n')
     run(root, "bash", "-n", "sample.sh")
     run(root, "bash", "-n", "test.sh")
+    # ShellCheck discovers .shellcheckrc in the consumer's working directory.
     lint_command = ["shellcheck", "-x", "sample.sh", "test.sh"]
     run(root, *lint_command)
     record_configuration(root, "shellScript", ".shellcheckrc", lint_command)

@@ -64,7 +64,29 @@ Describe 'Web verification artifact adapter' {
             foreach ($name in $names) {
                 $allowed = InModuleScope WebTemplateVerification -Parameters @{ name=$name } { param($name) Get-WebCheckFileName -Check $name }
                 $selected = @($files | Where-Object { [IO.Path]::GetFileName($_.path) -in $allowed })
-                $checks += @{ target=$language; check=$name; exitCode=0; passed=$true; templateFiles=$selected; toolVersion='Node fixture'; output='fixture'; error='' }
+                $check = @{ target=$language; check=$name; exitCode=0; passed=$true; templateFiles=$selected; toolVersion='Node fixture'; output='fixture'; error='' }
+                $negativeName = switch ("$language/$name") {
+                    'html/lint' { '.htmlvalidate.json' }
+                    'css/lint' { '.stylelintrc.json' }
+                    'javaScript/format:check' { '.prettierrc.json' }
+                    'typeScript/build' { 'tsconfig.json' }
+                }
+                if ($negativeName) { $check.configurationNegativeControl = @{ name=$negativeName; check=$name; exitCode=1; diagnostic=($negativeName -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $negativeName); expectedDiagnostic=($negativeName -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $negativeName) } }
+                if ($name -eq 'lint' -and $language -in @('javaScript','typeScript')) {
+                    $check.eslintProbe = @{ ruleId=($language -eq 'typeScript' ? '@typescript-eslint/no-explicit-any' : 'no-var'); violations=1; exitCode=1 }
+                }
+                $checks += $check
+            }
+            if ($language -in @('javaScript','typeScript')) {
+                $checks += @{
+                    target=$language; check='jest-config-coverage'; exitCode=0; passed=$true; toolVersion='Node fixture'
+                    templateFiles=@($files | Where-Object { $_.path.EndsWith('/jest.config.cjs') })
+                    coverageEvidence=@{
+                        testsDiscovered=1; testsRun=1; testsPassed=1; testsFailed=0
+                        coverageStatementsCovered=1; coverageStatementsTotal=1; testSuccess=$true
+                        coverage=@{ s=@{ '0'=1 }; f=@{}; b=@{} }; unmeasurableDimensions=@('branches','functions')
+                    }
+                }
             }
         }
         $config = Join-Path $root 'templates/frameworks/playwright/playwright.config.ts'
@@ -87,6 +109,21 @@ Describe 'Web verification artifact adapter' {
         $result = Test-WebTemplateVerificationReport -ReportPath $reportPath -RepositoryRoot $root -ExpectedCommit $commit -ExpectedRunId 'fixture'
         $result.Errors | Should -BeNullOrEmpty
         $result.IsValid | Should -BeTrue
+        foreach ($mutation in @('lint','coverage','negative')) {
+            $invalid = $report | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+            if ($mutation -eq 'lint') {
+                ($invalid.checks | Where-Object { $_.target -eq 'javaScript' -and $_.check -eq 'lint' }).eslintProbe.violations = 0
+            }
+            elseif ($mutation -eq 'coverage') {
+                ($invalid.checks | Where-Object { $_.target -eq 'javaScript' -and $_.check -eq 'jest-config-coverage' }).coverageEvidence.coverage.s['0'] = 0
+            }
+            else { ($invalid.checks | Where-Object { $_.target -eq 'html' -and $_.check -eq 'lint' }).configurationNegativeControl.exitCode = 0 }
+            [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $invalid -Depth 20))
+            $rejected = Test-WebTemplateVerificationReport -ReportPath $reportPath -RepositoryRoot $root -ExpectedCommit $commit -ExpectedRunId 'fixture'
+            $rejected.IsValid | Should -BeFalse
+            $rejected.Errors -join ' ' | Should -Match 'Invalid (ESLint|Jest|configuration negative control)'
+        }
+        [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $report -Depth 20))
         $allContracts = @(Import-Csv (Join-Path $root 'docs/verification/templateVerificationContracts.csv'))
         $prior = @($allContracts | ForEach-Object { @{ path=$_.path } })
         $eligiblePath = 'templates/languages/javaScript/package.json'
@@ -152,7 +189,12 @@ Describe 'Web verification artifact adapter' {
             'docs/verification/samples/frameworks/playwright/package-lock.json'
         ) }).Count | Should -Be 0
         foreach ($row in $merged.results) {
-            $row.methodId | Should -Be 'consumer-configuration'
+            if ($row.path -match '^templates/languages/(javaScript|typeScript)/jest\.config\.cjs$') {
+                $row.methodId | Should -Be 'application-quality'
+                $row.metrics.coverageStatementsCovered | Should -Be 1
+                $row.metrics.coverageStatementsTotal | Should -Be 1
+            }
+            else { $row.methodId | Should -Be 'consumer-configuration' }
             $rawPath = Join-Path $evidence $row.rawReport.path
             (Get-FileHash -LiteralPath $rawPath -Algorithm SHA256).Hash.ToLowerInvariant() | Should -Be $row.rawReport.sha256
         }
@@ -192,6 +234,13 @@ Describe 'Isolated web consumer orchestration' {
             param($root,$scratch,$tools)
             $toolPath = Join-Path $tools 'npm.cmd'
             Mock Get-Command { [pscustomobject]@{ Source=$toolPath } }
+            Mock Invoke-WebEslintConfigurationProbe {
+                @{ ruleId=($Language -eq 'typeScript' ? '@typescript-eslint/no-explicit-any' : 'no-var'); violations=1; exitCode=1 }
+            }
+            Mock Invoke-WebConfigurationNegativeControl { @{ name=$Name; check=$Check; exitCode=1; diagnostic=($Name -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $Name); expectedDiagnostic=($Name -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $Name) } }
+            Mock Invoke-WebJestConfigurationCoverage {
+                @{ testsDiscovered=1; testsRun=1; testsPassed=1; testsFailed=0; coverageStatementsCovered=1; coverageStatementsTotal=1 }
+            }
             Mock Invoke-WebToolProcess {
                 if ($Arguments -contains '--version') {
                     return [pscustomobject]@{ exitCode=0; output='1.0.0'; error='' }
@@ -206,7 +255,7 @@ Describe 'Isolated web consumer orchestration' {
                 return [pscustomobject]@{ exitCode=0; output='consumer output'; error='' }
             }
             $checks = @(Invoke-WebTemplateCheck -RepositoryRoot $root -ScratchRoot $scratch)
-            $checks.Count | Should -Be 15
+            $checks.Count | Should -Be 17
             @($checks | Where-Object { -not $_.passed }).Count | Should -Be 0
             @($checks | Where-Object { $_.target -eq 'playwright' -and $_.check -eq 'chromium' -and $_.testsPassed -eq 1 }).Count | Should -Be 1
             (Test-Path (Join-Path $scratch 'shared/typeScript/tsconfig.json')) | Should -BeTrue
@@ -226,6 +275,11 @@ Describe 'Isolated web consumer orchestration' {
             $toolPath = Join-Path $tools 'npm.cmd'
             $arguments = @{ RepositoryRoot=$root; ScratchRoot=$scratch }
             Mock Get-Command { [pscustomobject]@{ Source=$toolPath } }
+            Mock Invoke-WebEslintConfigurationProbe { @{ ruleId='no-var'; violations=1; exitCode=1 } }
+            Mock Invoke-WebConfigurationNegativeControl { @{ name=$Name; check=$Check; exitCode=1; diagnostic=($Name -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $Name); expectedDiagnostic=($Name -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $Name) } }
+            Mock Invoke-WebJestConfigurationCoverage {
+                @{ testsDiscovered=1; testsRun=1; testsPassed=1; testsFailed=0; coverageStatementsCovered=1; coverageStatementsTotal=1 }
+            }
             Mock Invoke-WebToolProcess {
                 if ($Arguments -contains 'install') {
                     return [pscustomobject]@{ exitCode=1; output=''; error='registry unavailable' }
@@ -268,6 +322,11 @@ Describe 'Web tool failure boundaries' {
             $arguments = @{ RepositoryRoot=$root; ScratchRoot=$scratch }
             $script:webFailureScenario = $scenario
             Mock Get-Command { [pscustomobject]@{ Source=$toolPath } }
+            Mock Invoke-WebEslintConfigurationProbe { @{ ruleId='no-var'; violations=1; exitCode=1 } }
+            Mock Invoke-WebConfigurationNegativeControl { @{ name=$Name; check=$Check; exitCode=1; diagnostic=($Name -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $Name); expectedDiagnostic=($Name -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $Name) } }
+            Mock Invoke-WebJestConfigurationCoverage {
+                @{ testsDiscovered=1; testsRun=1; testsPassed=1; testsFailed=0; coverageStatementsCovered=1; coverageStatementsTotal=1 }
+            }
             Mock Invoke-WebToolProcess {
                 $failed = switch ($script:webFailureScenario) {
                     'version' { $Arguments -contains '--version' }
@@ -352,5 +411,134 @@ Describe 'Web repository and process boundaries' {
         $result = Test-WebTemplateVerificationReport -ReportPath (Join-Path $TestDrive 'missing.json') -RepositoryRoot $TestDrive -ExpectedCommit 'bad' -ExpectedRunId 'fixture'
         $result.IsValid | Should -BeFalse
         $result.Errors -join ' ' | Should -Match 'identifier is invalid'
+    }
+}
+
+Describe 'Web executable configuration evidence' {
+    It 'restores configuration bytes after negative controls succeed or fail' {
+        InModuleScope WebTemplateVerification -Parameters @{ directory=$TestDrive } {
+            param($directory)
+            $path = Join-Path $directory 'tsconfig.json'
+            [IO.File]::WriteAllText($path, '{"original":true}')
+            Mock Invoke-WebToolProcess { [pscustomobject]@{ exitCode=1; output='tsconfig.json invalid'; error='' } }
+            $result = Invoke-WebConfigurationNegativeControl -Node 'node' -NpmCli 'npm' -Project $directory -Name 'tsconfig.json' -Check 'build' -Environment @{}
+            $result.exitCode | Should -Be 1
+            [IO.File]::ReadAllText($path) | Should -Be '{"original":true}'
+            $htmlPath = Join-Path $directory '.htmlvalidate.json'
+            [IO.File]::WriteAllText($htmlPath, '{"original":true}')
+            Mock Invoke-WebToolProcess { [pscustomobject]@{ exitCode=1; output='mycodexagent-invalid-rule'; error='' } }
+            $html = Invoke-WebConfigurationNegativeControl -Node 'node' -NpmCli 'npm' -Project $directory -Name '.htmlvalidate.json' -Check 'lint' -Environment @{}
+            $html.expectedDiagnostic | Should -Be 'mycodexagent-invalid-rule'
+            [IO.File]::ReadAllText($htmlPath) | Should -Be '{"original":true}'
+            Mock Invoke-WebToolProcess { [pscustomobject]@{ exitCode=0; output='ignored'; error='' } }
+            { Invoke-WebConfigurationNegativeControl -Node 'node' -NpmCli 'npm' -Project $directory -Name 'tsconfig.json' -Check 'build' -Environment @{} } | Should -Throw '*did not reject invalid*'
+            [IO.File]::ReadAllText($path) | Should -Be '{"original":true}'
+            Mock Invoke-WebToolProcess { [pscustomobject]@{ exitCode=1; output='unrelated failure'; error='' } }
+            { Invoke-WebConfigurationNegativeControl -Node 'node' -NpmCli 'npm' -Project $directory -Name 'tsconfig.json' -Check 'build' -Environment @{} } | Should -Throw '*did not reject invalid*'
+            [IO.File]::ReadAllText($path) | Should -Be '{"original":true}'
+        }
+    }
+    It 'counts only required successful consumer assertions for each configuration' {
+        InModuleScope WebTemplateVerification {
+            $path = 'templates/languages/javaScript/package.json'
+            $checks = @(
+                @{ target='javaScript'; check='lint'; passed=$true; exitCode=0; templateFiles=@(@{ path=$path }) }
+                @{ target='javaScript'; check='test'; passed=$true; exitCode=0; templateFiles=@(@{ path=$path }) }
+                @{ target='javaScript'; check='format:check'; passed=$true; exitCode=0; templateFiles=@(@{ path=$path }) }
+            )
+            $assertions = @(Get-WebConfigurationAssertion -Path $path -Checks $checks)
+            $assertions.Count | Should -Be 2
+            $assertions.check | Should -Contain 'lint'
+            $assertions.check | Should -Contain 'test'
+            $checks[1].exitCode = 1
+            { Get-WebConfigurationAssertion -Path $path -Checks $checks } | Should -Throw '*assertion failed*'
+            { Get-WebConfigurationAssertion -Path 'templates/languages/javaScript/unknown' -Checks $checks } | Should -Throw '*No configuration assertion*'
+        }
+    }
+    It 'rejects missing Jest coverage or an unsupported measurement contract' {
+        InModuleScope WebTemplateVerification -Parameters @{ directory=$TestDrive } {
+            param($directory)
+            $path = 'templates/languages/javaScript/jest.config.cjs'
+            $reportPath = Join-Path $directory 'merge-web.json'
+            $web = @{ checks=@(@{ check='test'; toolVersion='fixture'; templateFiles=@(@{ path=$path }) }) }
+            [IO.File]::WriteAllText($reportPath, (ConvertTo-Json $web -Depth 8))
+            Mock Test-WebTemplateVerificationReport { [pscustomobject]@{ IsValid=$true; Errors=@() } }
+            Mock Import-Csv { @{ path='templates/languages/javaScript/jest.config.cjs'; method_id='application-quality'; required_metrics='unsupported' } }
+            $arguments = @{ Report=@{ results=@(); failures=@() }; ReportPath=$reportPath; RepositoryRoot=$directory
+                EvidenceDirectory=(Join-Path $directory 'merge-output'); ExpectedCommit=('a' * 40); ExpectedRunId='fixture' }
+            { Merge-WebTemplateEvidence @arguments } | Should -Throw '*Missing Jest configuration coverage*'
+            $web.checks[0].check = 'jest-config-coverage'
+            $web.checks[0].coverageEvidence = @{ testsDiscovered=1; testsRun=1; testsPassed=1; testsFailed=0; coverageStatementsCovered=1; coverageStatementsTotal=1 }
+            [IO.File]::WriteAllText($reportPath, (ConvertTo-Json $web -Depth 8))
+            { Merge-WebTemplateEvidence @arguments } | Should -Throw '*Unsupported Jest configuration coverage contract*'
+        }
+    }
+    It 'records the Jest result and measured configuration statements' {
+        InModuleScope WebTemplateVerification -Parameters @{ directory=$TestDrive } {
+            param($directory)
+            Mock Invoke-WebToolProcess {
+                if ($Arguments -contains '--require') {
+                    [IO.File]::WriteAllText($Environment.WEB_CONFIG_COVERAGE_PATH, '{"s":{"0":2},"f":{},"b":{}}')
+                    [IO.File]::WriteAllText($Arguments[-1], '{"numTotalTests":2,"numPassedTests":2,"numFailedTests":0,"success":true}')
+                }
+                return [pscustomobject]@{ exitCode=0; output=''; error='' }
+            }
+            $result = Invoke-WebJestConfigurationCoverage -Node 'node' -Project $directory -Environment @{}
+            $result.testsPassed | Should -Be 2
+            $result.coverageStatementsCovered | Should -Be 1
+            $result.coverageStatementsTotal | Should -Be 1
+            $result.unmeasurableDimensions | Should -Contain 'branches'
+        }
+    }
+
+    It 'records the expected ESLint rule and removes the probe' {
+        InModuleScope WebTemplateVerification -Parameters @{ directory=$TestDrive } {
+            param($directory)
+            Mock Invoke-WebToolProcess {
+                [pscustomobject]@{ exitCode=1; output='[{"messages":[{"ruleId":"no-var","severity":2}]}]'; error='' }
+            }
+            $result = Invoke-WebEslintConfigurationProbe -Node 'node' -Project $directory -Language 'javaScript' -Environment @{}
+            $result.ruleId | Should -Be 'no-var'
+            $result.violations | Should -Be 1
+            (Test-Path (Join-Path $directory 'src/config-probe.js')) | Should -BeFalse
+        }
+    }
+    It 'rejects failed Jest instrumentation and invalid measured results for <scenario>' -ForEach @(
+        @{ scenario='instrument'; expected='*instrumentation failed*' }
+        @{ scenario='run'; expected='*consumer failed*' }
+        @{ scenario='tests'; expected='*did not pass its tests*' }
+        @{ scenario='coverage'; expected='*statement coverage is incomplete*' }
+    ) {
+        InModuleScope WebTemplateVerification -Parameters @{ directory=(Join-Path $TestDrive $scenario); scenario=$scenario; expected=$expected } {
+            param($directory,$scenario,$expected)
+            $null = New-Item -ItemType Directory -Path $directory -Force
+            $script:coverageScenario = $scenario
+            Mock Invoke-WebToolProcess {
+                if ($Arguments -notcontains '--require') {
+                    return [pscustomobject]@{ exitCode=($script:coverageScenario -eq 'instrument' ? 1 : 0); error='fixture'; output='' }
+                }
+                if ($script:coverageScenario -eq 'run') { return [pscustomobject]@{ exitCode=1; error='fixture'; output='' } }
+                $coverage = @{ s=@{ '0'=($script:coverageScenario -eq 'coverage' ? 0 : 1) }; f=@{}; b=@{} }
+                [IO.File]::WriteAllText($Environment.WEB_CONFIG_COVERAGE_PATH, (ConvertTo-Json $coverage -Depth 5))
+                $testResult = @{ numTotalTests=1; numPassedTests=1; numFailedTests=0; success=($script:coverageScenario -ne 'tests') }
+                [IO.File]::WriteAllText($Arguments[-1], (ConvertTo-Json $testResult))
+                return [pscustomobject]@{ exitCode=0; error=''; output='' }
+            }
+            try {
+                { Invoke-WebJestConfigurationCoverage -Node 'node' -Project $directory -Environment @{} } | Should -Throw $expected
+            }
+            finally { Remove-Variable -Name coverageScenario -Scope Script -ErrorAction SilentlyContinue }
+        }
+    }
+
+    It 'rejects ESLint probes with missing violations or unexpected exit codes' {
+        InModuleScope WebTemplateVerification -Parameters @{ directory=$TestDrive } {
+            param($directory)
+            Mock Invoke-WebToolProcess { [pscustomobject]@{ exitCode=0; output='[]'; error='' } }
+            { Invoke-WebEslintConfigurationProbe -Node 'node' -Project $directory -Language 'javaScript' -Environment @{} } | Should -Throw '*did not reject*'
+            Mock Invoke-WebToolProcess { [pscustomobject]@{ exitCode=1; output='[{"messages":[]}]'; error='' } }
+            { Invoke-WebEslintConfigurationProbe -Node 'node' -Project $directory -Language 'typeScript' -Environment @{} } | Should -Throw '*did not apply*'
+            (Test-Path (Join-Path $directory 'src/config-probe.ts')) | Should -BeFalse
+        }
     }
 }

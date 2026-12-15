@@ -22,11 +22,32 @@ Describe 'Common template consumer verification' {
         $result.metrics.consumerAssertionsFailed | Should -Be 0
     }
 
+    It 'applies each language EditorConfig fragment to matching and unrelated files' {
+        foreach ($language in @('powerShell', 'shellScript', 'cSharp', 'kotlin')) {
+            $path = "templates/languages/$language/editorconfig.fragment"
+            $result = Get-CommonTemplateVerification -RepositoryRoot $script:Repository -RelativePath $path -ScratchRoot $TestDrive -Python $script:EditorPython
+            $result.metrics.consumerAssertionsPassed | Should -BeGreaterThan 1
+            $result.metrics.consumerAssertionsFailed | Should -Be 0
+        }
+        foreach ($language in @('cSharp', 'kotlin')) {
+            $path = "docs/verification/samples/languages/$language/.editorconfig"
+            (Get-CommonTemplateVerification -RepositoryRoot $script:Repository -RelativePath $path -ScratchRoot $TestDrive -Python $script:EditorPython).metrics.consumerAssertionsPassed | Should -BeGreaterThan 1
+        }
+    }
+
+    It 'rejects an editor fragment that changes required consumer behavior' {
+        $fixture = Join-Path $TestDrive 'editor-fixture'
+        $directory = Join-Path $fixture 'templates/languages/shellScript'
+        $null = New-Item -ItemType Directory -Path $directory -Force
+        [IO.File]::WriteAllText((Join-Path $directory 'editorconfig.fragment'), "[*.sh]`nindent_size = 8`n")
+        { Get-CommonTemplateVerification -RepositoryRoot $fixture -RelativePath 'templates/languages/shellScript/editorconfig.fragment' -ScratchRoot $TestDrive -Python $script:EditorPython } | Should -Throw '*fragment consumer failed*'
+    }
+
     It 'loads the supplied Codex configuration and rejects an invalid sandbox setting' {
         $result = Get-CommonTemplateVerification -RepositoryRoot $script:Repository -RelativePath 'config.toml' -ScratchRoot $TestDrive -Codex $script:CodexExecutable
         $result.tool | Should -Be 'Codex CLI configuration loader'
         $result.metrics.consumerAssertionsPassed | Should -Be 4
-        @(Get-ChildItem -LiteralPath $TestDrive -Force).Count | Should -Be 0
+        @(Get-ChildItem -LiteralPath $TestDrive -Force -Filter 'common-*').Count | Should -Be 0
     }
 
     It 'rejects paths outside the supported configuration set' {
@@ -45,6 +66,9 @@ Describe 'Common template consumer verification' {
             { Get-CommonTemplateVerification @paths -RelativePath 'templates/common/.editorconfig' -Python (Get-Process -Id $PID).Path } | Should -Throw '*probe failed*'
             Mock Invoke-CommonTemplateProcess { [pscustomobject]@{ ExitCode=0; Output='invalid'; Error='' } }
             { Get-CommonTemplateVerification @paths -RelativePath 'templates/common/.editorconfig' -Python (Get-Process -Id $PID).Path } | Should -Throw '*invalid observations*'
+            { Get-CommonTemplateVerification @paths -RelativePath 'templates/languages/shellScript/editorconfig.fragment' -Python (Get-Process -Id $PID).Path } | Should -Throw '*invalid observations*'
+            Mock Invoke-CommonTemplateProcess { [pscustomobject]@{ ExitCode=1; Output=''; Error='fragment failed' } }
+            { Get-CommonTemplateVerification @paths -RelativePath 'templates/languages/shellScript/editorconfig.fragment' -Python (Get-Process -Id $PID).Path } | Should -Throw '*fragment failed*'
         }
     }
 

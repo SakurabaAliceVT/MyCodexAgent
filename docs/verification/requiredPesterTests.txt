@@ -1,3 +1,6 @@
+Additional configuration validation boundaries.rejects missing Pester fixtures and failed configured test reports
+Additional configuration validation boundaries.rejects standalone .NET SDK configuration evidence
+Additional configuration validation boundaries.rejects state templates containing a real commit
 Additional evidence failure boundaries.records an error when final repository verification fails
 Additional evidence failure boundaries.rejects a Pester configuration whose fixture lacks source files
 Additional evidence failure boundaries.rejects failed Pester results even if the consumer exits successfully
@@ -22,9 +25,14 @@ Application evidence report validation.rejects invalid NUnit reports for missing
 Application evidence report validation.rejects invalid NUnit reports for root
 Application evidence report validation.rejects invalid NUnit reports for unrun mismatch
 Application evidence report validation.rejects unsafe evidence destinations and invalid identifiers
+C++ configuration consumer boundaries.checks vcpkg dry-run and rejects failed or accepted invalid manifests
+C++ configuration consumer boundaries.finds clang through the Visual Studio locator when it is absent from PATH
+C++ configuration consumer boundaries.validates clang format and tidy output and rejects failed consumers
+Common template consumer verification.applies each language EditorConfig fragment to matching and unrelated files
 Common template consumer verification.checks Git checkout bytes and binary attributes in an isolated repository
 Common template consumer verification.loads the supplied Codex configuration and rejects an invalid sandbox setting
 Common template consumer verification.rejects a configuration without the expected sandbox negative control
+Common template consumer verification.rejects an editor fragment that changes required consumer behavior
 Common template consumer verification.rejects failed and malformed EditorConfig consumer output
 Common template consumer verification.rejects Git attributes that change checkout bytes or omit binary attributes
 Common template consumer verification.rejects Git setup, staging and checkout failures
@@ -32,6 +40,19 @@ Common template consumer verification.rejects missing Codex server and a missing
 Common template consumer verification.rejects missing source files
 Common template consumer verification.rejects paths outside the supported configuration set
 Common template consumer verification.resolves common editor settings for different file types
+Compiled configuration consumer selection.does not promote configurations without a supported consumer
+Compiled configuration consumer selection.rejects unsupported CMake commands, foreign trace sources, and incomplete traces
+Compiled configuration consumer selection.requires a successful and rejected consumer probe for CMake
+Compiled configuration consumer selection.requires a successful and rejected consumer probe for Detekt
+Compiled configuration consumer selection.requires a successful and rejected consumer probe for Gradle build
+Compiled configuration consumer selection.requires a successful and rejected consumer probe for Gradle Checkstyle
+Compiled configuration consumer selection.requires a successful and rejected consumer probe for Gradle properties
+Compiled configuration consumer selection.requires a successful and rejected consumer probe for Maven Checkstyle
+Compiled configuration consumer selection.requires a successful and rejected consumer probe for Maven POM
+Compiled configuration consumer selection.requires a successful and rejected consumer probe for MSBuild props
+Compiled configuration consumer selection.requires a successful and rejected consumer probe for MSBuild targets
+Compiled configuration consumer selection.requires a successful and rejected consumer probe for project
+Compiled configuration consumer selection.requires a successful and rejected consumer probe for SDK
 Compiled consumer coverage validation boundaries.rejects malformed dotnet coverage for covered exceeds total
 Compiled consumer coverage validation boundaries.rejects malformed dotnet coverage for missing counters
 Compiled consumer coverage validation boundaries.rejects malformed dotnet coverage for wrong root
@@ -41,15 +62,18 @@ Compiled consumer coverage validation boundaries.rejects malformed gradle covera
 Compiled consumer coverage validation boundaries.rejects malformed gradle coverage for negative counter
 Compiled consumer coverage validation boundaries.rejects malformed gradle coverage for wrong root
 Compiled template artifact import.accepts only a CMake preset matched to its actual cache selection
+Compiled template artifact import.does not promote a configuration with an unsupported contract
 Compiled template artifact import.does not promote a contract with an unsupported verification method
 Compiled template artifact import.handles report objects and removes replaced results and failures
 Compiled template artifact import.keeps unmeasured application coverage unverified
 Compiled template artifact import.marks a complete report only when every selected contract is satisfied
+Compiled template artifact import.preserves separately verified EditorConfig evidence
 Compiled template artifact import.promotes only explicitly measured source contracts
 Compiled template artifact import.rejects a claimed test count that differs from XML
 Compiled template artifact import.rejects a file in place of an artifact directory
 Compiled template artifact import.rejects a linked artifact root and linked raw report directories
 Compiled template artifact import.rejects a mismatched attempt
+Compiled template artifact import.rejects a native source hash mismatch and missing collection command
 Compiled template artifact import.rejects absent or empty test XML and missing build commands
 Compiled template artifact import.rejects an incomplete applied template list
 Compiled template artifact import.rejects changed source identity, inaccurate claims and incomplete source coverage
@@ -61,13 +85,21 @@ Compiled template artifact import.rejects invalid workflow identity and duplicat
 Compiled template artifact import.rejects missing .NET and JVM coverage reports
 Compiled template artifact import.rejects missing Maven and Gradle verification commands
 Compiled template artifact import.rejects modified raw evidence
+Compiled template artifact import.rejects native coverage for the wrong source or incomplete lines
 Compiled template artifact import.rejects non-directory roots and non-file reports
 Compiled template artifact import.rejects skipped tests and missing MSVC commands even with matching raw hashes
 Compiled template artifact import.rejects tampered preset identity and source hash
+Compiled template artifact import.requires a native coverage report even when tests pass
+Compiled template artifact import.requires the cmake-config-trace.jsonl artifact before promoting compiled results
+Compiled template artifact import.requires the compiled-configuration-probes.json artifact before promoting compiled results
 Compiled template artifact import.validates the C++ standard from the selected CMake preset
 Configuration consumer failure reporting.rejects Git initialization failures before checking attributes
 Configuration consumer failure reporting.rejects invalid state and variable catalogs before accepting evidence
 Configuration consumer failure reporting.requires compiled evidence for CMake presets
+Configuration failure boundaries.delegates the Go lint configuration to its consumer
+Configuration failure boundaries.rejects a clang executable that cannot be found on disk
+Configuration failure boundaries.rejects a resolved vcpkg manifest with an invalid name before running the consumer
+Configuration failure boundaries.rejects invalid catalog schema and duplicate variable names
 Consumer evidence report integration.binds successful measurements and failures to the selected commit
 Consumer measurement helpers.checks Markdown links against tracked files and rejects paths outside the root
 Consumer measurement helpers.derives probes for directory, glob and character-class patterns
@@ -78,10 +110,24 @@ Cross-language product code inventory detection.accepts a registered JavaScript 
 Cross-language product code inventory detection.detects an extensionless shebang executable outside the scripts directory
 Cross-language product code inventory detection.detects unregistered JavaScript module and CommonJS product files outside scripts
 Cross-language product code inventory detection.rejects a PowerShell-only verification route for JavaScript product code
+golangci-lint template verification.captures process output and exit codes
+golangci-lint template verification.checks a clean fixture and a staticcheck violation
+golangci-lint template verification.rejects an archive that differs from the pinned official release
+golangci-lint template verification.rejects an unexpected tool version and cleans its working directory
+golangci-lint template verification.rejects an unsupported or missing template
+golangci-lint template verification.rejects format failures and cleans the isolated directory
+golangci-lint template verification.rejects go failures and cleans the isolated directory
+golangci-lint template verification.rejects lint failures and cleans the isolated directory
+golangci-lint template verification.rejects negative failures and cleans the isolated directory
+golangci-lint template verification.requires Windows x64 for the pinned release
+golangci-lint template verification.verifies downloaded archive and rejects a missing extracted executable
+Interpreted template artifact import.accepts exact source-byte hashes as well as normalized text hashes
 Interpreted template artifact import.handles object reports and unsupported contracts without claiming success
 Interpreted template artifact import.imports verified configuration and script contracts
+Interpreted template artifact import.leaves an unsupported verification method unverified
 Interpreted template artifact import.leaves project coverage without a script measurement unverified
 Interpreted template artifact import.marks the report complete only when all selected contracts are present
+Interpreted template artifact import.rejects a configuration probe that did not fail or used another command
 Interpreted template artifact import.rejects a linked artifact root and linked artifact directory
 Interpreted template artifact import.rejects a missing consumer command
 Interpreted template artifact import.rejects a missing Flyway validation and duplicate contracts
@@ -92,6 +138,13 @@ Interpreted template artifact import.rejects failed PowerShell test reports even
 Interpreted template artifact import.rejects identity, applied path and command mutations
 Interpreted template artifact import.rejects incomplete measured coverage even when the raw hash matches
 Interpreted template artifact import.rejects incomplete script instructions with a matching raw hash
+Interpreted template artifact import.rejects malformed script evidence for command
+Interpreted template artifact import.rejects malformed script evidence for contract
+Interpreted template artifact import.rejects malformed script evidence for count
+Interpreted template artifact import.rejects malformed script evidence for counter
+Interpreted template artifact import.rejects malformed script evidence for failed
+Interpreted template artifact import.rejects malformed script evidence for missing-report
+Interpreted template artifact import.rejects malformed script evidence for source
 Interpreted template artifact import.rejects mismatched configuration evidence for command
 Interpreted template artifact import.rejects mismatched configuration evidence for duplicate
 Interpreted template artifact import.rejects mismatched configuration evidence for hash
@@ -106,7 +159,9 @@ Interpreted template artifact import.rejects missing or invalid script measureme
 Interpreted template artifact import.rejects missing raw reports, invalid test XML and missing contracts
 Interpreted template artifact import.rejects non-directory roots and non-file reports
 Interpreted template artifact import.rejects tampered coverage reports
+Interpreted template artifact import.removes replaced failures and retains unrelated failures
 Interpreted template artifact import.replaces prior failures for verified paths while retaining unrelated failures
+Interpreted template artifact import.requires the supported ShellCheck invocation for automatic configuration discovery
 Isolated Hook manual-test preparation.protects the temporary Codex home, escapes emitted commands, and refuses reparse-point cleanup
 Isolated web consumer orchestration.applies the real templates and validates each tool result without network access
 Isolated web consumer orchestration.fails closed when dependency installation or a consumer fails
@@ -297,7 +352,9 @@ Template application evidence consumers.reports Playwright discoveries and does 
 Template application evidence consumers.reports Playwright installation, browser setup and reporter failures without installing tools
 Template application evidence consumers.reports truthful Pester test and coverage counters and blocks unsupported contract indicators
 Template application evidence consumers.runs the real Pester consumer in a clean committed fixture and retains its measured reports
+Template configuration consumer evidence.accepts the object form of the npm package name response
 Template configuration consumer evidence.applies both PowerShell analyzer settings to an alias probe
+Template configuration consumer evidence.applies native formatting, naming and package manifest configurations
 Template configuration consumer evidence.applies state and variable templates through the JSON consumer
 Template configuration consumer evidence.fails closed when a configuration has no consumer implementation
 Template configuration consumer evidence.loads and executes both Pester configurations with the real consumer
@@ -348,6 +405,16 @@ Test runner command and process boundaries.routes a successful entry result thro
 Test runner command and process boundaries.uses the installed-command lookup when no Pester command resolver is supplied
 Test runner command and process boundaries.uses the resolved Pester stage when every injected quality stage passes
 Test runner command and process boundaries.validates preflight template evidence when no evidence generator is provided
+Web executable configuration evidence.counts only required successful consumer assertions for each configuration
+Web executable configuration evidence.records the expected ESLint rule and removes the probe
+Web executable configuration evidence.records the Jest result and measured configuration statements
+Web executable configuration evidence.rejects ESLint probes with missing violations or unexpected exit codes
+Web executable configuration evidence.rejects failed Jest instrumentation and invalid measured results for coverage
+Web executable configuration evidence.rejects failed Jest instrumentation and invalid measured results for instrument
+Web executable configuration evidence.rejects failed Jest instrumentation and invalid measured results for run
+Web executable configuration evidence.rejects failed Jest instrumentation and invalid measured results for tests
+Web executable configuration evidence.rejects missing Jest coverage or an unsupported measurement contract
+Web executable configuration evidence.restores configuration bytes after negative controls succeed or fail
 Web repository and process boundaries.passes environment values to the child process
 Web repository and process boundaries.rejects a missing npm CLI and malformed artifact identity
 Web repository and process boundaries.rejects invalid identity and changes made while checking

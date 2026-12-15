@@ -31,7 +31,8 @@ function Get-CommonTemplateVerification {
         [string]$Python = 'python',
         [string]$Codex = 'codex'
     )
-    $allowed = @('templates/common/.editorconfig', 'templates/common/.gitattributes', 'config.toml')
+    $fragments = @('templates/languages/powerShell/editorconfig.fragment', 'templates/languages/shellScript/editorconfig.fragment', 'templates/languages/cSharp/editorconfig.fragment', 'templates/languages/kotlin/editorconfig.fragment', 'docs/verification/samples/languages/cSharp/.editorconfig', 'docs/verification/samples/languages/kotlin/.editorconfig')
+    $allowed = @('templates/common/.editorconfig', 'templates/common/.gitattributes', 'config.toml') + $fragments
     $relative = $RelativePath.Replace('\', '/')
     if ($relative -cnotin $allowed) { throw "Unsupported common configuration: $relative" }
     $source = Join-Path $RepositoryRoot $relative
@@ -44,7 +45,47 @@ function Get-CommonTemplateVerification {
         $name = [IO.Path]::GetFileName($relative)
         Copy-Item -LiteralPath $source -Destination (Join-Path $directory $name)
         $assertions = 0
-        if ($name -ceq '.editorconfig') {
+        if ($relative -cin $fragments) {
+            $tool = Get-Command $Python -ErrorAction Stop
+            $base = "root = true`n[*]`ncharset = utf-8`nend_of_line = crlf`nindent_style = space`nindent_size = 2`n"
+            $fragment = [IO.File]::ReadAllText($source)
+            [IO.File]::WriteAllText((Join-Path $directory '.editorconfig'), $base + $fragment, $utf8)
+            $script = @'
+import importlib.metadata
+from pathlib import Path
+import sys
+import editorconfig
+
+kind = sys.argv[1]
+cases = {
+    "powerShell": {"specificScript.ps1": {"charset": "utf-8", "indent_size": "2"}, "other.ps1": {"charset": "utf-8", "indent_size": "2"}},
+    "shellScript": {"sample.sh": {"indent_size": "4", "end_of_line": "lf", "max_line_length": "120"}, "sample.bash": {"indent_size": "4", "end_of_line": "lf"}, "other.txt": {"indent_size": "2", "end_of_line": "crlf"}},
+    "cSharp": {"sample.cs": {"csharp_prefer_braces": "true:warning", "csharp_style_namespace_declarations": "file_scoped:warning", "dotnet_sort_system_directives_first": "true"}, "other.txt": {"indent_size": "2"}},
+    "kotlin": {"sample.kt": {"indent_size": "4", "end_of_line": "crlf", "max_line_length": "120"}, "sample.kts": {"indent_size": "4"}, "other.txt": {"indent_size": "2"}},
+}
+count = 0
+for name, expected in cases[kind].items():
+    actual = editorconfig.get_properties(str(Path.cwd() / name))
+    for key, value in expected.items():
+        if actual.get(key) != value:
+            raise RuntimeError(f"{name}: {key} expected {value}, got {actual.get(key)}")
+        count += 1
+print(importlib.metadata.version("EditorConfig"))
+print(count)
+'@
+            [IO.File]::WriteAllText((Join-Path $directory 'probe.py'), $script, $utf8)
+            $parts = $relative -split '/'
+            $kind = if ($relative.StartsWith('docs/')) { $parts[4] } else { $parts[2] }
+            $result = Invoke-CommonTemplateProcess -Command $tool.Source -Arguments @('probe.py', $kind) -Directory $directory
+            if ($result.ExitCode -ne 0) { throw "EditorConfig fragment consumer failed: $($result.Error) $($result.Output)" }
+            $lines = @($result.Output.Trim() -split '\r?\n')
+            if ($lines.Count -ne 2 -or -not [int]::TryParse($lines[1], [ref]$assertions) -or $assertions -lt 1) {
+                throw 'EditorConfig fragment consumer returned invalid observations.'
+            }
+            $version = $lines[0]
+            $consumer = 'EditorConfig Python reference implementation'
+        }
+        elseif ($name -ceq '.editorconfig') {
             $tool = Get-Command $Python -ErrorAction Stop
             $script = @'
 import importlib.metadata

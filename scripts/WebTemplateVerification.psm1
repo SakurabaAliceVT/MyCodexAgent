@@ -49,7 +49,134 @@ function Get-WebCheckFileName {
         'format:check' { @('package.json','.prettierrc.json','eslint.config.mjs','jest.config.cjs','tsconfig.json') }
         'chromium' { @('playwright.config.ts') }
         'package-consumer' { @('package.json','package-lock.json') }
+        'jest-config-coverage' { @('jest.config.cjs') }
     }
+}
+
+function Invoke-WebJestConfigurationCoverage {
+    param([string]$Node, [string]$Project, [hashtable]$Environment)
+
+    # Jest loads its configuration before its own coverage collector starts.
+    # Instrument a copy of that configuration and let the real Jest process load it.
+    $instrumenter = Join-Path $Project 'instrument-jest-config.cjs'
+    $hook = Join-Path $Project 'record-jest-config.cjs'
+    $source = Join-Path $Project 'jest.config.cjs'
+    $instrumented = Join-Path $Project 'jest.instrumented.cjs'
+    $coveragePath = Join-Path $Project 'jest-config-coverage.json'
+    $testPath = Join-Path $Project 'jest-config-tests.json'
+    Write-WebFixtureFile -Path $instrumenter -Content @'
+const fs = require("node:fs");
+const { createInstrumenter } = require("istanbul-lib-instrument");
+const [source, destination] = process.argv.slice(2);
+const instrumenter = createInstrumenter();
+fs.writeFileSync(destination, instrumenter.instrumentSync(fs.readFileSync(source, "utf8"), source));
+'@
+    Write-WebFixtureFile -Path $hook -Content @'
+const fs = require("node:fs");
+process.on("exit", () => {
+    const coverage = globalThis.__coverage__?.[process.env.WEB_CONFIG_SOURCE];
+    if (coverage) fs.writeFileSync(process.env.WEB_CONFIG_COVERAGE_PATH, JSON.stringify(coverage));
+});
+'@
+    $instrument = Invoke-WebToolProcess -Command $Node -Arguments @($instrumenter,$source,$instrumented) -WorkingDirectory $Project -Environment $Environment
+    if ($instrument.exitCode -ne 0) { throw "Jest configuration instrumentation failed: $($instrument.error)" }
+    $runEnvironment = @{} + $Environment
+    $runEnvironment.WEB_CONFIG_SOURCE = $source
+    $runEnvironment.WEB_CONFIG_COVERAGE_PATH = $coveragePath
+    $jest = Join-Path (Split-Path -Parent $Project) 'node_modules/jest/bin/jest.js'
+    $run = Invoke-WebToolProcess -Command $Node -Arguments @('--require',$hook,$jest,'--config',$instrumented,'--runInBand','--json','--outputFile',$testPath) -WorkingDirectory $Project -Environment $runEnvironment
+    if ($run.exitCode -ne 0 -or -not (Test-Path -LiteralPath $coveragePath) -or -not (Test-Path -LiteralPath $testPath)) {
+        throw "Instrumented Jest configuration consumer failed: $($run.error) $($run.output)"
+    }
+    $coverage = Get-Content -LiteralPath $coveragePath -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+    $tests = Get-Content -LiteralPath $testPath -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+    if ($tests.numTotalTests -lt 1 -or $tests.numPassedTests -ne $tests.numTotalTests -or $tests.numFailedTests -ne 0 -or -not $tests.success) {
+        throw 'Instrumented Jest configuration did not pass its tests.'
+    }
+    $counts = @($coverage.s.Values)
+    if ($counts.Count -lt 1 -or @($counts | Where-Object { $_ -le 0 }).Count -ne 0 -or
+        @($coverage.f.Keys).Count -ne 0 -or @($coverage.b.Keys).Count -ne 0) {
+        throw 'Jest configuration statement coverage is incomplete or its measured dimensions changed.'
+    }
+    return [ordered]@{
+        testsDiscovered=$tests.numTotalTests; testsRun=$tests.numTotalTests; testsPassed=$tests.numPassedTests; testsFailed=$tests.numFailedTests
+        coverageStatementsCovered=@($counts | Where-Object { $_ -gt 0 }).Count; coverageStatementsTotal=$counts.Count
+        coverage=$coverage; testSuccess=$tests.success
+        unmeasurableDimensions=@('branches','functions')
+    }
+}
+
+function Invoke-WebEslintConfigurationProbe {
+    param([string]$Node, [string]$Project, [string]$Language, [hashtable]$Environment)
+
+    $extension = if ($Language -eq 'typeScript') { 'ts' } else { 'js' }
+    $rule = if ($Language -eq 'typeScript') { '@typescript-eslint/no-explicit-any' } else { 'no-var' }
+    $probe = Join-Path $Project "src/config-probe.$extension"
+    $content = if ($Language -eq 'typeScript') { 'export const value: any = 1;' } else { 'var value = 1; console.log(value);' }
+    Write-WebFixtureFile -Path $probe -Content $content
+    try {
+        $eslint = Join-Path (Split-Path -Parent $Project) 'node_modules/eslint/bin/eslint.js'
+        $result = Invoke-WebToolProcess -Command $Node -Arguments @($eslint,'--format','json',$probe) -WorkingDirectory $Project -Environment $Environment
+        if ($result.exitCode -ne 1) { throw 'ESLint did not reject the configuration probe.' }
+        $diagnostics = @($result.output | ConvertFrom-Json -AsHashtable -ErrorAction Stop)
+        $violations = @($diagnostics | ForEach-Object { $_.messages } | Where-Object { $_.ruleId -ceq $rule -and $_.severity -eq 2 })
+        if ($violations.Count -lt 1) { throw "ESLint did not apply the expected rule: $rule" }
+        return @{ ruleId=$rule; violations=$violations.Count; exitCode=$result.exitCode }
+    }
+    finally { Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue }
+}
+
+function Get-WebConfigurationAssertion {
+    param([string]$Path, [object[]]$Checks)
+
+    $name = [IO.Path]::GetFileName($Path)
+    $target = if ($Path -match '^templates/languages/([^/]+)/') { $Matches[1] } else { 'playwright' }
+    $required = switch ($name) {
+        'eslint.config.mjs' { @('lint') }
+        '.htmlvalidate.json' { @('lint') }
+        '.stylelintrc.json' { @('lint') }
+        '.prettierrc.json' { @('format:check') }
+        'tsconfig.json' { @('build') }
+        'package.json' {
+            if ($target -eq 'playwright') { @('package-consumer') }
+            elseif ($target -eq 'typeScript') { @('lint','test','build') }
+            elseif ($target -eq 'javaScript') { @('lint','test') }
+            else { @('lint') }
+        }
+        'package-lock.json' { @('package-consumer') }
+        default { throw "No configuration assertion is defined: $Path" }
+    }
+    $assertions = @()
+    foreach ($name in $required) {
+        $matchedChecks = @($Checks | Where-Object {
+            $_.target -ceq $target -and $_.check -ceq $name -and
+            $Path -cin @($_.templateFiles | ForEach-Object { $_.path })
+        })
+        if ($matchedChecks.Count -ne 1 -or $matchedChecks[0].passed -isnot [bool] -or -not $matchedChecks[0].passed -or $matchedChecks[0].exitCode -ne 0) {
+            throw "Configuration consumer assertion failed: $Path/$name"
+        }
+        $assertions += [ordered]@{ check=$name; passed=$true; exitCode=$matchedChecks[0].exitCode }
+    }
+    return $assertions
+}
+
+function Invoke-WebConfigurationNegativeControl {
+    param([string]$Node, [string]$NpmCli, [string]$Project, [string]$Name, [string]$Check, [hashtable]$Environment)
+
+    $path = Join-Path $Project $Name
+    $original = [IO.File]::ReadAllBytes($path)
+    try {
+        $invalid = if ($Name -eq '.htmlvalidate.json') { '{"rules":{"mycodexagent-invalid-rule":"error"}}' } else { '{ invalid configuration' }
+        $expectedDiagnostic = if ($Name -eq '.htmlvalidate.json') { 'mycodexagent-invalid-rule' } else { $Name }
+        [IO.File]::WriteAllText($path, $invalid, [Text.UTF8Encoding]::new($false))
+        $result = Invoke-WebToolProcess -Command $Node -Arguments @($NpmCli,'run',$Check) -WorkingDirectory $Project -Environment $Environment
+        $diagnostic = $result.output + $result.error
+        if ($result.exitCode -eq 0 -or $diagnostic.IndexOf($expectedDiagnostic, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+            throw "Consumer did not reject invalid $Name configuration."
+        }
+        return @{ name=$Name; check=$Check; exitCode=$result.exitCode; diagnostic=$diagnostic; expectedDiagnostic=$expectedDiagnostic }
+    }
+    finally { [IO.File]::WriteAllBytes($path, $original) }
 }
 
 function Invoke-WebTemplateCheck {
@@ -142,8 +269,29 @@ function Invoke-WebTemplateCheck {
             $names = @(Get-WebCheckFileName -Check $command)
             $checkFiles = @($templateFiles | Where-Object { [IO.Path]::GetFileName($_.path) -in $names })
             $result = Invoke-WebToolProcess -Command $node -Arguments @($npmCli,'run',$command) -WorkingDirectory $project -Environment $environment
-            $checks.Add([ordered]@{ target=$language; check=$command; exitCode=$result.exitCode; passed=($result.exitCode -eq 0); templateFiles=$checkFiles; toolVersion=$toolVersion; output=$result.output; error=$result.error })
+            $checkResult = [ordered]@{ target=$language; check=$command; exitCode=$result.exitCode; passed=($result.exitCode -eq 0); templateFiles=$checkFiles; toolVersion=$toolVersion; output=$result.output; error=$result.error }
+            if ($command -eq 'lint' -and $language -in @('javaScript','typeScript')) {
+                $checkResult.eslintProbe = Invoke-WebEslintConfigurationProbe -Node $node -Project $project -Language $language -Environment $environment
+            }
+            $checks.Add($checkResult)
             if ($result.exitCode -ne 0) { throw "$language $command failed: $($result.output) $($result.error)" }
+        }
+        $negativeControls = switch ($language) {
+            'html' { @{ Name='.htmlvalidate.json'; Check='lint' } }
+            'css' { @{ Name='.stylelintrc.json'; Check='lint' } }
+            'javaScript' { @{ Name='.prettierrc.json'; Check='format:check' } }
+            'typeScript' { @{ Name='tsconfig.json'; Check='build' } }
+        }
+        $negative = Invoke-WebConfigurationNegativeControl -Node $node -NpmCli $npmCli -Project $project -Name $negativeControls.Name -Check $negativeControls.Check -Environment $environment
+        $checkWithProbe = $checks | Where-Object { $_.target -eq $language -and $_.check -eq $negativeControls.Check } | Select-Object -First 1
+        $checkWithProbe.configurationNegativeControl = $negative
+        if ($language -in @('javaScript','typeScript')) {
+            $coverage = Invoke-WebJestConfigurationCoverage -Node $node -Project $project -Environment $environment
+            $configFile = @($templateFiles | Where-Object { $_.path.EndsWith('/jest.config.cjs') })
+            $checks.Add([ordered]@{
+                target=$language; check='jest-config-coverage'; exitCode=0; passed=$true
+                templateFiles=$configFile; toolVersion=$toolVersion; coverageEvidence=$coverage
+            })
         }
     }
 
@@ -255,6 +403,7 @@ function Test-WebTemplateVerificationReport {
         }
         $required = @(
             'javaScript/gitignore','javaScript/format:check','javaScript/lint','javaScript/test',
+            'javaScript/jest-config-coverage','typeScript/jest-config-coverage',
             'typeScript/gitignore','typeScript/format:check','typeScript/lint','typeScript/test','typeScript/build',
             'html/format:check','html/lint','css/format:check','css/lint','playwright/chromium','playwright/package-consumer'
         )
@@ -284,7 +433,43 @@ function Test-WebTemplateVerificationReport {
                 }
                 $null = $coveredFiles.Add([string]$file.path)
             }
-            if ($key -in @('playwright/chromium','playwright/package-consumer')) {
+            if ($key -in @('javaScript/lint','typeScript/lint')) {
+                $expectedRule = if ($check.target -eq 'typeScript') { '@typescript-eslint/no-explicit-any' } else { 'no-var' }
+                if ($check.eslintProbe.ruleId -cne $expectedRule -or $check.eslintProbe.violations -lt 1 -or $check.eslintProbe.exitCode -ne 1) {
+                    throw "Invalid ESLint configuration probe: $key"
+                }
+            }
+            $negativeKey = switch ($key) {
+                'html/lint' { '.htmlvalidate.json' }
+                'css/lint' { '.stylelintrc.json' }
+                'javaScript/format:check' { '.prettierrc.json' }
+                'typeScript/build' { 'tsconfig.json' }
+            }
+            if ($negativeKey) {
+                $negative = $check.configurationNegativeControl
+                $expectedDiagnostic = if ($negativeKey -eq '.htmlvalidate.json') { 'mycodexagent-invalid-rule' } else { $negativeKey }
+                if ($negative.name -cne $negativeKey -or $negative.check -cne $check.check -or $negative.exitCode -eq 0 -or
+                    $negative.expectedDiagnostic -cne $expectedDiagnostic -or
+                    ([string]$negative.diagnostic).IndexOf($expectedDiagnostic, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+                    throw "Invalid configuration negative control: $key"
+                }
+            }
+            if ($key -in @('javaScript/jest-config-coverage','typeScript/jest-config-coverage')) {
+                $evidence = $check.coverageEvidence
+                $counts = @($evidence.coverage.s.Values)
+                if (@($check.templateFiles).Count -ne 1 -or
+                    $check.templateFiles[0].path -cne "templates/languages/$($check.target)/jest.config.cjs" -or
+                    $evidence.testSuccess -isnot [bool] -or -not $evidence.testSuccess -or
+                    $evidence.testsDiscovered -lt 1 -or $evidence.testsRun -ne $evidence.testsDiscovered -or
+                    $evidence.testsPassed -ne $evidence.testsRun -or $evidence.testsFailed -ne 0 -or
+                    $counts.Count -lt 1 -or @($counts | Where-Object { $_ -le 0 }).Count -ne 0 -or
+                    $evidence.coverageStatementsTotal -ne $counts.Count -or $evidence.coverageStatementsCovered -ne $counts.Count -or
+                    @($evidence.coverage.f.Keys).Count -ne 0 -or @($evidence.coverage.b.Keys).Count -ne 0 -or
+                    @(Compare-Object @($evidence.unmeasurableDimensions | Sort-Object) @('branches','functions')).Count -ne 0) {
+                    throw "Invalid Jest configuration coverage: $key"
+                }
+            }
+            elseif ($key -in @('playwright/chromium','playwright/package-consumer')) {
                 if ($check.version -cne '1.66.0' -or $check.report.config.version -cne $check.version -or $check.testsPassed -le 0 -or
                     $check.report.stats.expected -ne $check.testsPassed -or $check.report.stats.unexpected -ne 0 -or
                     $check.report.stats.flaky -ne 0 -or $check.report.stats.skipped -ne 0) {
@@ -336,7 +521,8 @@ function Merge-WebTemplateEvidence {
     $web = Get-Content -LiteralPath $ReportPath -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable -ErrorAction Stop
     $contracts = @(Import-Csv -LiteralPath (Join-Path $RepositoryRoot 'docs/verification/templateVerificationContracts.csv'))
     $eligible = @($contracts | Where-Object {
-        $_.method_id -ceq 'consumer-configuration' -and (
+        ($_.method_id -ceq 'consumer-configuration' -or
+            ($_.method_id -ceq 'application-quality' -and $_.path -cmatch '^templates/languages/(javaScript|typeScript)/jest\.config\.cjs$')) -and (
             $_.path -match '^templates/languages/(javaScript|typeScript|html|css)/' -or
             $_.path -in @('docs/verification/samples/frameworks/playwright/package.json','docs/verification/samples/frameworks/playwright/package-lock.json')
         )
@@ -348,18 +534,40 @@ function Merge-WebTemplateEvidence {
     foreach ($contract in $eligible) {
         $path = [string]$contract.path
         $matching = @($web.checks | Where-Object {
-            $_.check -in @('lint','format:check','build','test','package-consumer') -and $path -cin @($_.templateFiles | ForEach-Object { $_.path })
+            $_.check -in @('lint','format:check','build','test','package-consumer','jest-config-coverage') -and $path -cin @($_.templateFiles | ForEach-Object { $_.path })
         })
         if ($matching.Count -eq 0) { throw "No consumer check for web template: $path" }
         $check = $matching[0]
         if ([string]::IsNullOrWhiteSpace([string]$check.toolVersion)) { throw "Web tool version is missing: $path" }
         $time = [DateTime]::UtcNow.ToString('O')
-        $metrics = [ordered]@{ syntaxParsePassed=1; consumerLoadPassed=1; consumerAssertionsPassed=$matching.Count; consumerAssertionsFailed=0 }
+        $method = [string]$contract.method_id
+        if ($method -ceq 'application-quality') {
+            $coverageCheck = @($matching | Where-Object check -CEQ 'jest-config-coverage')
+            if ($coverageCheck.Count -ne 1) { throw "Missing Jest configuration coverage: $path" }
+            $evidence = $coverageCheck[0].coverageEvidence
+            $metrics = [ordered]@{
+                testsDiscovered=$evidence.testsDiscovered; testsRun=$evidence.testsRun
+                testsPassed=$evidence.testsPassed; testsFailed=$evidence.testsFailed
+                coverageStatementsCovered=$evidence.coverageStatementsCovered; coverageStatementsTotal=$evidence.coverageStatementsTotal
+            }
+            if (@(Compare-Object @($contract.required_metrics.Split(';') | Sort-Object) @($metrics.Keys | Sort-Object)).Count -ne 0) {
+                throw "Unsupported Jest configuration coverage contract: $path"
+            }
+        }
+        else {
+            $assertions = @(Get-WebConfigurationAssertion -Path $path -Checks $web.checks)
+            $metrics = [ordered]@{
+                syntaxParsePassed=1; consumerLoadPassed=1
+                consumerAssertionsPassed=@($assertions | Where-Object { $_.passed }).Count
+                consumerAssertionsFailed=@($assertions | Where-Object { -not $_.passed }).Count
+            }
+        }
         $raw = [ordered]@{
             path=$path; commit=$ExpectedCommit; runId=$ExpectedRunId; generatedAtUtc=$time
-            methodId='consumer-configuration'; tool='Web template consumer'; toolVersion=$check.toolVersion
+            methodId=$method; tool='Web template consumer'; toolVersion=$check.toolVersion
             result='pass'; metrics=$metrics; checks=$matching
         }
+        if ($method -ceq 'consumer-configuration') { $raw.assertions = $assertions }
         $stream = [IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($path))
         try { $digest = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash.ToLowerInvariant() }
         finally { $stream.Dispose() }
@@ -368,7 +576,7 @@ function Merge-WebTemplateEvidence {
         [IO.File]::WriteAllText($rawPath, (ConvertTo-Json -InputObject $raw -Depth 30), [Text.UTF8Encoding]::new($false))
         $rows.Add([ordered]@{
             path=$path; commit=$ExpectedCommit; runId=$ExpectedRunId; generatedAtUtc=$time
-            methodId='consumer-configuration'; tool='Web template consumer'; toolVersion=$check.toolVersion
+            methodId=$method; tool='Web template consumer'; toolVersion=$check.toolVersion
             result='pass'; metrics=$metrics
             rawReport=@{ path=$rawName; sha256=(Get-FileHash -LiteralPath $rawPath -Algorithm SHA256).Hash.ToLowerInvariant() }
         })

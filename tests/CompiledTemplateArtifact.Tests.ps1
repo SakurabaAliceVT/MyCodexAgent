@@ -1,6 +1,11 @@
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '../scripts/CompiledTemplateArtifact.psm1') -Force
     $script:contract = Join-Path $PSScriptRoot '../docs/verification/templateVerificationContracts.csv'
+    function Get-FixtureTextHash([string]$Path) {
+        $bytes = [IO.File]::ReadAllBytes($Path)
+        $text = [Text.Encoding]::UTF8.GetString($bytes).Replace("`r`n", "`n")
+        [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
+    }
 }
 Describe 'Compiled template artifact import' {
     BeforeEach {
@@ -12,7 +17,7 @@ Describe 'Compiled template artifact import' {
             @('cpp','cmake',@('CMakeLists.txt','CMakePresets.json')),
             @('cSharp','dotnet',@('Directory.Build.props','Directory.Build.targets','global.json')),
             @('java','gradle',@('build.gradle.kts','gradle.properties','config/checkstyle/checkstyle.xml')),
-            @('java','maven',@('pom.xml')),
+            @('java','maven',@('pom.xml','config/checkstyle/checkstyle.xml')),
             @('kotlin','gradle',@('build.gradle.kts','gradle.properties','detekt.yml')),
             @('kotlin','maven',@('pom.xml','detekt.yml'))
         )
@@ -30,10 +35,38 @@ Describe 'Compiled template artifact import' {
                 $data.metrics.testsExecuted = 1
                 if ($tool -eq 'cmake') {
                     $data.commands = @(
-                        @{ exitCode=0; arguments=@('cmake','--preset','windows-msvc-x64') },
+                        @{ exitCode=0; arguments=@('cmake','--preset','windows-msvc-x64','-DCMAKE_EXE_LINKER_FLAGS=/PROFILE') },
                         @{ exitCode=0; arguments=@('cmake','--build','--preset','windows-msvc-x64-debug') },
                         @{ exitCode=0; arguments=@('ctest','--preset','windows-msvc-x64-debug','--output-junit','Test.xml','--no-tests=error') }
                     )
+                    $target = if ($source -eq 'template') { 'sample_test.exe' } else { "${language}_template_test.exe" }
+                    $exe = "C:/fixture/Debug/$target"
+                    $collector = 'C:/tools/Microsoft.CodeCoverage.Console.exe'
+                    $data.commands += @{ exitCode=0; arguments=@($collector,'instrument',$exe) }
+                    $data.commands += @{ exitCode=0; arguments=@($collector,'collect','--output','C:/fixture/native-coverage.cobertura.xml','--output-format','cobertura',$exe) }
+                    $sourcePath = "docs/verification/samples/languages/$language/tests/test.$language"
+                    $data.coveredSources = @(@{ path=$sourcePath; sha256=Get-FixtureTextHash (Join-Path $PSScriptRoot "../$sourcePath") })
+                    $coverage = "<coverage><packages><package><classes><class filename='C:/fixture/tests/test.$language'><methods><method name='main'><lines><line number='1' hits='1'/></lines></method></methods><lines><line number='1' hits='1'/></lines></class></classes></package></packages></coverage>"
+                    $coveragePath = Join-Path $dir 'native-coverage.cobertura.xml'
+                    [IO.File]::WriteAllText($coveragePath, $coverage)
+                    $data.rawReports += @{ path='native-coverage.cobertura.xml'; sha256=(Get-FileHash $coveragePath -Algorithm SHA256).Hash.ToLowerInvariant() }
+                    if ($source -eq 'template') {
+                        $cmakePath = "templates/languages/$language/CMakeLists.txt"
+                        $cmakeFile = Join-Path $PSScriptRoot "../$cmakePath"
+                        $trace = @('{"version":{"major":1,"minor":2}}')
+                        $lineNumber = 0
+                        foreach ($line in (Get-Content $cmakeFile)) {
+                            $lineNumber++
+                            if ($line -match '^\s*(cmake_minimum_required|project|set)\(') {
+                                $trace += ConvertTo-Json -Compress -InputObject @{ file='C:/fixture/CMakeLists.txt'; line=$lineNumber; cmd=$Matches[1] }
+                            }
+                        }
+                        $tracePath = Join-Path $dir 'cmake-config-trace.jsonl'
+                        [IO.File]::WriteAllLines($tracePath, $trace)
+                        $data.cmakeSourceCoverage = @{ path=$cmakePath; sha256=Get-FixtureTextHash $cmakeFile
+                            statementsCovered=$trace.Count-1; statementsTotal=$trace.Count-1 }
+                        $data.rawReports += @{ path='cmake-config-trace.jsonl'; sha256=(Get-FileHash $tracePath -Algorithm SHA256).Hash.ToLowerInvariant() }
+                    }
                 }
                 elseif ($tool -eq 'dotnet') {
                     [IO.File]::WriteAllText((Join-Path $dir 'results.trx'), '<TestRun><Counters total="1" passed="1" failed="0"/></TestRun>')
@@ -50,16 +83,48 @@ Describe 'Compiled template artifact import' {
                 if ($language -in @('java','kotlin')) {
                     $extension = if ($language -eq 'java') { 'java' } else { 'kt' }
                     $sourcePath = "docs/verification/samples/languages/$language/src/main/$language/org/mycodexagent/verification/VerificationSample.$extension"
-                    $data.coveredSources = @(@{ path=$sourcePath; sha256=(Get-FileHash (Join-Path $PSScriptRoot "../$sourcePath") -Algorithm SHA256).Hash.ToLowerInvariant() })
+                    $data.coveredSources = @(@{ path=$sourcePath; sha256=Get-FixtureTextHash (Join-Path $PSScriptRoot "../$sourcePath") })
                     $counters = '<counter type="INSTRUCTION" covered="4" missed="0"/><counter type="LINE" covered="1" missed="0"/><counter type="BRANCH" covered="2" missed="0"/><counter type="METHOD" covered="1" missed="0"/>'
                     [IO.File]::WriteAllText((Join-Path $dir 'jacoco.xml'), "<report><package name=""org/mycodexagent/verification""><sourcefile name=""VerificationSample.$extension"">$counters</sourcefile></package>$counters</report>")
                     $data.rawReports += @{ path='jacoco.xml'; sha256=(Get-FileHash (Join-Path $dir 'jacoco.xml') -Algorithm SHA256).Hash.ToLowerInvariant() }
                 }
+                $probes = @()
+                foreach ($path in $data.appliedTemplates) {
+                    $name = [IO.Path]::GetFileName($path)
+                    $command = switch ("$tool/$name") {
+                        'cmake/CMakeLists.txt' { 'cmake --preset windows-msvc-x64 -DCMAKE_EXE_LINKER_FLAGS=/PROFILE' }
+                        'dotnet/Directory.Build.props' { 'dotnet msbuild Tests/Sample.Tests.csproj -getProperty:Nullable,ImplicitUsings,Deterministic,EnableNETAnalyzers,AnalysisLevel,AllowUnsafeBlocks,TreatWarningsAsErrors' }
+                        'dotnet/Directory.Build.targets' { 'dotnet msbuild Tests/Sample.Tests.csproj -getProperty:CollectCoverage,CoverletOutputFormat,Threshold,ThresholdType,ThresholdStat' }
+                        'dotnet/global.json' { 'dotnet --version' }
+                        'dotnet/VerificationSample.csproj' { 'dotnet msbuild SampleApp/VerificationSample.csproj -getProperty:TargetFramework' }
+                        'gradle/build.gradle.kts' { 'gradle --no-daemon help' }
+                        'gradle/gradle.properties' { 'gradle --no-daemon help' }
+                        'gradle/checkstyle.xml' { 'gradle --no-daemon checkstyleMain' }
+                        'gradle/detekt.yml' { 'gradle --no-daemon detekt' }
+                        'maven/pom.xml' { 'mvn -B validate' }
+                        'maven/checkstyle.xml' { 'mvn -B checkstyle:check' }
+                    }
+                    if (-not $command) { continue }
+                    $staged = switch ($name) {
+                        'checkstyle.xml' { 'config/checkstyle/checkstyle.xml' }
+                        'VerificationSample.csproj' { 'SampleApp/VerificationSample.csproj' }
+                        default { $name }
+                    }
+                    $probes += @{ path=$path; sha256=Get-FixtureTextHash (Join-Path $PSScriptRoot "../$path")
+                        stagedPath=$staged; arguments=@($command -split ' '); positiveExitCode=0; negativeExitCode=1; diagnostic=$name }
+                }
+                $probeFile = Join-Path $dir 'compiled-configuration-probes.json'
+                [IO.File]::WriteAllText($probeFile, (ConvertTo-Json -InputObject @($probes) -Depth 8))
+                $data.rawReports += @{ path='compiled-configuration-probes.json'; sha256=(Get-FileHash $probeFile -Algorithm SHA256).Hash.ToLowerInvariant() }
                 $data | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $dir 'report.json') -Encoding utf8
             }
         }
         $contracts = @(Import-Csv $script:contract)
         foreach ($entry in $contracts) {
+            if ($entry.path -match '^docs/verification/samples/languages/(c|cpp)/tests/test\.(c|cpp)$') {
+                $entry.method_id = 'application-quality'
+                $entry.required_metrics = 'testsDiscovered;testsRun;testsPassed;testsFailed;coverageLinesCovered;coverageLinesTotal;coverageMethodsCovered;coverageMethodsTotal'
+            }
             if ($entry.path -match '^templates/languages/(java|kotlin)/build.gradle.kts$|^docs/verification/samples/languages/(java|kotlin)/src/main/.*/VerificationSample\.(java|kt)$') {
                 $entry.method_id = 'application-quality'
                 $entry.required_metrics = 'testsDiscovered;testsRun;testsPassed;testsFailed;coverageInstructionsCovered;coverageInstructionsTotal;coverageLinesCovered;coverageLinesTotal;coverageBranchesCovered;coverageBranchesTotal;coverageMethodsCovered;coverageMethodsTotal'
@@ -73,8 +138,27 @@ Describe 'Compiled template artifact import' {
     It 'keeps unmeasured application coverage unverified' {
         $merged = Merge-CompiledTemplateEvidence @parameters
         $merged.status | Should -Be 'partial'
-        $merged.results.Count | Should -Be 2
+        @($merged.results | Where-Object { $_.methodId -eq 'application-quality' -and $_.path -like '*/src/main/*' }).Count | Should -Be 2
         $merged.failures.Count | Should -BeGreaterThan 0
+    }
+
+    It 'requires the <missing> artifact before promoting compiled results' -ForEach @(
+        @{ missing='compiled-configuration-probes.json'; expected='*Missing compiled configuration probes*' }
+        @{ missing='cmake-config-trace.jsonl'; expected='*Missing CMake source trace*' }
+    ) {
+        $file = Join-Path $root 'compiled-template-12345-2-c-cmake-template/report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $data.rawReports = @($data.rawReports | Where-Object path -CNE $missing)
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw $expected
+    }
+
+    It 'preserves separately verified EditorConfig evidence' {
+        $path = 'templates/languages/cSharp/editorconfig.fragment'
+        $parameters.Report.results = @(@{ path=$path; marker='editorconfig-consumer' })
+        $result = Merge-CompiledTemplateEvidence @parameters
+        @($result.results | Where-Object path -eq $path).Count | Should -Be 1
+        ($result.results | Where-Object path -eq $path).marker | Should -Be 'editorconfig-consumer'
     }
 
     It 'accepts only a CMake preset matched to its actual cache selection' {
@@ -124,6 +208,53 @@ Describe 'Compiled template artifact import' {
         }
     }
 
+    It 'does not promote a configuration with an unsupported contract' {
+        $contracts = @(Import-Csv $parameters.ContractPath)
+        $entry = $contracts | Where-Object path -CEQ 'templates/languages/java/gradle.properties'
+        $entry.required_metrics = 'syntaxParsePassed'
+        $contractFile = Join-Path $root 'invalid-config-contract.csv'
+        $contracts | Export-Csv $contractFile -Encoding utf8
+        $script:parameters.ContractPath = $contractFile
+        $result = Merge-CompiledTemplateEvidence @parameters
+        @($result.results | Where-Object path -CEQ $entry.path).Count | Should -Be 0
+        @($result.failures | Where-Object Path -CEQ $entry.path).Count | Should -BeGreaterThan 0
+    }
+
+    It 'requires a native coverage report even when tests pass' {
+        $file = Join-Path $root 'compiled-template-12345-2-c-cmake-template/report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $data.rawReports = @($data.rawReports | Where-Object path -ne 'native-coverage.cobertura.xml')
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Missing native coverage report*'
+    }
+
+    It 'rejects native coverage for the wrong source or incomplete lines' {
+        $dir = Join-Path $root 'compiled-template-12345-2-c-cmake-sample'
+        $file = Join-Path $dir 'report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $coverage = Join-Path $dir 'native-coverage.cobertura.xml'
+        $original = Get-Content $coverage -Raw
+        foreach ($xml in @($original.Replace('test.c', 'other.c'), $original.Replace("hits='1'", "hits='0'"))) {
+            [IO.File]::WriteAllText($coverage, $xml)
+            ($data.rawReports | Where-Object path -eq 'native-coverage.cobertura.xml').sha256 = (Get-FileHash $coverage -Algorithm SHA256).Hash.ToLowerInvariant()
+            $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+            { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*native test source coverage*'
+        }
+    }
+
+    It 'rejects a native source hash mismatch and missing collection command' {
+        $file = Join-Path $root 'compiled-template-12345-2-c-cmake-template/report.json'
+        $original = Get-Content $file -Raw
+        $data = $original | ConvertFrom-Json -AsHashtable
+        $data.coveredSources[0].sha256 = '0' * 64
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*source identity mismatch*'
+        $data = $original | ConvertFrom-Json -AsHashtable
+        $data.commands = @($data.commands | Where-Object { $_.arguments -notcontains 'collect' })
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*native coverage commands missing*'
+    }
+
     It 'rejects modified raw evidence' {
         Add-Content (Join-Path $root 'compiled-template-12345-2-c-cmake-template/Test.xml') 'tamper'
         { Merge-CompiledTemplateEvidence @parameters } | Should -Throw
@@ -142,8 +273,8 @@ Describe 'Compiled template artifact import' {
 
     It 'promotes only explicitly measured source contracts' {
         $merged = Merge-CompiledTemplateEvidence @parameters
-        $merged.results.Count | Should -Be 2
-        foreach ($row in @($merged.results | Where-Object methodId -eq 'application-quality')) {
+        @($merged.results | Where-Object { $_.methodId -eq 'application-quality' -and $_.path -like '*/src/main/*' }).Count | Should -Be 2
+        foreach ($row in @($merged.results | Where-Object { $_.methodId -eq 'application-quality' -and $_.path -like '*/src/main/*' })) {
             $row.path | Should -Match '/src/main/'
             $row.metrics.coverageInstructionsCovered | Should -Be 4
             $row.metrics.testsRun | Should -Be 1
@@ -430,6 +561,81 @@ Describe 'Compiled template artifact import' {
         $data.rawReports[-1].sha256 = (Get-FileHash $presetFile -Algorithm SHA256).Hash.ToLowerInvariant()
         $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
         { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*cache does not match*'
+    }
+}
+
+Describe 'Compiled configuration consumer selection' {
+    BeforeAll {
+        Import-Module (Join-Path $PSScriptRoot '../scripts/CompiledTemplateArtifact.psm1') -Force
+    }
+
+    It 'requires a successful and rejected consumer probe for <caseName>' -ForEach @(
+        @{ caseName='CMake'; path='docs/verification/samples/languages/c/CMakeLists.txt'; language='c'; tool='cmake'; command='cmake --preset windows-msvc-x64 -DCMAKE_EXE_LINKER_FLAGS=/PROFILE' }
+        @{ caseName='MSBuild props'; path='templates/languages/cSharp/Directory.Build.props'; language='cSharp'; tool='dotnet'; command='dotnet msbuild Tests/Sample.Tests.csproj -getProperty:Nullable,ImplicitUsings,Deterministic,EnableNETAnalyzers,AnalysisLevel,AllowUnsafeBlocks,TreatWarningsAsErrors' }
+        @{ caseName='MSBuild targets'; path='templates/languages/cSharp/Directory.Build.targets'; language='cSharp'; tool='dotnet'; command='dotnet msbuild Tests/Sample.Tests.csproj -getProperty:CollectCoverage,CoverletOutputFormat,Threshold,ThresholdType,ThresholdStat' }
+        @{ caseName='SDK'; path='templates/languages/cSharp/global.json'; language='cSharp'; tool='dotnet'; command='dotnet --version' }
+        @{ caseName='project'; path='docs/verification/samples/languages/cSharp/VerificationSample.csproj'; language='cSharp'; tool='dotnet'; command='dotnet msbuild SampleApp/VerificationSample.csproj -getProperty:TargetFramework' }
+        @{ caseName='Gradle properties'; path='templates/languages/java/gradle.properties'; language='java'; tool='gradle'; command='gradle --no-daemon help' }
+        @{ caseName='Gradle Checkstyle'; path='templates/languages/java/config/checkstyle/checkstyle.xml'; language='java'; tool='gradle'; command='gradle --no-daemon checkstyleMain' }
+        @{ caseName='Detekt'; path='templates/languages/kotlin/detekt.yml'; language='kotlin'; tool='gradle'; command='gradle --no-daemon detekt' }
+        @{ caseName='Gradle build'; path='docs/verification/samples/languages/java/build.gradle.kts'; language='java'; tool='gradle'; command='gradle --no-daemon help' }
+        @{ caseName='Maven POM'; path='templates/languages/java/pom.xml'; language='java'; tool='maven'; command='mvn -B validate' }
+        @{ caseName='Maven Checkstyle'; path='templates/languages/java/config/checkstyle/checkstyle.xml'; language='java'; tool='maven'; command='mvn -B checkstyle:check' }
+    ) {
+        $probe = @{ path=$path; sha256=Get-FixtureTextHash (Join-Path $PSScriptRoot "../$path")
+            stagedPath=switch ([IO.Path]::GetFileName($path)) {
+                'checkstyle.xml' { 'config/checkstyle/checkstyle.xml' }
+                'VerificationSample.csproj' { 'SampleApp/VerificationSample.csproj' }
+                default { [IO.Path]::GetFileName($path) }
+            }
+            arguments=@($command -split ' '); positiveExitCode=0; negativeExitCode=1; diagnostic=[IO.Path]::GetFileName($path) }
+        & (Get-Module CompiledTemplateArtifact) {
+            param($Path, $Language, $Tool, $Probe)
+            (Get-CompiledConfigurationMetric -Path $Path -Language $Language -Tool $Tool -Probes @($Probe)).consumerLoadPassed | Should -Be 1
+            $Probe.negativeExitCode = 0
+            { Get-CompiledConfigurationMetric -Path $Path -Language $Language -Tool $Tool -Probes @($Probe) } | Should -Throw '*Invalid compiled configuration probe*'
+            { Get-CompiledConfigurationMetric -Path $Path -Language $Language -Tool $Tool -Probes @() } | Should -Throw '*Missing or duplicate*'
+        } $path $language $tool $probe
+    }
+
+    It 'does not promote configurations without a supported consumer' {
+        & (Get-Module CompiledTemplateArtifact) {
+            Get-CompiledConfigurationMetric -Path 'templates/languages/cpp/.clang-tidy' -Language 'cpp' -Tool 'cmake' -Commands @(,@('cmake --preset windows-msvc-x64')) | Should -BeNullOrEmpty
+        }
+    }
+
+    It 'rejects unsupported CMake commands, foreign trace sources, and incomplete traces' {
+        $sourcePath = 'templates/languages/c/CMakeLists.txt'
+        $tracePath = Join-Path $TestDrive 'cmake-trace.jsonl'
+        $badSource = Join-Path $TestDrive 'unsupported.cmake'
+        [IO.File]::WriteAllText($badSource, 'if(BUILD_TESTING)')
+        $relative = [IO.Path]::GetRelativePath((Split-Path -Parent $PSScriptRoot), $badSource)
+        [IO.File]::WriteAllText($tracePath, '{"version":{"major":1}}')
+        $sourceFile = Join-Path (Split-Path -Parent $PSScriptRoot) $sourcePath
+        $report = @{ path=$sourcePath; sha256=Get-FixtureTextHash $sourceFile; statementsCovered=5; statementsTotal=5 }
+        & (Get-Module CompiledTemplateArtifact) {
+            param($Source, $Trace, $Unsupported, $CoverageReport)
+            $context = @{ Source=$Source; Trace=$Trace; Unsupported=$Unsupported; Report=$CoverageReport }
+            { Get-CMakeSourceCoverage -SourcePath $context.Unsupported -TracePath $context.Trace -Report @{} } | Should -Throw '*Unsupported CMake*'
+            { Get-CMakeSourceCoverage -SourcePath $context.Source -TracePath $context.Trace -Report $context.Report } | Should -Throw '*Incomplete CMake*'
+            [IO.File]::WriteAllText($Trace, '{"file":"C:/other.txt","line":1,"cmd":"set"}')
+            { Get-CMakeSourceCoverage -SourcePath $context.Source -TracePath $context.Trace -Report $context.Report } | Should -Throw '*Unexpected CMake trace source*'
+        } $sourcePath $tracePath $relative $report
+        $trace = @()
+        $number = 0
+        foreach ($line in (Get-Content $sourceFile)) {
+            $number++
+            if ($line -match '^\s*(cmake_minimum_required|project|set)\(') {
+                $trace += ConvertTo-Json -Compress -InputObject @{ file='C:/fixture/CMakeLists.txt'; line=$number; cmd=$Matches[1] }
+            }
+        }
+        [IO.File]::WriteAllLines($tracePath, $trace)
+        $report.statementsTotal = 999
+        & (Get-Module CompiledTemplateArtifact) {
+            param($Source, $Trace, $CoverageReport)
+            $context = @{ Source=$Source; Trace=$Trace; Report=$CoverageReport }
+            { Get-CMakeSourceCoverage -SourcePath $context.Source -TracePath $context.Trace -Report $context.Report } | Should -Throw '*Incomplete CMake*'
+        } $sourcePath $tracePath $report
     }
 }
 

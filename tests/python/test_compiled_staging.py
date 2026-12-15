@@ -51,7 +51,8 @@ class CompiledStagingTests(unittest.TestCase):
                     (path / "Test.xml").write_text('<testsuite failures="0" errors="0"><testcase name="ok"/></testsuite>')
                 return ""
 
-            with patch.object(smoke, "run", side_effect=consumer), patch.object(smoke, "record_cmake_preset"):
+            with patch.object(smoke, "run", side_effect=consumer), patch.object(smoke, "record_cmake_preset"), \
+                    patch.object(smoke, "native_coverage"), patch.object(smoke, "cmake_source_coverage"):
                 smoke.cmake_sample(language, directory)
             self.assertTrue((directory / "CMakePresets.json").is_file())
             self.assertIn("add_test", (directory / "CMakeLists.txt").read_text(encoding="utf-8"))
@@ -155,6 +156,7 @@ class CompiledStagingTests(unittest.TestCase):
         with patch.object(smoke.sys, "argv", ["smoke", "c", "--evidence-dir", str(evidence)]), \
                 patch.object(smoke.shutil, "which", return_value="cmake"), \
                 patch.object(smoke.subprocess, "run", return_value=version), \
+                patch.object(smoke, "configuration_probes"), \
                 patch.object(smoke, "cmake_sample", side_effect=stage), \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(smoke.main(), 0)
