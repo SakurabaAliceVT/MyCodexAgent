@@ -158,12 +158,13 @@ class InterpretedSmokeTests(unittest.TestCase):
         command = ["shellcheck", "sample.sh"]
         smoke.REPORT["configurationChecks"] = []
         smoke.REPORT["commands"] = [{"arguments": command, "exitCode": 0}]
+        config = self.root / ".shellcheckrc"
+        config.write_bytes(config.read_bytes().replace(b"\r\n", b"\n"))
         smoke.record_configuration(self.root, "shellScript", ".shellcheckrc", command)
         self.assertEqual(smoke.REPORT["configurationChecks"][0]["commandIndex"], 0)
         smoke.REPORT["commands"].append({"arguments": command, "exitCode": 0})
         with self.assertRaisesRegex(RuntimeError, "Missing or duplicate"):
             smoke.record_configuration(self.root, "shellScript", ".shellcheckrc", command)
-
     def test_script_coverage_requires_exact_source_complete_counters_and_passing_tests(self):
         smoke.apply(self.root, "go", "coverage.ps1")
         script = self.root / "coverage.ps1"

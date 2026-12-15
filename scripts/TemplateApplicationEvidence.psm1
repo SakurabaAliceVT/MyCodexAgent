@@ -251,7 +251,7 @@ Invoke-Pester -Configuration $configuration
             else { throw 'Pester did not emit its coverage XML.' }
             if ($process.ExitCode -ne 0 -or $result.testsFailed -gt 0 -or $result.testsSkipped -gt 0 -or $result.testsNotRun -gt 0 -or $result.testsDiscovered -eq 0 -or $result.testsRun -ne $result.testsDiscovered) { $result.reasons += 'Pester reported a failed, skipped, unrun, or undiscovered required test.'; $result.status = 'failed' }
             elseif ($coverage.CoverageInstructionsCovered -ne $coverage.CoverageInstructionsTotal -or $coverage.CoverageLinesCovered -ne $coverage.CoverageLinesTotal -or $coverage.CoverageMethodsCovered -ne $coverage.CoverageMethodsTotal) { $result.reasons += 'Pester measured instruction, line, or method coverage is incomplete.'; $result.status = 'blocked' }
-            else { $result.status = 'pass' }
+            else { $result.status = 'blocked'; $result.reasons += 'Required statement, branch, and function coverage is incomplete or unmeasured.' }
             $result.tool = 'Pester'; $result.toolVersion = $pester.Version.ToString()
         }
         else {
@@ -312,9 +312,6 @@ Invoke-Pester -Configuration $configuration
         }
         catch { $result.status = 'blocked'; $result.reasons += "Unable to validate repository evidence state: $($_.Exception.Message)" }
     }
-    $requiredCoverageMeasured = $null -ne $result.coverageStatementsCovered -and $null -ne $result.coverageStatementsTotal -and $null -ne $result.coverageBranchesCovered -and $null -ne $result.coverageBranchesTotal -and $null -ne $result.coverageFunctionsCovered -and $null -ne $result.coverageFunctionsTotal
-    $requiredCoverageComplete = $requiredCoverageMeasured -and $result.coverageStatementsTotal -gt 0 -and $result.coverageBranchesTotal -gt 0 -and $result.coverageFunctionsTotal -gt 0 -and $result.coverageStatementsCovered -eq $result.coverageStatementsTotal -and $result.coverageBranchesCovered -eq $result.coverageBranchesTotal -and $result.coverageFunctionsCovered -eq $result.coverageFunctionsTotal
-    if ($result.status -eq 'pass' -and -not $requiredCoverageComplete) { $result.status = 'blocked'; $result.reasons += 'Required statement, branch, and function coverage is incomplete or unmeasured.' }
     $metrics = [ordered]@{
         testsDiscovered=$result.testsDiscovered; testsRun=$result.testsRun; testsPassed=$result.testsPassed; testsFailed=$result.testsFailed
         testsSkipped=$result.testsSkipped; testsNotRun=$result.testsNotRun
@@ -326,18 +323,13 @@ Invoke-Pester -Configuration $configuration
         $metrics = [ordered]@{ testsDiscovered=$result.testsDiscovered; testsRun=$result.testsRun; testsPassed=$result.testsPassed; testsFailed=$result.testsFailed }
         foreach ($key in $result.otherMeasuredCoverage.Keys) { $metrics[$key] = $result.otherMeasuredCoverage[$key] }
     }
-    if ($result.status -eq 'pass') {
-        foreach ($path in $result.targetFiles) { $result.results += [ordered]@{ path=$path; commit=$ExpectedCommit; runId=$ExpectedRunId; generatedAtUtc=$result.completedAtUtc; methodId='application-quality'; tool=$result.tool; toolVersion=$result.toolVersion; result='pass'; metrics=$metrics; rawReports=$result.rawReports } }
-    }
-    else {
-        $result.failures += [ordered]@{ methodId='application-quality'; kind=$Kind; commit=$ExpectedCommit; runId=$ExpectedRunId; targetFiles=$result.targetFiles; result=$result.status; reasons=@($result.reasons); metrics=$metrics; rawReports=$result.rawReports }
-    }
+    # Neither supported consumer measures the required statement, branch and
+    # function counters. Keep the result fail-closed until a collector exists.
+    $result.failures += [ordered]@{ methodId='application-quality'; kind=$Kind; commit=$ExpectedCommit; runId=$ExpectedRunId; targetFiles=$result.targetFiles; result=$result.status; reasons=@($result.reasons); metrics=$metrics; rawReports=$result.rawReports }
     if ($evidenceRoot -and (Test-Path -LiteralPath $evidenceRoot -PathType Container)) {
-        $safeRunId = [regex]::Replace($ExpectedRunId, '[^A-Za-z0-9._-]', '_')
-        if ([string]::IsNullOrWhiteSpace($safeRunId)) { $safeRunId = [guid]::NewGuid().ToString('N') }
         $safeKind = $Kind.ToLowerInvariant()
-        $reportPath = Join-Path $evidenceRoot ("application-quality-$safeRunId-$safeKind-$([guid]::NewGuid().ToString('N')).json")
-        [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject ([ordered]@{ schemaVersion=1; status=$(if($result.status -eq 'pass'){'complete'}else{'partial'}); commit=$ExpectedCommit; runId=$ExpectedRunId; startedAtUtc=$started; completedAtUtc=$result.completedAtUtc; results=@($result.results); failures=@($result.failures) }) -Depth 14), [Text.UTF8Encoding]::new($false))
+        $reportPath = Join-Path $evidenceRoot ("application-quality-$ExpectedRunId-$safeKind-$([guid]::NewGuid().ToString('N')).json")
+        [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject ([ordered]@{ schemaVersion=1; status='partial'; commit=$ExpectedCommit; runId=$ExpectedRunId; startedAtUtc=$started; completedAtUtc=$result.completedAtUtc; results=@($result.results); failures=@($result.failures) }) -Depth 14), [Text.UTF8Encoding]::new($false))
         $result.reportPath = $reportPath
     }
     return [pscustomobject]$result

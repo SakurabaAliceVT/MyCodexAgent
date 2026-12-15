@@ -54,7 +54,13 @@ def record_configuration(root, language, name, command_arguments):
     source = TEMPLATES / language / name
     applied = root / name
     source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
-    if hashlib.sha256(applied.read_bytes()).hexdigest() != source_hash:
+    source_bytes = source.read_bytes()
+    applied_bytes = applied.read_bytes()
+    if language == "shellScript" and name == ".shellcheckrc":
+        # ShellCheck runs on Linux; preserve the template content while using LF.
+        source_bytes = source_bytes.replace(b"\r\n", b"\n")
+        applied_bytes = applied_bytes.replace(b"\r\n", b"\n")
+    if applied_bytes != source_bytes:
         raise RuntimeError(f"Applied configuration differs from its template: {name}")
     if name.endswith(".toml"):
         tomllib.loads(applied.read_text(encoding="utf-8"))

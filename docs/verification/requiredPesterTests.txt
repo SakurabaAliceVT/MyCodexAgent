@@ -1,5 +1,10 @@
+Additional evidence failure boundaries.records an error when final repository verification fails
+Additional evidence failure boundaries.rejects a Pester configuration whose fixture lacks source files
+Additional evidence failure boundaries.rejects failed Pester results even if the consumer exits successfully
 Application consumer evidence routing.records failed application metrics without emitting passing evidence
 Application consumer evidence routing.reuses a measured Pester application for related targets
+Application consumer routing.rejects application paths without a supported mapping
+Application consumer routing.routes sample and template paths to the appropriate consumer and reuses results
 Application evidence report validation.counts failed, skipped and unrun NUnit cases
 Application evidence report validation.rejects inconsistent Playwright stats and accounts for retries and skips
 Application evidence report validation.rejects invalid JaCoCo reports for bad counter
@@ -24,7 +29,16 @@ Common template consumer verification.rejects missing Codex server and a missing
 Common template consumer verification.rejects missing source files
 Common template consumer verification.rejects paths outside the supported configuration set
 Common template consumer verification.resolves common editor settings for different file types
+Compiled consumer coverage validation boundaries.rejects malformed dotnet coverage for covered exceeds total
+Compiled consumer coverage validation boundaries.rejects malformed dotnet coverage for missing counters
+Compiled consumer coverage validation boundaries.rejects malformed dotnet coverage for wrong root
+Compiled consumer coverage validation boundaries.rejects malformed gradle coverage for duplicate counter
+Compiled consumer coverage validation boundaries.rejects malformed gradle coverage for duplicate source
+Compiled consumer coverage validation boundaries.rejects malformed gradle coverage for missing source
+Compiled consumer coverage validation boundaries.rejects malformed gradle coverage for negative counter
+Compiled consumer coverage validation boundaries.rejects malformed gradle coverage for wrong root
 Compiled template artifact import.accepts only a CMake preset matched to its actual cache selection
+Compiled template artifact import.does not promote a contract with an unsupported verification method
 Compiled template artifact import.handles report objects and removes replaced results and failures
 Compiled template artifact import.keeps unmeasured application coverage unverified
 Compiled template artifact import.marks a complete report only when every selected contract is satisfied
@@ -43,6 +57,7 @@ Compiled template artifact import.rejects missing Maven and Gradle verification 
 Compiled template artifact import.rejects modified raw evidence
 Compiled template artifact import.rejects non-directory roots and non-file reports
 Compiled template artifact import.rejects skipped tests and missing MSVC commands even with matching raw hashes
+Compiled template artifact import.rejects tampered preset identity and source hash
 Configuration consumer failure reporting.rejects Git initialization failures before checking attributes
 Configuration consumer failure reporting.rejects invalid state and variable catalogs before accepting evidence
 Configuration consumer failure reporting.requires compiled evidence for CMake presets
@@ -58,11 +73,14 @@ Cross-language product code inventory detection.detects unregistered JavaScript 
 Cross-language product code inventory detection.rejects a PowerShell-only verification route for JavaScript product code
 Interpreted template artifact import.handles object reports and unsupported contracts without claiming success
 Interpreted template artifact import.imports verified configuration and script contracts
+Interpreted template artifact import.leaves project coverage without a script measurement unverified
 Interpreted template artifact import.marks the report complete only when all selected contracts are present
 Interpreted template artifact import.rejects a linked artifact root and linked artifact directory
 Interpreted template artifact import.rejects a missing consumer command
 Interpreted template artifact import.rejects a missing Flyway validation and duplicate contracts
 Interpreted template artifact import.rejects a report from another run attempt
+Interpreted template artifact import.rejects a script coverage command index that points to an unrelated successful command
+Interpreted template artifact import.rejects an unsupported script coverage contract
 Interpreted template artifact import.rejects failed PowerShell test reports even with matching hashes
 Interpreted template artifact import.rejects identity, applied path and command mutations
 Interpreted template artifact import.rejects incomplete measured coverage even when the raw hash matches

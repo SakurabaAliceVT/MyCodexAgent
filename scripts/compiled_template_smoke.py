@@ -116,7 +116,7 @@ def cmake_sample(language, directory):
         run(directory, "cmake", "--preset", "windows-msvc-x64")
         record_cmake_preset(directory, language, configuration(language, "CMakePresets.json"))
         run(directory, "cmake", "--build", "--preset", "windows-msvc-x64-debug")
-        run(directory, "ctest", "--preset", "windows-msvc-x64-debug", "--output-junit", "Test.xml", "--no-tests=error")
+        run(directory, "ctest", "--preset", "windows-msvc-x64-debug", "--output-junit", str(directory / "Test.xml"), "--no-tests=error")
     else:
         # Non-Windows portability check. The supplied preset targets MSVC.
         run(directory, "cmake", "-S", ".", "-B", "build", "-DCMAKE_BUILD_TYPE=Debug")

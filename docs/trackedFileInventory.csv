@@ -536,3 +536,6 @@
 "tests/python/test_compiled_template_smoke.py","Python","Python syntax, unit tests, and coverage.py statement/branch as applicable","assigned; assignment is not a semantic/runtime pass"
 "tests/python/test_interpreted_template_smoke.py","Python","Python syntax, unit tests, and coverage.py statement/branch as applicable","assigned; assignment is not a semantic/runtime pass"
 "tests/InterpretedCoverage.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"tests/ConsumerAdditionalCoverage.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"tests/EvidenceAdditionalCoverage.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"tests/InterpretedArtifactAdditional.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"

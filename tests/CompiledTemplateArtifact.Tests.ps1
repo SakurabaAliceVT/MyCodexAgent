@@ -330,4 +330,61 @@ Describe 'Compiled template artifact import' {
             { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*reparse point*'
         }
         finally { Remove-Item -LiteralPath $link -Force }
-    }}
+    }
+    It 'rejects tampered preset identity and source hash' {
+        $dir = Join-Path $root 'compiled-template-12345-2-c-cmake-template'
+        $file = Join-Path $dir 'report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $path = 'templates/languages/c/CMakePresets.json'
+        $preset = @{ path=$path; sha256=(Get-FileHash (Join-Path (Split-Path -Parent $PSScriptRoot) $path) -Algorithm SHA256).Hash.ToLowerInvariant(); preset='wrong'; cache=@{} }
+        $presetFile = Join-Path $dir 'cmake-cache-selection.json'
+        [IO.File]::WriteAllText($presetFile, ($preset | ConvertTo-Json -Depth 5))
+        $data.rawReports += @{ path='cmake-cache-selection.json'; sha256=(Get-FileHash $presetFile -Algorithm SHA256).Hash.ToLowerInvariant() }
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*preset identity mismatch*'
+        $preset.preset = 'windows-msvc-x64'
+        $preset.sha256 = '0' * 64
+        [IO.File]::WriteAllText($presetFile, ($preset | ConvertTo-Json -Depth 5))
+        $data.rawReports[-1].sha256 = (Get-FileHash $presetFile -Algorithm SHA256).Hash.ToLowerInvariant()
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*source hash mismatch*'
+    }
+
+    It 'does not promote a contract with an unsupported verification method' {
+        $contracts = @(Import-Csv $script:contract)
+        $entry = $contracts | Where-Object path -CEQ 'templates/languages/c/CMakeLists.txt'
+        $entry.method_id = 'fixture-consumer'
+        $contractFile = Join-Path $root 'unsupported-contract.csv'
+        $contracts | Export-Csv $contractFile -Encoding utf8
+        $script:parameters.ContractPath = $contractFile
+        $result = Merge-CompiledTemplateEvidence @parameters
+        @($result.results | Where-Object path -CEQ $entry.path).Count | Should -Be 0
+        $result.status | Should -Be 'partial'
+    }
+}
+
+Describe 'Compiled consumer coverage validation boundaries' {
+    BeforeAll {
+        Import-Module (Join-Path $PSScriptRoot '../scripts/CompiledTemplateArtifact.psm1') -Force
+    }
+
+    It 'rejects malformed <tool> coverage for <reason>' -ForEach @(
+        @{ tool='dotnet'; reason='wrong root'; xml='<report/>'; source='' },
+        @{ tool='dotnet'; reason='missing counters'; xml='<coverage/>'; source='' },
+        @{ tool='gradle'; reason='wrong root'; xml='<coverage/>'; source='' },
+        @{ tool='gradle'; reason='missing source'; xml='<report/>'; source='Example.java' },
+        @{ tool='gradle'; reason='duplicate source'; xml='<report><package name="org/mycodexagent/verification"><sourcefile name="Example.java"/><sourcefile name="Example.java"/></package></report>'; source='Example.java' },
+        @{ tool='gradle'; reason='duplicate counter'; xml='<report><counter type="LINE" covered="1" missed="0"/><counter type="LINE" covered="1" missed="0"/></report>'; source='' },
+        @{ tool='gradle'; reason='negative counter'; xml='<report><counter type="INSTRUCTION" covered="-1" missed="1"/></report>'; source='' },
+        @{ tool='dotnet'; reason='covered exceeds total'; xml='<coverage lines-covered="2" lines-valid="1" branches-covered="1" branches-valid="1"/>'; source='' }
+    ) {
+        $file = Join-Path $TestDrive 'coverage-boundary.xml'
+        [IO.File]::WriteAllText($file, $xml)
+        {
+            & (Get-Module CompiledTemplateArtifact) {
+                param($File, $Tool, $Source)
+                Get-CompiledConsumerCoverage -Path $File -Tool $Tool -SourceFile $Source
+            } $file $tool $source
+        } | Should -Throw
+    }
+}
