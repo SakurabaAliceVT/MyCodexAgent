@@ -17,47 +17,47 @@ Describe 'Compiled template artifact import' {
             @('kotlin','maven',@('pom.xml','detekt.yml'))
         )
         foreach ($entry in $matrix) {
-          foreach ($source in @('template','sample')) {
+            foreach ($source in @('template','sample')) {
 
-            $language, $tool, $names = $entry
-            if ($language -in @('cSharp','kotlin')) { $names += 'editorconfig.fragment' }
-            if ($language -eq 'cSharp' -and $source -eq 'sample') { $names += 'VerificationSample.csproj' }
-            $dir = Join-Path $root "compiled-template-12345-2-$language-$tool-$source"
-            $null = New-Item -Path $dir -ItemType Directory -Force
-            [IO.File]::WriteAllText((Join-Path $dir 'Test.xml'), '<testsuite tests="1"><testcase name="test" status="run"/></testsuite>')
-            $hash = (Get-FileHash (Join-Path $dir 'Test.xml') -Algorithm SHA256).Hash.ToLowerInvariant()
-            $data = @{ commit=$commit; runId='12345'; runAttempt='2'; language=$language; tool=$tool; source=$source; status='passed'; toolVersion='test 1.0'; commands=@(@{ exitCode=0 }); appliedTemplates=@($names | ForEach-Object { if ($source -eq 'sample' -and $_ -ne 'config/checkstyle/checkstyle.xml') { "docs/verification/samples/languages/$language/$(if ($_ -eq 'editorconfig.fragment') { '.editorconfig' } else { $_ })" } else { "templates/languages/$language/$_" } }); rawReports=@(@{ path='Test.xml'; sha256=$hash }); metrics=@{ testsExecuted=1 } }
-            $data.metrics.testsExecuted = 1
-            if ($tool -eq 'cmake') {
-                $data.commands = @(
-                    @{ exitCode=0; arguments=@('cmake','--preset','windows-msvc-x64') },
-                    @{ exitCode=0; arguments=@('cmake','--build','--preset','windows-msvc-x64-debug') },
-                    @{ exitCode=0; arguments=@('ctest','--preset','windows-msvc-x64-debug','--output-junit','Test.xml','--no-tests=error') }
-                )
+                $language, $tool, $names = $entry
+                if ($language -in @('cSharp','kotlin')) { $names += 'editorconfig.fragment' }
+                if ($language -eq 'cSharp' -and $source -eq 'sample') { $names += 'VerificationSample.csproj' }
+                $dir = Join-Path $root "compiled-template-12345-2-$language-$tool-$source"
+                $null = New-Item -Path $dir -ItemType Directory -Force
+                [IO.File]::WriteAllText((Join-Path $dir 'Test.xml'), '<testsuite tests="1"><testcase name="test" status="run"/></testsuite>')
+                $hash = (Get-FileHash (Join-Path $dir 'Test.xml') -Algorithm SHA256).Hash.ToLowerInvariant()
+                $data = @{ commit=$commit; runId='12345'; runAttempt='2'; language=$language; tool=$tool; source=$source; status='passed'; toolVersion='test 1.0'; commands=@(@{ exitCode=0 }); appliedTemplates=@($names | ForEach-Object { if ($source -eq 'sample' -and $_ -ne 'config/checkstyle/checkstyle.xml') { "docs/verification/samples/languages/$language/$(if ($_ -eq 'editorconfig.fragment') { '.editorconfig' } else { $_ })" } else { "templates/languages/$language/$_" } }); rawReports=@(@{ path='Test.xml'; sha256=$hash }); metrics=@{ testsExecuted=1 } }
+                $data.metrics.testsExecuted = 1
+                if ($tool -eq 'cmake') {
+                    $data.commands = @(
+                        @{ exitCode=0; arguments=@('cmake','--preset','windows-msvc-x64') },
+                        @{ exitCode=0; arguments=@('cmake','--build','--preset','windows-msvc-x64-debug') },
+                        @{ exitCode=0; arguments=@('ctest','--preset','windows-msvc-x64-debug','--output-junit','Test.xml','--no-tests=error') }
+                    )
+                }
+                elseif ($tool -eq 'dotnet') {
+                    [IO.File]::WriteAllText((Join-Path $dir 'results.trx'), '<TestRun><Counters total="1" passed="1" failed="0"/></TestRun>')
+                    [IO.File]::WriteAllText((Join-Path $dir 'coverage.cobertura.xml'), '<coverage lines-valid="1" lines-covered="1" branches-valid="2" branches-covered="2"><packages><package><classes><class><methods><method><lines><line hits="1"/></lines></method></methods></class></classes></package></packages></coverage>')
+                    $data.rawReports = @('results.trx','coverage.cobertura.xml' | ForEach-Object { @{ path=$_; sha256=(Get-FileHash (Join-Path $dir $_) -Algorithm SHA256).Hash.ToLowerInvariant() } })
+                    $formatProject = if ($source -eq 'sample') { 'SampleApp/VerificationSample.csproj' } else { 'Library/Library.csproj' }
+                    $data.commands = @(
+                        @{ exitCode=0; arguments=@('dotnet','test','Tests/Sample.Tests.csproj','--configuration','Debug','--logger','trx;LogFileName=results.trx') },
+                        @{ exitCode=0; arguments=@('dotnet','format','whitespace',$formatProject,'--verify-no-changes') }
+                    )
+                }
+                elseif ($tool -eq 'maven') { $data.commands = @(@{ exitCode=0; arguments=@('mvn','-B','verify') }) }
+                elseif ($tool -eq 'gradle') { $data.commands = @(@{ exitCode=0; arguments=@('gradle','--no-daemon','check') }) }
+                if ($language -in @('java','kotlin')) {
+                    $extension = if ($language -eq 'java') { 'java' } else { 'kt' }
+                    $sourcePath = "docs/verification/samples/languages/$language/src/main/$language/org/mycodexagent/verification/VerificationSample.$extension"
+                    $data.coveredSources = @(@{ path=$sourcePath; sha256=(Get-FileHash (Join-Path $PSScriptRoot "../$sourcePath") -Algorithm SHA256).Hash.ToLowerInvariant() })
+                    $counters = '<counter type="INSTRUCTION" covered="4" missed="0"/><counter type="LINE" covered="1" missed="0"/><counter type="BRANCH" covered="2" missed="0"/><counter type="METHOD" covered="1" missed="0"/>'
+                    [IO.File]::WriteAllText((Join-Path $dir 'jacoco.xml'), "<report><package name=""org/mycodexagent/verification""><sourcefile name=""VerificationSample.$extension"">$counters</sourcefile></package>$counters</report>")
+                    $data.rawReports += @{ path='jacoco.xml'; sha256=(Get-FileHash (Join-Path $dir 'jacoco.xml') -Algorithm SHA256).Hash.ToLowerInvariant() }
+                }
+                $data | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $dir 'report.json') -Encoding utf8
             }
-            elseif ($tool -eq 'dotnet') {
-                [IO.File]::WriteAllText((Join-Path $dir 'results.trx'), '<TestRun><Counters total="1" passed="1" failed="0"/></TestRun>')
-                [IO.File]::WriteAllText((Join-Path $dir 'coverage.cobertura.xml'), '<coverage lines-valid="1" lines-covered="1" branches-valid="2" branches-covered="2"><packages><package><classes><class><methods><method><lines><line hits="1"/></lines></method></methods></class></classes></package></packages></coverage>')
-                $data.rawReports = @('results.trx','coverage.cobertura.xml' | ForEach-Object { @{ path=$_; sha256=(Get-FileHash (Join-Path $dir $_) -Algorithm SHA256).Hash.ToLowerInvariant() } })
-                $formatProject = if ($source -eq 'sample') { 'SampleApp/VerificationSample.csproj' } else { 'Library/Library.csproj' }
-                $data.commands = @(
-                    @{ exitCode=0; arguments=@('dotnet','test','Tests/Sample.Tests.csproj','--configuration','Debug','--logger','trx;LogFileName=results.trx') },
-                    @{ exitCode=0; arguments=@('dotnet','format','whitespace',$formatProject,'--verify-no-changes') }
-                )
-            }
-            elseif ($tool -eq 'maven') { $data.commands = @(@{ exitCode=0; arguments=@('mvn','-B','verify') }) }
-            elseif ($tool -eq 'gradle') { $data.commands = @(@{ exitCode=0; arguments=@('gradle','--no-daemon','check') }) }
-            if ($language -in @('java','kotlin')) {
-                $extension = if ($language -eq 'java') { 'java' } else { 'kt' }
-                $sourcePath = "docs/verification/samples/languages/$language/src/main/$language/org/mycodexagent/verification/VerificationSample.$extension"
-                $data.coveredSources = @(@{ path=$sourcePath; sha256=(Get-FileHash (Join-Path $PSScriptRoot "../$sourcePath") -Algorithm SHA256).Hash.ToLowerInvariant() })
-                $counters = '<counter type="INSTRUCTION" covered="4" missed="0"/><counter type="LINE" covered="1" missed="0"/><counter type="BRANCH" covered="2" missed="0"/><counter type="METHOD" covered="1" missed="0"/>'
-                [IO.File]::WriteAllText((Join-Path $dir 'jacoco.xml'), "<report><package name=""org/mycodexagent/verification""><sourcefile name=""VerificationSample.$extension"">$counters</sourcefile></package>$counters</report>")
-                $data.rawReports += @{ path='jacoco.xml'; sha256=(Get-FileHash (Join-Path $dir 'jacoco.xml') -Algorithm SHA256).Hash.ToLowerInvariant() }
-            }
-            $data | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $dir 'report.json') -Encoding utf8
         }
-          }
         $contracts = @(Import-Csv $script:contract)
         foreach ($entry in $contracts) {
             if ($entry.path -match '^templates/languages/(java|kotlin)/build.gradle.kts$|^docs/verification/samples/languages/(java|kotlin)/src/main/.*/VerificationSample\.(java|kt)$') {
@@ -97,6 +97,33 @@ Describe 'Compiled template artifact import' {
         $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
         { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*cache does not match*'
     }
+    It 'rejects duplicate promoted targets when a sample preset falls back to the template' {
+        foreach ($source in @('template','sample')) {
+            $dir = Join-Path $root "compiled-template-12345-2-c-cmake-$source"
+            $file = Join-Path $dir 'report.json'
+            $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+            $presetPath = 'templates/languages/c/CMakePresets.json'
+            if ($source -eq 'sample') {
+                $data.appliedTemplates = @($data.appliedTemplates | ForEach-Object {
+                        if ($_ -like '*/CMakePresets.json') { $presetPath } else { $_ }
+                    })
+            }
+            $preset = @{ path=$presetPath; sha256=(Get-FileHash (Join-Path (Split-Path -Parent $PSScriptRoot) $presetPath) -Algorithm SHA256).Hash.ToLowerInvariant()
+                preset='windows-msvc-x64'; cache=@{ CMAKE_GENERATOR='Visual Studio 17 2022'; CMAKE_GENERATOR_PLATFORM='x64'; BUILD_TESTING='ON'; CMAKE_C_STANDARD='17' } }
+            $presetFile = Join-Path $dir 'cmake-cache-selection.json'
+            [IO.File]::WriteAllText($presetFile, ($preset | ConvertTo-Json -Depth 5))
+            $data.rawReports += @{ path='cmake-cache-selection.json'; sha256=(Get-FileHash $presetFile -Algorithm SHA256).Hash.ToLowerInvariant() }
+            $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        }
+        InModuleScope CompiledTemplateArtifact -Parameters @{ arguments=$parameters } {
+            param($arguments)
+            $forward = $arguments
+            Mock Test-Path { Microsoft.PowerShell.Management\Test-Path -LiteralPath $LiteralPath -PathType $PathType }
+            Mock Test-Path { $false } -ParameterFilter { $LiteralPath.Replace('\','/').EndsWith('/samples/languages/c/CMakePresets.json') }
+            { Merge-CompiledTemplateEvidence @forward } | Should -Throw '*Duplicate compiled evidence targets*'
+        }
+    }
+
     It 'rejects modified raw evidence' {
         Add-Content (Join-Path $root 'compiled-template-12345-2-c-cmake-template/Test.xml') 'tamper'
         { Merge-CompiledTemplateEvidence @parameters } | Should -Throw
@@ -360,6 +387,49 @@ Describe 'Compiled template artifact import' {
         $result = Merge-CompiledTemplateEvidence @parameters
         @($result.results | Where-Object path -CEQ $entry.path).Count | Should -Be 0
         $result.status | Should -Be 'partial'
+    }
+
+    It 'rejects a file in place of an artifact directory' {
+        $dir = Join-Path $root 'compiled-template-12345-2-c-cmake-template'
+        Move-Item -LiteralPath $dir -Destination "$dir-backup"
+        [IO.File]::WriteAllText($dir, 'not a directory')
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*artifact directory must be plain*'
+    }
+
+    It 'rejects missing .NET and JVM coverage reports' {
+        foreach ($language in @('cSharp-dotnet','java-gradle')) {
+            $file = Join-Path $root "compiled-template-12345-2-$language-template/report.json"
+            $original = Get-Content $file -Raw
+            $data = $original | ConvertFrom-Json -AsHashtable
+            $data.rawReports = @($data.rawReports | Where-Object { $_.path -notmatch 'coverage\.cobertura\.xml|jacoco\.xml' })
+            $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+            try {
+                $expected = if ($language -eq 'cSharp-dotnet') { '*Missing .NET test or coverage report*' } else { '*Missing or duplicate compiled coverage report*' }
+                { Merge-CompiledTemplateEvidence @parameters } | Should -Throw $expected
+            }
+            finally { [IO.File]::WriteAllText($file, $original) }
+        }
+    }
+
+    It 'validates the C++ standard from the selected CMake preset' {
+        $dir = Join-Path $root 'compiled-template-12345-2-cpp-cmake-template'
+        $file = Join-Path $dir 'report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $sourcePath = 'templates/languages/cpp/CMakePresets.json'
+        $source = Join-Path (Split-Path -Parent $PSScriptRoot) $sourcePath
+        $preset = @{ path=$sourcePath; sha256=(Get-FileHash $source -Algorithm SHA256).Hash.ToLowerInvariant(); preset='windows-msvc-x64'
+            cache=@{ CMAKE_GENERATOR='Visual Studio 17 2022'; CMAKE_GENERATOR_PLATFORM='x64'; BUILD_TESTING='ON'; CMAKE_CXX_STANDARD='23' } }
+        $presetFile = Join-Path $dir 'cmake-cache-selection.json'
+        [IO.File]::WriteAllText($presetFile, ($preset | ConvertTo-Json -Depth 5))
+        $data.rawReports += @{ path='cmake-cache-selection.json'; sha256=(Get-FileHash $presetFile -Algorithm SHA256).Hash.ToLowerInvariant() }
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        $result = Merge-CompiledTemplateEvidence @parameters
+        @($result.results | Where-Object path -CEQ $sourcePath).Count | Should -Be 1
+        $preset.cache.CMAKE_CXX_STANDARD = '20'
+        [IO.File]::WriteAllText($presetFile, ($preset | ConvertTo-Json -Depth 5))
+        $data.rawReports[-1].sha256 = (Get-FileHash $presetFile -Algorithm SHA256).Hash.ToLowerInvariant()
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*cache does not match*'
     }
 }
 

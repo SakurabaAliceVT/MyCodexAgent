@@ -3,7 +3,10 @@ Additional evidence failure boundaries.rejects a Pester configuration whose fixt
 Additional evidence failure boundaries.rejects failed Pester results even if the consumer exits successfully
 Application consumer evidence routing.records failed application metrics without emitting passing evidence
 Application consumer evidence routing.reuses a measured Pester application for related targets
+Application consumer routing.rejects an unavailable application consumer
 Application consumer routing.rejects application paths without a supported mapping
+Application consumer routing.rejects failed Pester execution and incomplete measured coverage
+Application consumer routing.rejects invalid configuration consumer metrics
 Application consumer routing.routes sample and template paths to the appropriate consumer and reuses results
 Application evidence report validation.counts failed, skipped and unrun NUnit cases
 Application evidence report validation.rejects inconsistent Playwright stats and accounts for retries and skips
@@ -44,20 +47,24 @@ Compiled template artifact import.keeps unmeasured application coverage unverifi
 Compiled template artifact import.marks a complete report only when every selected contract is satisfied
 Compiled template artifact import.promotes only explicitly measured source contracts
 Compiled template artifact import.rejects a claimed test count that differs from XML
+Compiled template artifact import.rejects a file in place of an artifact directory
 Compiled template artifact import.rejects a linked artifact root and linked raw report directories
 Compiled template artifact import.rejects a mismatched attempt
 Compiled template artifact import.rejects absent or empty test XML and missing build commands
 Compiled template artifact import.rejects an incomplete applied template list
 Compiled template artifact import.rejects changed source identity, inaccurate claims and incomplete source coverage
+Compiled template artifact import.rejects duplicate promoted targets when a sample preset falls back to the template
 Compiled template artifact import.rejects incomplete .NET test counters and missing test commands
 Compiled template artifact import.rejects invalid .NET coverage and missing formatting commands
 Compiled template artifact import.rejects invalid report identity, empty raw data and unsafe references
 Compiled template artifact import.rejects invalid workflow identity and duplicate contracts
+Compiled template artifact import.rejects missing .NET and JVM coverage reports
 Compiled template artifact import.rejects missing Maven and Gradle verification commands
 Compiled template artifact import.rejects modified raw evidence
 Compiled template artifact import.rejects non-directory roots and non-file reports
 Compiled template artifact import.rejects skipped tests and missing MSVC commands even with matching raw hashes
 Compiled template artifact import.rejects tampered preset identity and source hash
+Compiled template artifact import.validates the C++ standard from the selected CMake preset
 Configuration consumer failure reporting.rejects Git initialization failures before checking attributes
 Configuration consumer failure reporting.rejects invalid state and variable catalogs before accepting evidence
 Configuration consumer failure reporting.requires compiled evidence for CMake presets
@@ -91,9 +98,15 @@ Interpreted template artifact import.rejects mismatched configuration evidence f
 Interpreted template artifact import.rejects mismatched configuration evidence for index
 Interpreted template artifact import.rejects mismatched configuration evidence for syntax
 Interpreted template artifact import.rejects mismatched script coverage source hashes
+Interpreted template artifact import.rejects missing or invalid script measurements for count
+Interpreted template artifact import.rejects missing or invalid script measurements for counter
+Interpreted template artifact import.rejects missing or invalid script measurements for failed
+Interpreted template artifact import.rejects missing or invalid script measurements for missingReport
+Interpreted template artifact import.rejects missing or invalid script measurements for source
 Interpreted template artifact import.rejects missing raw reports, invalid test XML and missing contracts
 Interpreted template artifact import.rejects non-directory roots and non-file reports
 Interpreted template artifact import.rejects tampered coverage reports
+Interpreted template artifact import.replaces prior failures for verified paths while retaining unrelated failures
 Isolated Hook manual-test preparation.protects the temporary Codex home, escapes emitted commands, and refuses reparse-point cleanup
 Isolated web consumer orchestration.applies the real templates and validates each tool result without network access
 Isolated web consumer orchestration.fails closed when dependency installation or a consumer fails

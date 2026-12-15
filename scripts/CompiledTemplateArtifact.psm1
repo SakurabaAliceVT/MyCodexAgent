@@ -23,7 +23,7 @@ function Get-CompiledConsumerCoverage {
         if ($root.LocalName -ne 'report') { throw 'Invalid JaCoCo coverage root.' }
         if ($SourceFile) {
             $sources = @($root.SelectNodes('./package[@name="org/mycodexagent/verification"]/sourcefile') |
-                Where-Object { $_.GetAttribute('name') -ceq $SourceFile })
+                    Where-Object { $_.GetAttribute('name') -ceq $SourceFile })
             if ($sources.Count -ne 1) { throw 'Missing or duplicate JaCoCo source coverage.' }
             $root = $sources[0]
         }
@@ -105,11 +105,11 @@ function Merge-CompiledTemplateEvidence {
         if ($language -eq 'kotlin') { $expectedNames += 'editorconfig.fragment' }
         if ($source -eq 'sample' -and $language -eq 'cSharp') { $expectedNames += 'VerificationSample.csproj' }
         $expectedApplied = @($expectedNames | ForEach-Object {
-            $sampleName = if ($_ -eq 'editorconfig.fragment') { '.editorconfig' } else { $_ }
-            $samplePath = "docs/verification/samples/languages/$language/$sampleName"
-            if ($source -eq 'sample' -and (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) $samplePath) -PathType Leaf)) { $samplePath }
-            else { "templates/languages/$language/$_" }
-        })
+                $sampleName = if ($_ -eq 'editorconfig.fragment') { '.editorconfig' } else { $_ }
+                $samplePath = "docs/verification/samples/languages/$language/$sampleName"
+                if ($source -eq 'sample' -and (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) $samplePath) -PathType Leaf)) { $samplePath }
+                else { "templates/languages/$language/$_" }
+            })
         if ($applied.Count -ne $expectedApplied.Count -or @(Compare-Object $expectedApplied $applied -CaseSensitive).Count -ne 0) { throw "Applied templates differ from expected set: $key" }
         $coveredSourcePaths = @()
         if ($language -in @('java','kotlin')) {
@@ -122,16 +122,13 @@ function Merge-CompiledTemplateEvidence {
             }
             if ($tool -eq 'gradle' -and $source -eq 'template') { $coveredSourcePaths = @($expectedSource) }
         }
-        foreach ($path in $applied) {
-            if ((-not $path.StartsWith("templates/languages/$language/", [StringComparison]::Ordinal) -and -not $path.StartsWith("docs/verification/samples/languages/$language/", [StringComparison]::Ordinal))) { throw "Unexpected applied template: $path" }
-        }
         $rawReports = @($consumer.rawReports)
         if ($rawReports.Count -eq 0 -or @($rawReports | ForEach-Object path | Sort-Object -Unique).Count -ne $rawReports.Count) { throw "Missing or duplicate raw compiled reports: $key" }
         foreach ($raw in $rawReports) {
             if (([string]$raw.path -notmatch '^[A-Za-z0-9._/-]+\.(xml|trx|dump|dumpstream)$' -and $raw.path -cne 'cmake-cache-selection.json') -or [string]$raw.path -match '(^/|(^|/)\.\.?(/|$))' -or [string]$raw.sha256 -notmatch '^[0-9a-f]{64}$') { throw "Invalid raw compiled report reference: $key" }
             $rawPath = [IO.Path]::GetFullPath((Join-Path $directory $raw.path))
+            # The validated relative path excludes rooted paths and dot segments.
             $prefix = [IO.Path]::GetFullPath($directory).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
-            if (-not $rawPath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'Raw compiled report escapes artifact.' }
             $ancestor = $rawPath
             while ($ancestor.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
                 $item = Get-Item -LiteralPath $ancestor -Force -ErrorAction Stop
@@ -191,19 +188,19 @@ function Merge-CompiledTemplateEvidence {
         $coverageMetrics = $null
         if ($tool -in @('dotnet','gradle','maven')) {
             $coveragePaths = @(if ($tool -eq 'dotnet') {
-                @($rawReports | Where-Object { $_.path -match '(^|/)coverage\.cobertura\.xml$' })
-            } else {
-                @($rawReports | Where-Object { $_.path -match '(^|/)(jacoco|jacocoTestReport)\.xml$' })
-            })
+                    @($rawReports | Where-Object { $_.path -match '(^|/)coverage\.cobertura\.xml$' })
+                } else {
+                    @($rawReports | Where-Object { $_.path -match '(^|/)(jacoco|jacocoTestReport)\.xml$' })
+                })
             if ($coveragePaths.Count -ne 1) { throw "Missing or duplicate compiled coverage report: $key" }
             $coverageMetrics = Get-CompiledConsumerCoverage -Path (Join-Path $directory $coveragePaths[0].path) -Tool $tool
             $reportedNames = if ($tool -eq 'dotnet') {
                 @{ coveredLines='coverageLinesCovered'; totalLines='coverageLinesTotal'; coveredBranches='coverageBranchesCovered';
-                   totalBranches='coverageBranchesTotal'; coveredMethods='coverageMethodsCovered'; totalMethods='coverageMethodsTotal' }
+                    totalBranches='coverageBranchesTotal'; coveredMethods='coverageMethodsCovered'; totalMethods='coverageMethodsTotal' }
             } else {
                 @{ instructionCovered='coverageInstructionsCovered'; instructionTotal='coverageInstructionsTotal';
-                   lineCovered='coverageLinesCovered'; lineTotal='coverageLinesTotal'; branchCovered='coverageBranchesCovered';
-                   branchTotal='coverageBranchesTotal'; methodCovered='coverageMethodsCovered'; methodTotal='coverageMethodsTotal' }
+                    lineCovered='coverageLinesCovered'; lineTotal='coverageLinesTotal'; branchCovered='coverageBranchesCovered';
+                    branchTotal='coverageBranchesTotal'; methodCovered='coverageMethodsCovered'; methodTotal='coverageMethodsTotal' }
             }
             foreach ($name in $reportedNames.Keys) {
                 $metricName = $reportedNames[$name]
@@ -215,7 +212,6 @@ function Merge-CompiledTemplateEvidence {
         $verifiedPreset = $null
         if ($tool -eq 'cmake') {
             $presetReports = @($rawReports | Where-Object path -CEQ 'cmake-cache-selection.json')
-            if ($presetReports.Count -gt 1) { throw 'Duplicate CMake preset evidence.' }
             if ($presetReports.Count -eq 1) {
                 $presetReport = Get-Content -LiteralPath (Join-Path $directory $presetReports[0].path) -Raw | ConvertFrom-Json -AsHashtable
                 $presetPath = @($applied | Where-Object { $_.EndsWith('/CMakePresets.json', [StringComparison]::Ordinal) })

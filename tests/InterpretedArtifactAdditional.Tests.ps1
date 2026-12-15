@@ -91,4 +91,59 @@ Describe 'Interpreted template artifact import' {
         @($result.results | Where-Object path -eq $row.path).Count | Should -Be 0
         $result.status | Should -Be 'partial'
     }
+
+    It 'rejects missing or invalid script measurements for <mutation>' -ForEach @(
+        @{ mutation='missingReport' }, @{ mutation='source' }, @{ mutation='count' },
+        @{ mutation='failed' }, @{ mutation='counter' }
+    ) {
+        $dir = Join-Path $root 'interpreted-template-12345-2-go'
+        $file = Join-Path $dir 'report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $coverage = Join-Path $dir 'coverage.xml'
+        $results = Join-Path $dir 'results.xml'
+        $expected = switch ($mutation) {
+            missingReport {
+                $data.rawReports = @($data.rawReports | Where-Object path -ne 'coverage.xml')
+                '*Missing script coverage report*'
+            }
+            source {
+                [IO.File]::WriteAllText($coverage, '<report><package><sourcefile name="other.ps1"/></package></report>')
+                '*Invalid script coverage source*'
+            }
+            count {
+                [IO.File]::WriteAllText($results, '<test-results total="0"/>')
+                '*Invalid script test count*'
+            }
+            failed {
+                [IO.File]::WriteAllText($results, '<test-results total="1" errors="1" failures="0" skipped="0" not-run="0" invalid="0" inconclusive="0"/>')
+                '*Failed script tests*'
+            }
+            counter {
+                [IO.File]::WriteAllText($coverage, '<report><package><sourcefile name="coverage.ps1"/></package><counter type="INSTRUCTION" covered="1" missed="0"/></report>')
+                '*Missing script coverage counter*'
+            }
+        }
+        foreach ($item in $data.rawReports) {
+            $item.sha256 = (Get-FileHash (Join-Path $dir $item.path) -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+        $data | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
+        { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw $expected
+    }
+
+    It 'replaces prior failures for verified paths while retaining unrelated failures' {
+        $arguments = $parameters.Clone()
+        $arguments.Report = [pscustomobject]@{
+            schemaVersion=1; commit=$commit; runId='12345-2'; status='partial'; results=@()
+            failures=@(
+                [pscustomobject]@{ Path='templates/languages/python/pyproject.toml'; Reason='old failure' }
+                [pscustomobject]@{ Path='unrelated'; Reason='retained failure' }
+            )
+        }
+        $result = Merge-InterpretedTemplateEvidence @arguments
+        $result.schemaVersion | Should -Be 1
+        $result.failures.Count | Should -Be 1
+        $result.failures[0].Path | Should -Be 'unrelated'
+        $result.status | Should -Be 'partial'
+    }
+
 }

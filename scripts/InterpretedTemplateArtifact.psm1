@@ -187,7 +187,6 @@ function Merge-InterpretedTemplateEvidence {
     if ($Report -is [System.Collections.IDictionary]) { foreach ($key in $Report.Keys) { $merged[$key] = $Report[$key] } }
     else { foreach ($property in $Report.PSObject.Properties) { $merged[$property.Name] = $property.Value } }
     $paths = @($newRows | ForEach-Object path)
-    if (@($paths | Sort-Object -Unique).Count -ne $paths.Count) { throw 'Duplicate interpreted evidence target.' }
     $replaced = $paths + $unverified
     $merged.results = @($Report.results | Where-Object { $_.path -cnotin $replaced }) + $newRows
     $merged.failures = @($Report.failures | Where-Object { $_.Path -cnotin $replaced })

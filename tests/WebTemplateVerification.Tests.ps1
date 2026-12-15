@@ -102,6 +102,22 @@ Describe 'Web verification artifact adapter' {
         { Merge-WebTemplateEvidence -Report @{} -ReportPath $reportPath -RepositoryRoot $root -EvidenceDirectory (Join-Path $TestDrive 'no-version') -ExpectedCommit $commit -ExpectedRunId 'fixture' } | Should -Throw '*tool version is missing*'
         [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $report -Depth 20))
         $baseline = ConvertTo-Json -InputObject $report -Depth 20
+        # A same-named nested configuration must not stand in for the shipped file.
+        $fixtureRoot = Join-Path $TestDrive 'nested-config-fixture'
+        foreach ($file in @($checks | ForEach-Object { $_.templateFiles })) {
+            $target = Join-Path $fixtureRoot $file.path
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force
+            Copy-Item -LiteralPath (Join-Path $root $file.path) -Destination $target -Force
+        }
+        $nested = Join-Path $fixtureRoot 'templates/frameworks/playwright/nested/playwright.config.ts'
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $nested) -Force
+        Copy-Item -LiteralPath $config -Destination $nested
+        $nestedReport = $baseline | ConvertFrom-Json -AsHashtable
+        ($nestedReport.checks | Where-Object check -CEQ 'chromium').templateFiles[0].path = 'templates/frameworks/playwright/nested/playwright.config.ts'
+        [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $nestedReport -Depth 20))
+        $invalidNested = Test-WebTemplateVerificationReport -ReportPath $reportPath -RepositoryRoot $fixtureRoot -ExpectedCommit $commit -ExpectedRunId 'fixture'
+        $invalidNested.Errors -join ' ' | Should -Match 'Playwright configuration has no browser check'
+
         foreach ($scenario in @('status','duplicate','failed','no-files','wrong-name','unsafe-path','browser','no-output','uncovered','missing-package')) {
             $bad = $baseline | ConvertFrom-Json -AsHashtable
             switch ($scenario) {
@@ -149,6 +165,18 @@ Describe 'Web verification artifact adapter' {
         $checks[0].templateFiles[0].sha256 = 'b' * 64
         [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $report -Depth 12))
         (Test-WebTemplateVerificationReport -ReportPath $reportPath -RepositoryRoot $root -ExpectedCommit $commit -ExpectedRunId 'fixture').IsValid | Should -BeFalse
+        # The merge adapter also rejects a missing check if its validator returns an inconsistent result.
+        InModuleScope WebTemplateVerification -Parameters @{ root=$root; reportPath=$reportPath; commit=$commit; output=(Join-Path $TestDrive 'missing-check') } {
+            param($root,$reportPath,$commit,$output)
+            Mock Test-WebTemplateVerificationReport { [pscustomobject]@{ IsValid=$true; Errors=@() } }
+            [IO.File]::WriteAllText($reportPath, '{"checks":[]}')
+            $message = $null
+            try {
+                $null = Merge-WebTemplateEvidence -Report @{ results=@(); failures=@() } -ReportPath $reportPath -RepositoryRoot $root -EvidenceDirectory $output -ExpectedCommit $commit -ExpectedRunId 'fixture'
+            }
+            catch { $message = $_.Exception.Message }
+            $message | Should -BeLike '*No consumer check*'
+        }
     }
 }
 
