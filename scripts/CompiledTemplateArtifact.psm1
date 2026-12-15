@@ -69,7 +69,7 @@ function Get-NativeConsumerCoverage {
 
 function Get-CMakeSourceCoverage {
     param([string]$SourcePath, [string]$TracePath, $Report)
-    $file = Join-Path (Split-Path -Parent $PSScriptRoot) $SourcePath
+    $file = [IO.Path]::GetFullPath($SourcePath, (Split-Path -Parent $PSScriptRoot))
     $bytes = [IO.File]::ReadAllBytes($file)
     $text = [Text.Encoding]::UTF8.GetString($bytes).Replace("`r`n", "`n")
     $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()

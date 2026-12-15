@@ -641,7 +641,7 @@ Describe 'Compiled configuration consumer selection' {
         $tracePath = Join-Path $TestDrive 'cmake-trace.jsonl'
         $badSource = Join-Path $TestDrive 'unsupported.cmake'
         [IO.File]::WriteAllText($badSource, 'if(BUILD_TESTING)')
-        $relative = [IO.Path]::GetRelativePath((Split-Path -Parent $PSScriptRoot), $badSource)
+        $unsupportedSource = [IO.Path]::GetFullPath($badSource)
         [IO.File]::WriteAllText($tracePath, '{"version":{"major":1}}')
         $sourceFile = Join-Path (Split-Path -Parent $PSScriptRoot) $sourcePath
         $report = @{ path=$sourcePath; sha256=Get-FixtureTextHash $sourceFile; statementsCovered=5; statementsTotal=5 }
@@ -652,7 +652,7 @@ Describe 'Compiled configuration consumer selection' {
             { Get-CMakeSourceCoverage -SourcePath $context.Source -TracePath $context.Trace -Report $context.Report } | Should -Throw '*Incomplete CMake*'
             [IO.File]::WriteAllText($Trace, '{"file":"C:/other.txt","line":1,"cmd":"set"}')
             { Get-CMakeSourceCoverage -SourcePath $context.Source -TracePath $context.Trace -Report $context.Report } | Should -Throw '*Unexpected CMake trace source*'
-        } $sourcePath $tracePath $relative $report
+        } $sourcePath $tracePath $unsupportedSource $report
         $trace = @()
         $number = 0
         foreach ($line in (Get-Content $sourceFile)) {
