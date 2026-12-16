@@ -179,7 +179,9 @@ Interpreted template artifact import.rejects tampered coverage reports
 Interpreted template artifact import.removes replaced failures and retains unrelated failures
 Interpreted template artifact import.replaces prior failures for verified paths while retaining unrelated failures
 Interpreted template artifact import.requires the supported ShellCheck invocation for automatic configuration discovery
+Isolated Hook manual-test preparation.creates and cleans a paired short CODEX_HOME without touching collisions or mismatched paths
 Isolated Hook manual-test preparation.protects the temporary Codex home, escapes emitted commands, and refuses reparse-point cleanup
+Isolated Hook manual-test preparation.refuses a pre-existing short-home collision before creating the paired repository
 Isolated web consumer orchestration.applies the real templates and validates each tool result without network access
 Isolated web consumer orchestration.fails closed when dependency installation or a consumer fails
 Linux ignore artifact import.imports every contract as a hashed canonical result
