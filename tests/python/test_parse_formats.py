@@ -58,12 +58,20 @@ class ParseFormatsTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 parser.validate_semantics("agents/reviewer.toml", broken)
 
-        parser.validate_semantics("hooks/hooks.json", {"hooks": {"SessionEnd": [{"hooks": [{"type": "command", "commandWindows": "pwsh", "timeout": 3}]}]}})
+        valid_hook = {
+            "hooks": {
+                "SessionEnd": [{"hooks": [{"type": "command", "command": "pwsh", "commandWindows": "pwsh", "timeout": 3}]}
+                ]
+            }
+        }
+        parser.validate_semantics("hooks/hooks.json", valid_hook)
         bad_hooks = [None, {"hooks": {"FutureEvent": []}}, {"hooks": {"Stop": [None]}},
                      {"hooks": {"Stop": [{"hooks": []}]}},
-                     {"hooks": {"Stop": [{"hooks": [{"type": "shell", "commandWindows": "pwsh", "timeout": 1}]}]}},
-                     {"hooks": {"Stop": [{"hooks": [{"type": "command", "commandWindows": "pwsh", "timeout": 31}]}]}},
-                     {"hooks": {"SessionEnd": [{"hooks": [{"type": "command", "commandWindows": "pwsh", "timeout": 4}]}]}}]
+                     {"hooks": {"Stop": [{"hooks": [{"type": "shell", "command": "pwsh", "commandWindows": "pwsh", "timeout": 1}]}]}},
+                     {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "pwsh", "commandWindows": "pwsh", "timeout": 31}]}]}},
+                     {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": " ", "commandWindows": "pwsh", "timeout": 1}]}]}},
+                     {"hooks": {"Stop": [{"hooks": [{"type": "command", "commandWindows": "pwsh", "timeout": 1}]}]}},
+                     {"hooks": {"SessionEnd": [{"hooks": [{"type": "command", "command": "pwsh", "commandWindows": "pwsh", "timeout": 4}]}]}}]
         for value in bad_hooks:
             with self.subTest(value=value), self.assertRaises(ValueError):
                 parser.validate_semantics("hooks/hooks.json", value)

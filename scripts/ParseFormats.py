@@ -75,8 +75,15 @@ def validate_semantics(relative: str, parsed: object) -> None:
                 if not isinstance(group, dict) or not isinstance(group.get("hooks"), list) or not group["hooks"]:
                     raise ValueError(f"Hook event {event} requires a nonempty handler list.")
                 for handler in group["hooks"]:
-                    if not isinstance(handler, dict) or handler.get("type") != "command" or not isinstance(handler.get("commandWindows"), str) or not handler["commandWindows"].strip():
-                        raise ValueError(f"Hook event {event} requires a Windows command handler.")
+                    if (
+                        not isinstance(handler, dict)
+                        or handler.get("type") != "command"
+                        or not isinstance(handler.get("command"), str)
+                        or not handler["command"].strip()
+                        or not isinstance(handler.get("commandWindows"), str)
+                        or not handler["commandWindows"].strip()
+                    ):
+                        raise ValueError(f"Hook event {event} requires a command and a Windows command override.")
                     timeout = handler.get("timeout")
                     if not isinstance(timeout, int) or isinstance(timeout, bool) or timeout < 1 or timeout > (3 if event == "SessionEnd" else 30):
                         raise ValueError(f"Hook event {event} timeout is outside the approved limit.")

@@ -424,4 +424,22 @@ Describe 'Python parser runtime selection' {
         ($Result.results | Where-Object path -eq 'config.toml').status | Should -Be 'fail'
         ($Result.results | Where-Object path -eq 'hooks/hooks.json').status | Should -Be 'fail'
     }
+
+    It 'rejects a Hook handler that omits the official required command field' {
+        $FixtureRoot = New-RepositoryFixture -Name 'missing-hook-command-fixture' -Confirm:$false
+        $HooksPath = Join-Path $FixtureRoot 'hooks/hooks.json'
+        $Hooks = Get-Content -Raw -LiteralPath $HooksPath | ConvertFrom-Json -AsHashtable
+        $Hooks.hooks.SessionStart[0].hooks[0].Remove('command')
+        [IO.File]::WriteAllText($HooksPath, (ConvertTo-Json -InputObject $Hooks -Depth 20), [Text.UTF8Encoding]::new($false))
+        & git -C $FixtureRoot add -- hooks/hooks.json
+
+        $PythonExecutable = $env:MYCODEXAGENT_PYTHON
+        $Output = & $PythonExecutable (Join-Path $FixtureRoot 'scripts/ParseFormats.py') $FixtureRoot
+        $ParserExitCode = $LASTEXITCODE
+        $Result = $Output | ConvertFrom-Json
+
+        $ParserExitCode | Should -Be 1
+        ($Result.results | Where-Object path -eq 'hooks/hooks.json').status | Should -Be 'fail'
+        $Result.results.message -join ' ' | Should -Match 'requires a command'
+    }
 }

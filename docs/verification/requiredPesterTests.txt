@@ -275,6 +275,7 @@ Python parser runtime selection.reports when no Python command is available
 Python parser runtime selection.returns a nonzero process exit when the repository validation result fails
 Python parser runtime selection.selects only an interpreter whose parser dependency is available
 Python parser runtime selection.uses real TOML and JSON parsers to reject consumer-semantic configuration errors
+Python parser runtime selection.rejects a Hook handler that omits the official required command field
 Python parser runtime selection.uses the repository containing the validator when RepositoryRoot is omitted
 Python test report strict validation.rejects missing attributes, noninteger and negative counters, duplicate or missing identifiers, invalid manifests, and commit mismatch
 Quality report validation.accepts documented JavaScript aliases and PowerShell data template classification
