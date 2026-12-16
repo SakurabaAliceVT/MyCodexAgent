@@ -12,7 +12,7 @@ From the repository root, run:
 pwsh -NoProfile -File docs/verification/Prepare-HookManualTest.ps1
 ```
 
-The script creates a unique disposable Git repository under `%LOCALAPPDATA%` containing only `.codex/hooks.json`, `.gitignore`, `scripts/Invoke-StateHook.ps1`, `scripts/StateHook.psm1`, and `scripts/StateStore.psm1`, then makes an isolated local commit. It also creates an empty sibling `CODEX_HOME`. Copy the emitted `repository`, `codexHome`, and `commit` values into the test notes. Verify both paths are beneath the current user's `%LOCALAPPDATA%` and are the helper's newly created paths. Do not push this repository.
+The script creates a unique disposable Git repository under `%LOCALAPPDATA%` containing only `.codex/hooks.json`, `.gitignore`, `scripts/Invoke-StateHook.ps1`, `scripts/StateHook.psm1`, and `scripts/StateStore.psm1`, then makes an isolated local commit. By default, it also creates the existing empty sibling `CODEX_HOME` and preserves that behavior. For an explicitly requested short home, pass `-CodexHomePath` with a direct child of `%LOCALAPPDATA%` named `MCA-HOME` or `MCA-HOME-<32 hex GUID>`. The helper refuses collisions, protects both directories before writing markers or copying repository content, and emits a cleanup command bound to the matched marker pair. Copy the emitted `repository`, `codexHome`, and `commit` values into the test notes. Verify both paths are beneath the current user's `%LOCALAPPDATA%` and are the helper's newly created paths. Do not push this repository.
 
 ## Trust and run the normal path
 
@@ -48,7 +48,12 @@ Run the existing preparation helper from the clean candidate checkout. Use the g
 ```powershell
 $source = (git rev-parse --show-toplevel).Trim()
 $candidate = (git -C $source rev-parse HEAD).Trim()
-$fixture = (pwsh -NoProfile -File "$source/docs/verification/Prepare-HookManualTest.ps1" | ConvertFrom-Json)
+$fixtureId = [guid]::NewGuid().ToString('N')
+$repoPath = Join-Path $env:LOCALAPPDATA "MyCodexAgent-HookTest-$fixtureId"
+$codexHomePath = Join-Path $env:LOCALAPPDATA 'MCA-HOME'
+if (Test-Path -LiteralPath $codexHomePath) { throw 'MCA-HOME already exists. Do not reuse or overwrite it; review the existing path and choose a fresh approved home name.' }
+$fixture = (pwsh -NoProfile -File "$source/docs/verification/Prepare-HookManualTest.ps1" -TestRoot $repoPath -CodexHomePath $codexHomePath | ConvertFrom-Json)
+if ($LASTEXITCODE -ne 0) { throw 'Isolated fixture preparation failed.' }
 $repo = $fixture.repository
 $codexHome = $fixture.codexHome
 git -C $repo fetch --no-tags $source $candidate

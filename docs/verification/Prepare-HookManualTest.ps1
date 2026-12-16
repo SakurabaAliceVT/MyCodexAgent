@@ -2,6 +2,7 @@
 param(
     [Parameter()][string]$RepositoryRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
     [Parameter()][string]$TestRoot,
+    [Parameter()][string]$CodexHomePath,
     [Parameter()][switch]$Cleanup
 )
 
@@ -190,13 +191,22 @@ if ($Cleanup) {
         throw 'Cleanup requires the exact MyCodexAgent-HookTest-<32 hex GUID> directory name.'
     }
     $markerPath = Join-Path $targetRoot '.mycodexagent-hook-test'
-    $homeRoot = $targetRoot + '-CODEX_HOME'
+    $usesCustomHome = -not [string]::IsNullOrWhiteSpace($CodexHomePath)
+    $homeRoot = if ($usesCustomHome) { [IO.Path]::GetFullPath($CodexHomePath).TrimEnd([IO.Path]::DirectorySeparatorChar) } else { $targetRoot + '-CODEX_HOME' }
     $homeMarkerPath = Join-Path $homeRoot '.mycodexagent-codex-home'
     if (-not $targetRoot.StartsWith($manualTestBasePrefix, [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $markerPath -PathType Leaf) -or -not (Test-Path -LiteralPath $homeMarkerPath -PathType Leaf)) {
         throw 'Cleanup is restricted to a marked MyCodexAgent Hook test directory under current-user LocalAppData.'
     }
     if ([IO.Path]::GetDirectoryName($targetRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) -ine $manualTestBase) {
         throw 'Cleanup is restricted to a direct child of current-user LocalAppData.'
+    }
+    if ($usesCustomHome) {
+        $homeName = [IO.Path]::GetFileName($homeRoot)
+        if ($homeName -cnotmatch '^MCA-HOME(?:-[0-9a-f]{32})?$' -or
+            [IO.Path]::GetDirectoryName($homeRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) -ine $manualTestBase -or
+            $homeRoot -ieq $targetRoot) {
+            throw 'Cleanup requires the paired short CODEX_HOME to be a distinct direct child named MCA-HOME or MCA-HOME-<32 hex GUID>.'
+        }
     }
     Assert-ManualTestDirectorySafeToRemove -Path $targetRoot
     Assert-ManualTestDirectorySafeToRemove -Path $homeRoot
@@ -207,9 +217,17 @@ if ($Cleanup) {
         if (($markerItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Cleanup refuses a marker reached through a symbolic link.' }
     }
     $marker = [IO.File]::ReadAllText($markerPath)
-    if ($marker -cne 'MyCodexAgent isolated Hook test repository') { throw 'Hook test marker is invalid.' }
+    $expectedMarker = if ($usesCustomHome) {
+        'MyCodexAgent isolated Hook test repository|repo=' + $targetName + '|home=' + [IO.Path]::GetFileName($homeRoot)
+    }
+    else { 'MyCodexAgent isolated Hook test repository' }
+    if ($marker -cne $expectedMarker) { throw 'Hook test marker is invalid or does not identify the requested CODEX_HOME.' }
     $homeMarker = [IO.File]::ReadAllText($homeMarkerPath)
-    if ($homeMarker -cne 'MyCodexAgent isolated Codex home') { throw 'Temporary CODEX_HOME marker is invalid.' }
+    $expectedHomeMarker = if ($usesCustomHome) {
+        'MyCodexAgent isolated Codex home|repo=' + $targetName + '|home=' + [IO.Path]::GetFileName($homeRoot)
+    }
+    else { 'MyCodexAgent isolated Codex home' }
+    if ($homeMarker -cne $expectedHomeMarker) { throw 'Temporary CODEX_HOME marker is invalid or does not identify the requested repository.' }
     Remove-Item -LiteralPath $targetRoot -Recurse -Force
     Remove-Item -LiteralPath $homeRoot -Recurse -Force
     Write-Output 'Removed the isolated Hook test repository and temporary CODEX_HOME.'
@@ -230,16 +248,41 @@ if ([IO.Path]::GetDirectoryName($targetRoot).TrimEnd([IO.Path]::DirectorySeparat
 }
 if (Test-Path -LiteralPath $targetRoot) { throw 'The requested Hook test repository already exists; choose a new temporary path.' }
 $homeRoot = $targetRoot + '-CODEX_HOME'
+if (-not [string]::IsNullOrWhiteSpace($CodexHomePath)) {
+    $homeRoot = [IO.Path]::GetFullPath($CodexHomePath).TrimEnd([IO.Path]::DirectorySeparatorChar)
+    $homeName = [IO.Path]::GetFileName($homeRoot)
+    if ($homeName -cnotmatch '^MCA-HOME(?:-[0-9a-f]{32})?$') {
+        throw 'The short CODEX_HOME must be named MCA-HOME or MCA-HOME-<32 hex GUID>.'
+    }
+    if ([IO.Path]::GetDirectoryName($homeRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) -ine $manualTestBase) {
+        throw 'The short CODEX_HOME must be a direct child of current-user LocalAppData.'
+    }
+    if ($homeRoot -ieq $targetRoot) { throw 'The repository and CODEX_HOME must be distinct paths.' }
+}
 if (Test-Path -LiteralPath $homeRoot) { throw 'The requested temporary CODEX_HOME already exists; choose another test path.' }
 
 $null = New-Item -ItemType Directory -Path $targetRoot
 Assert-ManualTestDirectoryOwner -Path $targetRoot
 Protect-ManualTestDirectory -Path $targetRoot
-[IO.File]::WriteAllText((Join-Path $targetRoot '.mycodexagent-hook-test'), 'MyCodexAgent isolated Hook test repository', [Text.UTF8Encoding]::new($false))
 $null = New-Item -ItemType Directory -Path $homeRoot
 Assert-ManualTestDirectoryOwner -Path $homeRoot
 Protect-ManualTestDirectory -Path $homeRoot
-[IO.File]::WriteAllText((Join-Path $homeRoot '.mycodexagent-codex-home'), 'MyCodexAgent isolated Codex home', [Text.UTF8Encoding]::new($false))
+Assert-ManualTestDirectoryOwner -Path $targetRoot
+Assert-ManualTestDirectoryOwner -Path $homeRoot
+
+$usesCustomHome = -not [string]::IsNullOrWhiteSpace($CodexHomePath)
+$targetName = [IO.Path]::GetFileName($targetRoot)
+$homeName = [IO.Path]::GetFileName($homeRoot)
+$repositoryMarker = if ($usesCustomHome) {
+    'MyCodexAgent isolated Hook test repository|repo=' + $targetName + '|home=' + $homeName
+}
+else { 'MyCodexAgent isolated Hook test repository' }
+$homeMarker = if ($usesCustomHome) {
+    'MyCodexAgent isolated Codex home|repo=' + $targetName + '|home=' + $homeName
+}
+else { 'MyCodexAgent isolated Codex home' }
+[IO.File]::WriteAllText((Join-Path $targetRoot '.mycodexagent-hook-test'), $repositoryMarker, [Text.UTF8Encoding]::new($false))
+[IO.File]::WriteAllText((Join-Path $homeRoot '.mycodexagent-codex-home'), $homeMarker, [Text.UTF8Encoding]::new($false))
 $null = New-Item -ItemType Directory -Path (Join-Path $targetRoot '.codex')
 $null = New-Item -ItemType Directory -Path (Join-Path $targetRoot 'scripts')
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'hooks/hooks.json') -Destination (Join-Path $targetRoot '.codex/hooks.json')
@@ -258,10 +301,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not commit isolated Hook test files.' }
 $escapedHomeRoot = $homeRoot.Replace("'", "''")
 $escapedTargetRoot = $targetRoot.Replace("'", "''")
 $escapedScriptPath = $PSScriptRoot.Replace("'", "''")
+$cleanupHomeArgument = if ($usesCustomHome) { " -CodexHomePath '$escapedHomeRoot'" } else { '' }
 [pscustomobject]@{
     repository = $targetRoot
     codexHome = $homeRoot
     commit = (& git -C $targetRoot rev-parse HEAD).Trim()
     codexCommand = "`$env:CODEX_HOME = '$escapedHomeRoot'; codex --no-daemon --cd '$escapedTargetRoot'"
-    cleanupCommand = "pwsh -NoProfile -File '$escapedScriptPath/Prepare-HookManualTest.ps1' -Cleanup -TestRoot '$escapedTargetRoot'"
+    cleanupCommand = "pwsh -NoProfile -File '$escapedScriptPath/Prepare-HookManualTest.ps1' -Cleanup -TestRoot '$escapedTargetRoot'$cleanupHomeArgument"
 } | ConvertTo-Json -Depth 4

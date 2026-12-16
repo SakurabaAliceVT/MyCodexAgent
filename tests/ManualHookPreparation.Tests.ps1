@@ -3,6 +3,65 @@ BeforeAll {
 }
 
 Describe 'Isolated Hook manual-test preparation' {
+    It 'creates and cleans a paired short CODEX_HOME without touching collisions or mismatched paths' {
+        $manualTestBase = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
+        $id = [guid]::NewGuid().ToString('N')
+        $testRoot = Join-Path $manualTestBase ('MyCodexAgent-HookTest-' + $id)
+        $shortHome = Join-Path $manualTestBase ('MCA-HOME-' + $id)
+        $json = & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -TestRoot $testRoot -CodexHomePath $shortHome
+        $LASTEXITCODE | Should -Be 0
+        $prepared = ($json -join "`n") | ConvertFrom-Json
+        $prepared.repository | Should -Be $testRoot
+        $prepared.codexHome | Should -Be $shortHome
+        $prepared.codexHome.Length | Should -BeLessThan $testRoot.Length
+        $prepared.cleanupCommand | Should -BeLike "*-TestRoot '$testRoot' -CodexHomePath '$shortHome'"
+        $tokens = $null
+        $parseErrors = $null
+        [void][Management.Automation.Language.Parser]::ParseInput($prepared.cleanupCommand, [ref]$tokens, [ref]$parseErrors)
+        $parseErrors.Count | Should -Be 0
+
+        $repoMarker = [IO.File]::ReadAllText((Join-Path $testRoot '.mycodexagent-hook-test'))
+        $homeMarker = [IO.File]::ReadAllText((Join-Path $shortHome '.mycodexagent-codex-home'))
+        $repoMarker | Should -Be "MyCodexAgent isolated Hook test repository|repo=MyCodexAgent-HookTest-$id|home=MCA-HOME-$id"
+        $homeMarker | Should -Be "MyCodexAgent isolated Codex home|repo=MyCodexAgent-HookTest-$id|home=MCA-HOME-$id"
+        foreach ($path in @($testRoot, $shortHome)) {
+            $acl = Get-Acl -LiteralPath $path
+            $acl.AreAccessRulesProtected | Should -BeTrue
+            $item = Get-Item -LiteralPath $path -Force
+            [int]($item.Attributes -band [IO.FileAttributes]::ReparsePoint) | Should -Be 0
+        }
+
+        $mismatchedHome = Join-Path $manualTestBase ('MCA-HOME-' + [guid]::NewGuid().ToString('N'))
+        $rejectedCleanup = & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -Cleanup -TestRoot $testRoot -CodexHomePath $mismatchedHome 2>&1
+        $LASTEXITCODE | Should -Not -Be 0
+        ($rejectedCleanup -join "`n") | Should -Match 'marked MyCodexAgent Hook test directory'
+        (Test-Path -LiteralPath $testRoot -PathType Container) | Should -BeTrue
+        (Test-Path -LiteralPath $shortHome -PathType Container) | Should -BeTrue
+
+        & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -Cleanup -TestRoot $testRoot -CodexHomePath $shortHome
+        $LASTEXITCODE | Should -Be 0
+        (Test-Path -LiteralPath $testRoot) | Should -BeFalse
+        (Test-Path -LiteralPath $shortHome) | Should -BeFalse
+    }
+
+    It 'refuses a pre-existing short-home collision before creating the paired repository' {
+        $manualTestBase = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
+        $id = [guid]::NewGuid().ToString('N')
+        $testRoot = Join-Path $manualTestBase ('MyCodexAgent-HookTest-' + $id)
+        $shortHome = Join-Path $manualTestBase ('MCA-HOME-' + $id)
+        $null = New-Item -ItemType Directory -Path $shortHome
+        $sentinel = Join-Path $shortHome 'preserve.txt'
+        [IO.File]::WriteAllText($sentinel, 'preserve')
+
+        $rejected = & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -TestRoot $testRoot -CodexHomePath $shortHome 2>&1
+        $LASTEXITCODE | Should -Not -Be 0
+        ($rejected -join "`n") | Should -Match 'already exists'
+        (Test-Path -LiteralPath $sentinel -PathType Leaf) | Should -BeTrue
+        (Test-Path -LiteralPath $testRoot) | Should -BeFalse
+
+        Remove-Item -LiteralPath $shortHome -Recurse -Force
+    }
+
     It 'protects the temporary Codex home, escapes emitted commands, and refuses reparse-point cleanup' {
         $manualTestBase = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
         $testRoot = Join-Path $manualTestBase ('MyCodexAgent-HookTest-' + [guid]::NewGuid().ToString('N'))

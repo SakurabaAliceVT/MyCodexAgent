@@ -11,11 +11,12 @@
 - T05 / T06　状態保存・復元・破損・競合・権限境界の自動試験と、実際の Codex イベントを用いる Hook 試験の最終候補での確認が残る。
 - T07 / T08　全製品コードの計測可能指標100%、全対象の実測証拠、正式品質ゲートと必須 CI チェックの成功を最終候補で確認する。未計測と未実行は合格としない。
 - T09 / T10　手動導入・更新時の既存設定保全、対応版、全テンプレート適用、正式 consumer・スキーマの候補一致を確認する。
-- T11　Windows 11 x64 の全機能と CLI/Desktop の隔離実機試験を完了する。手順は docs/verification/manualHookTest.md を参照する。
+- T11　Windows 11 x64 の全機能と CLI/Desktop の隔離実機試験を完了する。短い CODEX_HOME の安全な準備経路と回帰試験は作成済みだが、独立セキュリティレビュー、CI、新規環境の作成・認証・Hook trust は未完了。手順は docs/verification/manualHookTest.md を参照する。
 
 ## 実機操作と保全
 
 - ユーザー自身による隔離 CODEX_HOME の認証、Hook の内容確認と trust、実イベントおよび Desktop 操作が必要。通常の CODEX_HOME と資格情報をコピーしない。
+- 短い `MCA-HOME` を使うには、準備スクリプト変更のセキュリティレビューと候補CIの完了後に新しい隔離環境を作成し、ユーザーが新規ログインとHook trustを行う。
 - 以前の隔離 probe は削除が拒否されている。対象は C:\Users\sakurahaarisu\AppData\Local\Temp\MyCodexAgent-CodexProbe-b2fd3300ede542788fa69fba50719fd0。安全性と所有権をユーザーが確認するまで削除しない。
 - .NET HTTPS 開発証明書の表示について、過去の実行による新規作成かは未確定。証明書ストアの信頼設定を変更せず、必要ならユーザーが確認する。
 
