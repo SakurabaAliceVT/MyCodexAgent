@@ -440,6 +440,6 @@ Describe 'Python parser runtime selection' {
 
         $ParserExitCode | Should -Be 1
         ($Result.results | Where-Object path -eq 'hooks/hooks.json').status | Should -Be 'fail'
-        $Result.results.message -join ' ' | Should -Match 'requires a command'
+        ($Result.results | Where-Object path -eq 'hooks/hooks.json').error | Should -Match 'requires a command'
     }
 }
