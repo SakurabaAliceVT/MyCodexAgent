@@ -38,6 +38,16 @@ Describe 'Isolated Hook manual-test preparation' {
         (Test-Path -LiteralPath $testRoot -PathType Container) | Should -BeTrue
         (Test-Path -LiteralPath $shortHome -PathType Container) | Should -BeTrue
 
+        $homeMarkerPath = Join-Path $shortHome '.mycodexagent-codex-home'
+        $expectedHomeMarker = [IO.File]::ReadAllText($homeMarkerPath)
+        [IO.File]::WriteAllText($homeMarkerPath, 'MyCodexAgent isolated Codex home|repo=other|home=other', [Text.UTF8Encoding]::new($false))
+        $forgedMarkerCleanup = & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -Cleanup -TestRoot $testRoot -CodexHomePath $shortHome 2>&1
+        $LASTEXITCODE | Should -Not -Be 0
+        ($forgedMarkerCleanup -join "`n") | Should -Match 'CODEX_HOME marker is invalid'
+        (Test-Path -LiteralPath $testRoot -PathType Container) | Should -BeTrue
+        (Test-Path -LiteralPath $shortHome -PathType Container) | Should -BeTrue
+        [IO.File]::WriteAllText($homeMarkerPath, $expectedHomeMarker, [Text.UTF8Encoding]::new($false))
+
         & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -Cleanup -TestRoot $testRoot -CodexHomePath $shortHome
         $LASTEXITCODE | Should -Be 0
         (Test-Path -LiteralPath $testRoot) | Should -BeFalse
