@@ -27,8 +27,9 @@ Describe 'Isolated Hook manual-test preparation' {
         $preparedBranch = (git -C $testRoot branch --show-current).Trim()
         $LASTEXITCODE | Should -Be 0
         $preparedBranch | Should -Not -BeNullOrEmpty
-        git -C $testRoot check-ignore --quiet --no-index -- '.codex/state/manual-test-probe.json'
+        $ignoreSource = git -C $testRoot check-ignore --no-index -v -- '.codex/state/manual-test-probe.json'
         $LASTEXITCODE | Should -Be 0
+        ($ignoreSource -join "`n") | Should -Match '(?m)^\.gitignore:'
         foreach ($path in @($testRoot, $shortHome)) {
             $acl = Get-Acl -LiteralPath $path
             $acl.AreAccessRulesProtected | Should -BeTrue

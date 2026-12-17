@@ -72,8 +72,8 @@ if ($ignoreText -notmatch '(?m)^\.codex/state/$') {
     git -C $repo -c user.name='MyCodexAgent isolated test' -c user.email='mycodexagent-test@example.invalid' -c commit.gpgsign=false commit --quiet -m 'Prepare isolated Hook state exclusion'
     if ($LASTEXITCODE -ne 0) { throw 'Could not commit the fixture-only state ignore rule.' }
 }
-git -C $repo check-ignore --quiet -- .codex/state/hook-ignore-probe.json
-if ($LASTEXITCODE -ne 0) { throw 'The isolated candidate repository does not ignore Hook state files.' }
+$ignoreSource = git -C $repo check-ignore --no-index -v -- .codex/state/hook-ignore-probe.json
+if ($LASTEXITCODE -ne 0 -or $ignoreSource -notmatch '^\.gitignore:') { throw 'The isolated candidate repository .gitignore does not ignore Hook state files.' }
 $fixtureHead = (git -C $repo rev-parse HEAD).Trim()
 $fixtureBranch = (git -C $repo branch --show-current).Trim()
 "candidate=$candidate fixtureHead=$fixtureHead fixtureBranch=$fixtureBranch"
@@ -97,7 +97,7 @@ Record the overlay file hashes and Git status with the candidate SHA. If prepara
 
 For each check record candidate SHA, OS build and architecture, Codex version and surface, test ID, expected and observed behavior, exit code where available, UTC time and pass/fail/notRun. Keep evidence outside the candidate checkout. Omit authentication data, conversation text, session identifiers and full state JSON.
 
-Close CLI and Desktop sessions and the PowerShell window with the temporary CODEX_HOME. In a fresh window run the helper's emitted cleanupCommand. Its ownership, ACL, marker and reparse-point checks must succeed. Retain the paths for security review if cleanup refuses. Confirm both generated paths are absent after successful cleanup.
+Close CLI and Desktop sessions and the PowerShell window with the temporary CODEX_HOME. In a fresh window run the helper's emitted cleanupCommand, including `-CodexHomePath` when the short-home path was used. The default cleanup pairs the repository with its sibling `-CODEX_HOME`; the short-home cleanup pairs it with the explicitly supplied `MCA-HOME` or `MCA-HOME-<32 hex GUID>`. Its ownership, ACL, marker and reparse-point checks must succeed. Retain the paths for security review if cleanup refuses. Confirm both generated paths are absent after successful cleanup.
 
 ## Restore / cleanup
 
