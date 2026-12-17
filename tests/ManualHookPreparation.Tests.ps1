@@ -24,6 +24,11 @@ Describe 'Isolated Hook manual-test preparation' {
         $homeMarker = [IO.File]::ReadAllText((Join-Path $shortHome '.mycodexagent-codex-home'))
         $repoMarker | Should -Be "MyCodexAgent isolated Hook test repository|repo=MyCodexAgent-HookTest-$id|home=MCA-HOME-$id"
         $homeMarker | Should -Be "MyCodexAgent isolated Codex home|repo=MyCodexAgent-HookTest-$id|home=MCA-HOME-$id"
+        $preparedBranch = (git -C $testRoot branch --show-current).Trim()
+        $LASTEXITCODE | Should -Be 0
+        $preparedBranch | Should -Not -BeNullOrEmpty
+        git -C $testRoot check-ignore --quiet --no-index -- '.codex/state/manual-test-probe.json'
+        $LASTEXITCODE | Should -Be 0
         foreach ($path in @($testRoot, $shortHome)) {
             $acl = Get-Acl -LiteralPath $path
             $acl.AreAccessRulesProtected | Should -BeTrue

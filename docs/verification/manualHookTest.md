@@ -60,6 +60,23 @@ git -C $repo fetch --no-tags $source $candidate
 if ($LASTEXITCODE -ne 0) { throw 'Candidate fetch failed' }
 git -C $repo checkout --detach FETCH_HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Candidate checkout failed' }
+git -C $repo switch -c "codex/hook-acceptance-$fixtureId"
+if ($LASTEXITCODE -ne 0) { throw 'Could not create an attached local branch for Hook state recording.' }
+$ignorePath = Join-Path $repo '.gitignore'
+$ignoreText = [IO.File]::ReadAllText($ignorePath)
+if ($ignoreText -notmatch '(?m)^\.codex/state/$') {
+    $separator = if ($ignoreText.EndsWith("`n")) { '' } else { "`r`n" }
+    [IO.File]::WriteAllText($ignorePath, $ignoreText + $separator + ".codex/state/`r`n", [Text.UTF8Encoding]::new($false))
+    git -C $repo add -- .gitignore
+    if ($LASTEXITCODE -ne 0) { throw 'Could not stage the fixture-only state ignore rule.' }
+    git -C $repo -c user.name='MyCodexAgent isolated test' -c user.email='mycodexagent-test@example.invalid' -c commit.gpgsign=false commit --quiet -m 'Prepare isolated Hook state exclusion'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not commit the fixture-only state ignore rule.' }
+}
+git -C $repo check-ignore --quiet -- .codex/state/hook-ignore-probe.json
+if ($LASTEXITCODE -ne 0) { throw 'The isolated candidate repository does not ignore Hook state files.' }
+$fixtureHead = (git -C $repo rev-parse HEAD).Trim()
+$fixtureBranch = (git -C $repo branch --show-current).Trim()
+"candidate=$candidate fixtureHead=$fixtureHead fixtureBranch=$fixtureBranch"
 New-Item -ItemType Directory -Path "$repo/.codex/agents", "$repo/.agents/skills" -Force | Out-Null
 Copy-Item -LiteralPath "$repo/hooks/hooks.json" -Destination "$repo/.codex/hooks.json"
 Copy-Item -LiteralPath "$repo/config.toml" -Destination "$repo/.codex/config.toml"
