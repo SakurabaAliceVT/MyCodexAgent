@@ -408,8 +408,8 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $EmptyMarkdown = Get-TrackedFileTextClassification -Path 'DRAFT.md' -Bytes ([byte[]]::new(0))
         $EmptyMarkdown.IsText | Should -BeTrue
         $EmptyMarkdown.Encoding | Should -Be 'UTF-8'
-        $EmptyMarkdown.Content | Should -BeEmpty
-        $EmptyMarkdown.Errors | Should -BeEmpty
+        $EmptyMarkdown.Content | Should -Be ''
+        $EmptyMarkdown.Errors.Count | Should -Be 0
 
         $Utf8 = Get-TrackedFileTextClassification -Path 'notes.txt' -Bytes ([Text.Encoding]::UTF8.GetBytes("sample`r`n"))
         $Utf8.IsText | Should -BeTrue
