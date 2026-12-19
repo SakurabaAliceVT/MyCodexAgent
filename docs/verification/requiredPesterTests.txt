@@ -204,6 +204,7 @@ Manual Hook ACL inheritance policy.ignores deny ACEs and allow ACEs without path
 Manual Hook ACL inheritance policy.rejects an inherit-only child-directory ACE that grants a path race right
 Manual Hook ACL inheritance policy.rejects an inherit-only child-object ACE with a dangerous granted right
 MyCodexAgent lifecycle hook.accepts only the canonical state directory below the repository root
+MyCodexAgent lifecycle hook.completes a valid SessionEnd hook within its three-second configured ceiling
 MyCodexAgent lifecycle hook.console adapter emits a denial for malformed input and returns zero in-process
 MyCodexAgent lifecycle hook.console adapter emits one success response and returns zero in-process
 MyCodexAgent lifecycle hook.console adapter preserves writer exceptions for the process boundary
@@ -258,6 +259,7 @@ MyCodexAgent state store.times out cleanly when another process holds the state 
 MyCodexAgent state store.uses UTC timestamps and the supported schema version
 Pester application coverage contract.accepts complete measured counters and rejects incomplete counters
 Python parser runtime selection.accepts one interpreter that meets the Python and PyYAML requirements
+Python parser runtime selection.accepts only the approved per-event Hook timeout limits
 Python parser runtime selection.detects a required policy that remains tracked but is missing from the working tree
 Python parser runtime selection.distinguishes unavailable parser results, malformed output, rejected files, and unexplained nonzero exits
 Python parser runtime selection.excludes untracked CI evidence files from repository fixtures
