@@ -461,3 +461,5 @@ Web tool failure boundaries.rejects package-version before reporting a pass
 Web tool failure boundaries.rejects playwright-ci before reporting a pass
 Web tool failure boundaries.rejects version before reporting a pass
 Web verification artifact adapter.validates actual template hashes and rejects incomplete or altered reports
+Reviewer read-only policy contract.explicitly prohibits filesystem mutations, write commands, and delegation
+Reviewer read-only policy contract.connects every existing read-only agent and review skill to the shared policy

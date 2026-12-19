@@ -541,3 +541,4 @@
 "tests/InterpretedArtifactAdditional.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
 "scripts/GoLintTemplateVerification.psm1","PowerShell","PowerShell AST, Pester, PSScriptAnalyzer and golangci-lint consumer","assigned; consumer execution and coverage require verification"
 "tests/GoLintTemplateVerification.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"tests/ReviewerPolicy.Tests.ps1","PowerShell","Pester regression contract for read-only Agent and review Skill policy references","assigned; policy contract test only; actual Reviewer behavior requires isolated acceptance retest"
