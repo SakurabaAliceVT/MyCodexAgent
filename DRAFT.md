@@ -6,10 +6,10 @@
 
 - **T01:** Windows 11 Pro x64 build 26300、ChatGPTアプリ内Codex、CLI 0.178.0の受入環境が報告されている。正式な対応版範囲の確定・記録は未完了。
 - **T02:** c9ebd0a6で全13 Agentの定義hash一致、起動・課題実行・結果返却成功（Core起動エラー0件）が報告されている。Agentごとのmodel/reasoning設定受理と実行時適用は未検証。明示選択したSkill機能試験は12/13成功。Reviewer規程違反により過去のReviewerレビューは無効。修正後のReviewerと`independent-review` Skillの再試験が必要。自動意図判定は`docs/testDesign.md` V07の独立必須条件として明記されていないため、既存12件の結果を無効化しない。
-- **T03 / T04:** 候補c9ebd0a6のCI Run 50069410281で27ジョブ成功、120/120テンプレート・サンプル検証、全計測可能指標100%と受入側から報告された。変更前候補に対する証拠であり、今回変更後候補のCI再実行が必要。
+- **T03 / T04:** 候補`02b8e44566822914c2eb1bc3d88b35253c08ff56`のCI Run 50475669256は27/27ジョブ成功。120/120テンプレート・サンプル検証を含む全必須自動試験が完了し、T03/T04は完了扱い。証拠は同一候補SHA・Runに紐付くArtifactで確認可能。
 - **T05:** 状態管理手動試験10/10成功と報告された。V09〜V11の個別証拠対応を確認し、競合writer、中断、破損・復元、ACL/パス境界で未充足の必須ケースを解消する。
-- **T06:** Hook直接handler試験6/6成功、CLIで新規セッション・prompt・compact・終了の一連操作成功と報告された。SessionStart startup/resume、PreCompact、PostCompact、SessionEndそれぞれのCodex lifecycle dispatcher起動を示すイベント別証拠は未取得。通常操作の成功から全イベントの発火を推定しない。SessionEnd上限3秒と他対象イベント30秒の仕様は候補変更後の自動検証・実機処理時間証拠で確認する。
-- **T07 / T08:** c9ebd0a6では前記CI全27ジョブ成功と100%計測結果が報告された。今回の規程・テスト・文書変更を含む候補で、自動検証・カバレッジを再実施する。
+- **T06:** Hook直接handler試験6/6成功、CLIで新規セッション・prompt・compact・終了の一連操作成功と報告された。候補`02b8e44566822914c2eb1bc3d88b35253c08ff56`では各イベントの設定timeout（SessionStart startup/resume、PreCompact、PostCompactは30秒、SessionEndは3秒）のパーサー上限検査と、SessionEnd handlerの子プロセス実測が3秒未満で完了する回帰試験がCIで成功した。SessionStart startup/resume、PreCompact、PostCompact、SessionEndそれぞれのCodex lifecycle dispatcher起動を示すイベント別証拠は未取得。通常操作の成功から全イベントの発火を推定しない。
+- **T07 / T08:** 候補`02b8e44566822914c2eb1bc3d88b35253c08ff56`のCI Run 50475669256で27/27ジョブが成功。Pester 467/467、Python unittest 69/69、PowerShell・Pythonの計測可能指標100%、Repository validation、静的解析、テンプレート120/120が同一候補で確認され、T07/T08は完了扱い。
 - **T09:** 新規導入の420ファイルhash一致、隔離CLIホーム導入成功と報告された。更新時の既存設定保全、同名Agent/Skill競合、MCP設定統合、複数言語案件、失敗時の復元、ユーザーホーム内外の試験が残る。
 - **T10:** CLI 0.178.0での一部設定・Hook/MCP操作が報告されたが、正式consumerによるAgentモデル設定等の受理証拠とイベント別Hook証拠が不足している。
 - **T11:** Windows実機の上記環境、Agent 13件の実動作、Skill機能試験12/13、状態10/10、Hook直接handler 6/6、Docs MCP接続成功が報告されている。変更後Reviewerの行動再試験、Skill 1件再試験、CLI隔離ホームの認証/trust後試験、Desktopの隔離実機受入が残る。
@@ -29,5 +29,5 @@
 
 ## リリース工程
 
-- 候補c9ebd0a6のCI/実機結果は今回の変更後候補の品質証拠ではない。新候補の必須検証・レビューを実施する。
+- 候補`02b8e44566822914c2eb1bc3d88b35253c08ff56`はCI Run 50475669256の27/27成功とGPT-6 Luna High独立レビュー承認を確認済み。T01/T02/T05/T06/T09/T10/T11の未完了受入試験が残るためT12へ移行しない。
 - T12 Sol High、T13 Astra High、T14正式リリースは未実施。T01〜T11の必須条件、候補SHA一致の証拠、適切な承認が揃うまで移行しない。master変更、PR、タグ、GitHub Releaseは未許可。
