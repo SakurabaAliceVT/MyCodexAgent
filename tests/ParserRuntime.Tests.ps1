@@ -436,9 +436,9 @@ Describe 'Python parser runtime selection' {
         $Hooks.hooks.SessionEnd[0].hooks[0].timeout | Should -Be 3
 
         $PythonExecutable = $env:MYCODEXAGENT_PYTHON
-        foreach ($event in @('SessionStart', 'PreCompact', 'PostCompact', 'SessionEnd')) {
+        foreach ($hookEventName in @('SessionStart', 'PreCompact', 'PostCompact', 'SessionEnd')) {
             $Hooks = ConvertFrom-Json -InputObject $OriginalContent -AsHashtable
-            $Hooks.hooks[$event][0].hooks[0].timeout = if ($event -eq 'SessionEnd') { 4 } else { 31 }
+            $Hooks.hooks[$hookEventName][0].hooks[0].timeout = if ($hookEventName -eq 'SessionEnd') { 4 } else { 31 }
             [IO.File]::WriteAllText($HooksPath, (ConvertTo-Json -InputObject $Hooks -Depth 20), [Text.UTF8Encoding]::new($false))
             & git -C $FixtureRoot add -- hooks/hooks.json
 
@@ -446,7 +446,7 @@ Describe 'Python parser runtime selection' {
             $ParserExitCode = $LASTEXITCODE
             $Result = $Output | ConvertFrom-Json
 
-            $ParserExitCode | Should -Be 1 -Because "$event must reject a timeout above its approved limit"
+            $ParserExitCode | Should -Be 1 -Because "$hookEventName must reject a timeout above its approved limit"
             ($Result.results | Where-Object path -eq 'hooks/hooks.json').status | Should -Be 'fail'
         }
     }
