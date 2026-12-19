@@ -1,5 +1,18 @@
 # T01 実装環境・仕様確認記録
 
+## 最新候補の独立受入結果（2026-12-19）
+
+受入担当から、候補 `f56e74b8eb63ad3a9924d3f0706bb5286f1df875` に対してV01〜V21が21/21 PASS、T01〜T11が11/11 PASSとの最終報告を受領した。これは独立受入担当の結果であり、下記に残る過去候補の試験記録を遡及的に合格へ変更するものではない。
+
+- CI Run `50494660478`: 27/27ジョブ成功。Pester 471/471、PowerShell・Pythonの計測可能カバレッジ100%、静的解析Warning/Error 0件、テンプレート・検証サンプル120/120成功。
+- 実機受入: 全13 Agent、全13 Skill、状態管理の基本10件・追加境界4件、V18のホーム内外導入/更新/競合/rollback試験が合格。V12 SessionEndは実Codex dispatcher経由で`continue=true`、終了コード0、666.442msと報告された。診断wrapperによる試験と製品コマンドによる試験は受入記録上で区別されている。
+- 実行環境としてWindows 11 Pro x64 build 26300およびCodex CLI 0.178.0が報告されている。Desktopを含む実機試験は合格報告を受領したが、この記録作成時点でDesktop個別の実行版文字列は報告本文に含まれていない。未提示の版を推定しない。
+- 受入担当が保管する証拠は`C:\Users\MCA-Acceptance\Documents\MyCodexAgent-Acceptance-TestEvidence`にあり、14ファイルの存在・サイズ・SHA-256を受入担当が確認済みとの報告を受領した。主要ファイルは`final-acceptance-f56e74b8.json`、`evidence-crosswalk-f56e74b8.json`、`acceptance-evidence-manifest-f56e74b8.json`。マニフェストSHA-256は`34EF71A69088228AA4314722C3D9EACC52D25FA1E37150A0D904553D0FF0F1D0`。受入ユーザー領域にはアクセスせず、原本の再ハッシュや各JSONの直接検査は実施していない。
+- 受入担当は条件別対応表と候補差分を確認し、製品機能・設定・Agent/Skill・Hook・テンプレートに影響する差分がないため、今回の最終候補に追加の手動実機試験は不要と判定した。今回の`QualityGate.psm1`変更は、0バイトのDRAFTをRepository validationが受理できるようにする検証器修正であり、候補に対する自動品質ゲートは新commitで再実行する。受入済みの製品実動作証拠を再利用する理由は、製品対象のtreeが受入候補と同一であることと、受入担当の条件別対応表・差分判定に基づく。
+- Reviewerの過去の読み取り専用規程違反と、その時点のレビュー無効判定は履歴として保持する。規程是正後のReviewerおよび関連Skillの再試験は、今回の受入報告で合格と区別して報告された。
+
+この節が現候補の最新受入状況である。以下の環境・測定記録は、特記がない限り過去の調査または過去候補に対する履歴であり、現在候補の実測値として再利用しない。
+
 ## 基準と対象
 
 - 対象: `MyCodexAgent`、`origin` の GitHub リポジトリ
@@ -53,7 +66,7 @@ GitHub Actionsはこの作業候補commitではまだ実行していない。既
 - Pester template sample 2/2、PowerShell language sample 3/3、Playwright 1/1 (Chromium 160.0.8195.19)、Unity/Minecraft ignore fixtureは成功。Docker consumer試験はDocker Desktop Linux engine停止のため未実施。Kotlin Maven consumer testはMavenなしのため未実施。
 - 今回候補に対するGitHub Actionsは未実施。前回Run 49177567236はこの変更後の証拠ではない。
 
-## 未完了
+## 過去候補時点の未完了記録（履歴）
 
 - 次の製品コード修正後はPester、Python coverage、PSScriptAnalyzer、Repository validatorを再実行する。GitHub Actionsはpush後に結果を取得する。
 - PowerShell全6製品ファイルの命令/行/method 100%を達成する。現在未計測扱いのHook/Invoke-Testsはカバレッジ0であり未検証として残る。
@@ -91,8 +104,8 @@ GitHub Actions Run 49214917365 (`ac60b6d935843fb57f3d84835607e4c6ad89d967`): `re
 
 - [Codex hooks](https://developers.openai.com/codex/hooks/)、[Codex configuration reference](https://developers.openai.com/codex/config-reference/)、[Codex subagents](https://developers.openai.com/codex/subagents/) を構成キー・Hookイベント・Agent定義の照合資料とする。構文解析と仕様照合は実イベントの発火や全Agentの実行証拠を代替しない。
 - [Windows 11 release information](https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information) でOS build系列を照合。
-- 対象の公式安定版と対応範囲は実機動作を確認後に確定する。ここに記載した端末の版情報だけでは正式対応宣言としない。
+- 受入担当の報告ではT01が合格し、Windows 11 Pro x64 build 26300およびCodex CLI 0.178.0を含む条件で実機試験を完了した。これは受入候補で実証した環境の記録であり、未試験版を含む互換性範囲や正式公開を宣言するものではない。Desktopの試験版文字列は原本未確認のため本記録では特定しない。
 
-## 未完了
+## 過去候補時点の未完了記録（履歴）
 
-T01の追跡ファイル台帳と環境調査を記録した。Codex CLI/Desktopの隔離設定での実読込、全13 Agent/Skillの動作、HookのCodexイベント実行、他言語ツール版と適用確認は未検証であり、T02/T03/T06/T10/T11に残す。
+この記述は初期調査時点の残件記録であり、現候補の完了判定ではない。現候補のT01〜T11は、本書冒頭の独立受入結果を根拠として完了報告を受領した。

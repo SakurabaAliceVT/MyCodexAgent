@@ -413,7 +413,7 @@ function Get-TrackedFileInventoryValidation {
 
 function Get-TrackedFileTextClassification {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][byte[]]$Bytes)
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][AllowEmptyCollection()][byte[]]$Bytes)
 
     $Extension = [IO.Path]::GetExtension($Path).ToLowerInvariant()
     $BinaryExtensions = @('.bmp', '.dll', '.exe', '.gif', '.ico', '.jpeg', '.jpg', '.pdf', '.png', '.7z', '.zip', '.woff', '.woff2')

@@ -405,6 +405,12 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
     }
 
     It 'distinguishes UTF-8, UTF-16, invalid text, unexpected NUL, and recognized binary files' {
+        $EmptyMarkdown = Get-TrackedFileTextClassification -Path 'DRAFT.md' -Bytes ([byte[]]::new(0))
+        $EmptyMarkdown.IsText | Should -BeTrue
+        $EmptyMarkdown.Encoding | Should -Be 'UTF-8'
+        $EmptyMarkdown.Content | Should -BeEmpty
+        $EmptyMarkdown.Errors | Should -BeEmpty
+
         $Utf8 = Get-TrackedFileTextClassification -Path 'notes.txt' -Bytes ([Text.Encoding]::UTF8.GetBytes("sample`r`n"))
         $Utf8.IsText | Should -BeTrue
         $Utf8.Encoding | Should -Be 'UTF-8'

@@ -87,8 +87,7 @@ templates/README.mdの手順に従い、案件の使用技術に必要なファ�
 規程、Agent、Skill、共通設定、言語・技術別テンプレートを管理しています。検証は
 [試験設計](docs/testDesign.md)、[環境記録](docs/verification/environment.md)、
 [実機試験手順](docs/verification/manualHookTest.md)を参照してください。
-候補コミットの自動検証結果は対応する CI Artifact で確認してください。
-全テンプレートの適用、実機試験および指定レビューの完了状況は DRAFT.md で管理します。
+候補コミットの自動検証結果は対応する CI Artifact で確認してください。候補 `f56e74b8eb63ad3a9924d3f0706bb5286f1df875` の独立受入結果は[環境・受入記録](docs/verification/environment.md)に記録しています。DRAFT.mdは現候補の未解決実装・受入残件のみを管理します。T12以降の全規程整合性検証・最終レビュー・手動リリースは[タスク一覧](docs/tasks.md)および[リリース前チェックリスト](docs/releaseChecklist.md)に従います。
 ## 本リポジトリのリリース前検証
 
 MyCodexAgent自体の全規程整合性検証はSol High、最終独立レビューはAstra Highが担当し、問題がないことをリリース条件とします。一般開発案件のLuna High独立レビュー規程は変更しません。残作業と検証条件は[リリース前チェックリスト](docs/releaseChecklist.md)を参照してください。
@@ -97,7 +96,7 @@ MyCodexAgent自体の全規程整合性検証はSol High、最終独立レビュ
 
 ## 最終実装仕様
 
-Windows 11 x64ネイティブのCodex CLI・デスクトップアプリを正式対応予定とし、IDE拡張は共通対応機能に限定します。保証対象版はリリース時の実検証結果で確定します。WSLは個別指定時のみ、クラウドは保証外です。初回正式リリースはv1.0.0を予定し、GitタグとGitHub Releasesで管理します。詳細な承認済み仕様は[最終実装仕様](docs/finalImplementationSpec.md)を参照してください。現在は正式対応・リリース済みではありません。
+Windows 11 x64ネイティブのCodex CLI・デスクトップアプリを対象とし、IDE拡張は共通対応機能に限定します。候補 `f56e74b8eb63ad3a9924d3f0706bb5286f1df875` はWindows 11 Pro x64 build 26300、Codex CLI 0.178.0を含む受入環境で合格報告を受領しました。これは当該受入環境の記録であり、未試験のCodex版への互換性範囲を保証しません。正式対応・公開はT12/T13のレビューと利用者の手動リリース後です。WSLは個別指定時のみ、クラウドは保証外です。初回正式リリースはv1.0.0を予定し、GitタグとGitHub Releasesで管理します。詳細な承認済み仕様は[最終実装仕様](docs/finalImplementationSpec.md)を参照してください。
 
 ## 実装引き継ぎ（開発者向け）
 
