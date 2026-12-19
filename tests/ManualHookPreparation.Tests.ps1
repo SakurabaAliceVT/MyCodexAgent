@@ -1,5 +1,6 @@
 BeforeAll {
     $script:PreparationScript = (Resolve-Path (Join-Path $PSScriptRoot '..\docs\verification\Prepare-HookManualTest.ps1')).Path
+    Import-Module (Join-Path $PSScriptRoot '../scripts/ManualHookAcl.psm1') -Force
 }
 
 Describe 'Isolated Hook manual-test preparation' {
@@ -103,6 +104,73 @@ Describe 'Isolated Hook manual-test preparation' {
         Remove-Item -LiteralPath $wrongBase -Recurse -Force
         Remove-Item -LiteralPath $unsafeBase -Recurse -Force
         Remove-Item -LiteralPath $safeBase -Recurse -Force
+    }
+
+    It 'refuses a selected base when an ancestor has an unsafe ACL or is a reparse point' {
+        $trustedPrincipals = @(
+            [Security.Principal.WindowsIdentity]::GetCurrent().User,
+            [Security.Principal.SecurityIdentifier]::new('S-1-5-18'),
+            [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+        )
+        $setDirectoryAcl = {
+            param([string]$Path, [bool]$AddUnsafeUsersRule)
+            $acl = Get-Acl -LiteralPath $Path
+            $acl.SetAccessRuleProtection($true, $false)
+            foreach ($existingRule in @($acl.Access)) { $acl.RemoveAccessRuleAll($existingRule) }
+            foreach ($principal in $trustedPrincipals) {
+                $trustedRule = [Security.AccessControl.FileSystemAccessRule]::new(
+                    $principal,
+                    [Security.AccessControl.FileSystemRights]::FullControl,
+                    [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit',
+                    [Security.AccessControl.PropagationFlags]::None,
+                    [Security.AccessControl.AccessControlType]::Allow
+                )
+                $acl.SetAccessRule($trustedRule)
+            }
+            if ($AddUnsafeUsersRule) {
+                $unsafeRule = [Security.AccessControl.FileSystemAccessRule]::new(
+                    [Security.Principal.SecurityIdentifier]::new('S-1-5-32-545'),
+                    [Security.AccessControl.FileSystemRights]::Modify,
+                    [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit',
+                    [Security.AccessControl.PropagationFlags]::None,
+                    [Security.AccessControl.AccessControlType]::Allow
+                )
+                $acl.AddAccessRule($unsafeRule)
+            }
+            Set-Acl -LiteralPath $Path -AclObject $acl
+        }.GetNewClosure()
+
+        $unsafeParent = Join-Path $env:USERPROFILE ('hook-base-parent-acl-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $unsafeParent
+        & $setDirectoryAcl $unsafeParent $true
+        $baseBelowUnsafeParent = Join-Path $unsafeParent 'safe-base'
+        $null = New-Item -ItemType Directory -Path $baseBelowUnsafeParent
+        & $setDirectoryAcl $baseBelowUnsafeParent $false
+        $repoBelowUnsafeParent = Join-Path $baseBelowUnsafeParent ('MyCodexAgent-HookTest-' + [guid]::NewGuid().ToString('N'))
+        $homeBelowUnsafeParent = $repoBelowUnsafeParent + '-CODEX_HOME'
+        $aclRejected = & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -TestBasePath $baseBelowUnsafeParent -TestRoot $repoBelowUnsafeParent 2>&1
+        $LASTEXITCODE | Should -Not -Be 0
+        (Test-Path -LiteralPath $repoBelowUnsafeParent) | Should -BeFalse
+        (Test-Path -LiteralPath $homeBelowUnsafeParent) | Should -BeFalse
+
+        $actualParent = Join-Path $env:USERPROFILE ('hook-base-reparse-target-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $actualParent
+        $baseInTarget = Join-Path $actualParent 'safe-base'
+        $null = New-Item -ItemType Directory -Path $baseInTarget
+        & $setDirectoryAcl $baseInTarget $false
+        $baseLink = Join-Path $env:USERPROFILE ('hook-base-reparse-link-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Junction -Path $baseLink -Target $actualParent
+        $baseThroughLink = Join-Path $baseLink 'safe-base'
+        $repoThroughLink = Join-Path $baseThroughLink ('MyCodexAgent-HookTest-' + [guid]::NewGuid().ToString('N'))
+        $homeThroughLink = $repoThroughLink + '-CODEX_HOME'
+        $reparseRejected = & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -TestBasePath $baseThroughLink -TestRoot $repoThroughLink 2>&1
+        $LASTEXITCODE | Should -Not -Be 0
+        (Test-Path -LiteralPath $repoThroughLink) | Should -BeFalse
+        (Test-Path -LiteralPath $homeThroughLink) | Should -BeFalse
+
+        Remove-Item -LiteralPath $baseLink -Force
+        Remove-Item -LiteralPath $actualParent -Recurse -Force
+        Remove-Item -LiteralPath $unsafeParent -Recurse -Force
     }
 
     It 'creates and cleans a paired short CODEX_HOME without touching collisions or mismatched paths' {

@@ -183,6 +183,7 @@ Isolated Hook manual-test preparation.creates and cleans a paired short CODEX_HO
 Isolated Hook manual-test preparation.accepts an explicitly selected safe base and binds cleanup to that base
 Isolated Hook manual-test preparation.protects the temporary Codex home, escapes emitted commands, and refuses reparse-point cleanup
 Isolated Hook manual-test preparation.refuses a pre-existing short-home collision before creating the paired repository
+Isolated Hook manual-test preparation.refuses a selected base when an ancestor has an unsafe ACL or is a reparse point
 Isolated web consumer orchestration.applies the real templates and validates each tool result without network access
 Isolated web consumer orchestration.fails closed when dependency installation or a consumer fails
 Linux ignore artifact import.imports every contract as a hashed canonical result
