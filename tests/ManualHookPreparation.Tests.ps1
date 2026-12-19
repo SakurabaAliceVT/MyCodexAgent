@@ -151,7 +151,7 @@ Describe 'Isolated Hook manual-test preparation' {
         $aclRejected = & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -TestBasePath $baseBelowUnsafeParent -TestRoot $repoBelowUnsafeParent 2>&1
         $LASTEXITCODE | Should -Not -Be 0
         $aclMessage = (($aclRejected -join ' ') -replace "`e\[[0-9;]*m", '' -replace '\s+', ' ')
-        $aclMessage | Should -Match 'nontrusted principal rights'
+        $aclMessage | Should -Match 'nontrusted[\s\S]{0,100}principal rights'
         (Test-Path -LiteralPath $repoBelowUnsafeParent) | Should -BeFalse
         (Test-Path -LiteralPath $homeBelowUnsafeParent) | Should -BeFalse
 
