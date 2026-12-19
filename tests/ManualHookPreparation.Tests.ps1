@@ -150,7 +150,8 @@ Describe 'Isolated Hook manual-test preparation' {
         $homeBelowUnsafeParent = $repoBelowUnsafeParent + '-CODEX_HOME'
         $aclRejected = & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -TestBasePath $baseBelowUnsafeParent -TestRoot $repoBelowUnsafeParent 2>&1
         $LASTEXITCODE | Should -Not -Be 0
-        (($aclRejected -join ' ') -replace '\s+', ' ') | Should -Match 'nontrusted principal rights'
+        $aclMessage = (($aclRejected -join ' ') -replace "`e\[[0-9;]*m", '' -replace '\s+', ' ')
+        $aclMessage | Should -Match 'nontrusted principal rights'
         (Test-Path -LiteralPath $repoBelowUnsafeParent) | Should -BeFalse
         (Test-Path -LiteralPath $homeBelowUnsafeParent) | Should -BeFalse
 
@@ -166,7 +167,8 @@ Describe 'Isolated Hook manual-test preparation' {
         $homeThroughLink = $repoThroughLink + '-CODEX_HOME'
         $reparseRejected = & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $script:PreparationScript -TestBasePath $baseThroughLink -TestRoot $repoThroughLink 2>&1
         $LASTEXITCODE | Should -Not -Be 0
-        (($reparseRejected -join ' ') -replace '\s+', ' ') | Should -Match 'selected test base or an ancestor contains a symbolic link or junction'
+        $reparseMessage = (($reparseRejected -join ' ') -replace "`e\[[0-9;]*m", '' -replace '\s+', ' ')
+        $reparseMessage | Should -Match 'selected test base or an ancestor contains a symbolic link or junction'
         (Test-Path -LiteralPath $repoThroughLink) | Should -BeFalse
         (Test-Path -LiteralPath $homeThroughLink) | Should -BeFalse
 
