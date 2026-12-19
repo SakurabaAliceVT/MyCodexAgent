@@ -3,6 +3,108 @@ BeforeAll {
 }
 
 Describe 'Isolated Hook manual-test preparation' {
+    It 'accepts an explicitly selected safe base and binds cleanup to that base' {
+        $safeBase = Join-Path $env:USERPROFILE ('safe-hook-base-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $safeBase
+        $baseAcl = Get-Acl -LiteralPath $safeBase
+        $baseAcl.SetAccessRuleProtection($true, $false)
+        foreach ($rule in @($baseAcl.Access)) { $baseAcl.RemoveAccessRuleAll($rule) }
+        $trustedPrincipals = @(
+            [Security.Principal.WindowsIdentity]::GetCurrent().User,
+            [Security.Principal.SecurityIdentifier]::new('S-1-5-18'),
+            [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+        )
+        foreach ($principal in $trustedPrincipals) {
+            $rule = [Security.AccessControl.FileSystemAccessRule]::new(
+                $principal,
+                [Security.AccessControl.FileSystemRights]::FullControl,
+                [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit',
+                [Security.AccessControl.PropagationFlags]::None,
+                [Security.AccessControl.AccessControlType]::Allow
+            )
+            $baseAcl.SetAccessRule($rule)
+        }
+        Set-Acl -LiteralPath $safeBase -AclObject $baseAcl
+
+        $id = [guid]::NewGuid().ToString('N')
+        $testRoot = Join-Path $safeBase ('MyCodexAgent-HookTest-' + $id)
+        $shortHome = Join-Path $safeBase ('MCA-HOME-' + $id)
+        $scriptPath = $script:PreparationScript
+        $json = & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $scriptPath -TestBasePath $safeBase -TestRoot $testRoot -CodexHomePath $shortHome
+        $LASTEXITCODE | Should -Be 0
+        $prepared = ($json -join "`n") | ConvertFrom-Json
+        $prepared.repository | Should -Be $testRoot
+        $prepared.codexHome | Should -Be $shortHome
+        $prepared.cleanupCommand | Should -BeLike "*-TestRoot '$testRoot' -CodexHomePath '$shortHome' -TestBasePath '$safeBase'"
+        $repoMarker = [IO.File]::ReadAllText((Join-Path $testRoot '.mycodexagent-hook-test'))
+        $homeMarker = [IO.File]::ReadAllText((Join-Path $shortHome '.mycodexagent-codex-home'))
+        $token = Get-ManualTestBaseToken -Path $safeBase
+        $repoMarker | Should -Match ([regex]::Escape('|base=' + $token) + '$')
+        $homeMarker | Should -Match ([regex]::Escape('|base=' + $token) + '$')
+
+        $wrongBase = Join-Path $env:USERPROFILE ('wrong-hook-base-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $wrongBase
+        $wrongBaseAcl = Get-Acl -LiteralPath $wrongBase
+        $wrongBaseAcl.SetAccessRuleProtection($true, $false)
+        foreach ($rule in @($wrongBaseAcl.Access)) { $wrongBaseAcl.RemoveAccessRuleAll($rule) }
+        foreach ($principal in $trustedPrincipals) {
+            $rule = [Security.AccessControl.FileSystemAccessRule]::new(
+                $principal,
+                [Security.AccessControl.FileSystemRights]::FullControl,
+                [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit',
+                [Security.AccessControl.PropagationFlags]::None,
+                [Security.AccessControl.AccessControlType]::Allow
+            )
+            $wrongBaseAcl.SetAccessRule($rule)
+        }
+        Set-Acl -LiteralPath $wrongBase -AclObject $wrongBaseAcl
+        $rejectedWrongBase = & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $scriptPath -Cleanup -TestBasePath $wrongBase -TestRoot $testRoot -CodexHomePath $shortHome 2>&1
+        $LASTEXITCODE | Should -Not -Be 0
+        ($rejectedWrongBase -join "`n") | Should -Match 'direct child of the selected safe test base'
+        (Test-Path -LiteralPath $testRoot -PathType Container) | Should -BeTrue
+        (Test-Path -LiteralPath $shortHome -PathType Container) | Should -BeTrue
+
+        $unsafeBase = Join-Path $env:USERPROFILE ('unsafe-hook-base-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $unsafeBase
+        $unsafeAcl = Get-Acl -LiteralPath $unsafeBase
+        $unsafeAcl.SetAccessRuleProtection($true, $false)
+        foreach ($rule in @($unsafeAcl.Access)) { $unsafeAcl.RemoveAccessRuleAll($rule) }
+        foreach ($principal in $trustedPrincipals) {
+            $rule = [Security.AccessControl.FileSystemAccessRule]::new(
+                $principal,
+                [Security.AccessControl.FileSystemRights]::FullControl,
+                [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit',
+                [Security.AccessControl.PropagationFlags]::None,
+                [Security.AccessControl.AccessControlType]::Allow
+            )
+            $unsafeAcl.SetAccessRule($rule)
+        }
+        $unsafeRule = [Security.AccessControl.FileSystemAccessRule]::new(
+            [Security.Principal.SecurityIdentifier]::new('S-1-5-32-545'),
+            [Security.AccessControl.FileSystemRights]::Modify,
+            [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit',
+            [Security.AccessControl.PropagationFlags]::None,
+            [Security.AccessControl.AccessControlType]::Allow
+        )
+        $unsafeAcl.AddAccessRule($unsafeRule)
+        Set-Acl -LiteralPath $unsafeBase -AclObject $unsafeAcl
+        $unsafeTarget = Join-Path $unsafeBase ('MyCodexAgent-HookTest-' + [guid]::NewGuid().ToString('N'))
+        $unsafeHome = Join-Path $unsafeBase ('MCA-HOME-' + [guid]::NewGuid().ToString('N'))
+        $rejectedUnsafeBase = & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $scriptPath -TestBasePath $unsafeBase -TestRoot $unsafeTarget -CodexHomePath $unsafeHome 2>&1
+        $LASTEXITCODE | Should -Not -Be 0
+        ($rejectedUnsafeBase -join "`n") | Should -Match 'refusing'
+        (Test-Path -LiteralPath $unsafeTarget) | Should -BeFalse
+        (Test-Path -LiteralPath $unsafeHome) | Should -BeFalse
+
+        & (Get-Command pwsh).Source -NoProfile -NonInteractive -File $scriptPath -Cleanup -TestBasePath $safeBase -TestRoot $testRoot -CodexHomePath $shortHome
+        $LASTEXITCODE | Should -Be 0
+        (Test-Path -LiteralPath $testRoot) | Should -BeFalse
+        (Test-Path -LiteralPath $shortHome) | Should -BeFalse
+        Remove-Item -LiteralPath $wrongBase -Recurse -Force
+        Remove-Item -LiteralPath $unsafeBase -Recurse -Force
+        Remove-Item -LiteralPath $safeBase -Recurse -Force
+    }
+
     It 'creates and cleans a paired short CODEX_HOME without touching collisions or mismatched paths' {
         $manualTestBase = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
         $id = [guid]::NewGuid().ToString('N')

@@ -180,6 +180,7 @@ Interpreted template artifact import.removes replaced failures and retains unrel
 Interpreted template artifact import.replaces prior failures for verified paths while retaining unrelated failures
 Interpreted template artifact import.requires the supported ShellCheck invocation for automatic configuration discovery
 Isolated Hook manual-test preparation.creates and cleans a paired short CODEX_HOME without touching collisions or mismatched paths
+Isolated Hook manual-test preparation.accepts an explicitly selected safe base and binds cleanup to that base
 Isolated Hook manual-test preparation.protects the temporary Codex home, escapes emitted commands, and refuses reparse-point cleanup
 Isolated Hook manual-test preparation.refuses a pre-existing short-home collision before creating the paired repository
 Isolated web consumer orchestration.applies the real templates and validates each tool result without network access
@@ -201,6 +202,8 @@ Linux ignore artifact import.rejects report metrics inconsistent with the TSV
 Linux ignore artifact import.rejects unexpected targets and mismatched report records
 Linux ignore artifact import.replaces ignore failures and completes only for exact contract coverage
 Manual Hook ACL inheritance policy.ignores deny ACEs and allow ACEs without path-race rights
+Manual Hook ACL inheritance policy.creates a stable, path-specific base marker token
+Manual Hook ACL inheritance policy.normalizes test-base paths without trimming a volume root
 Manual Hook ACL inheritance policy.rejects an inherit-only child-directory ACE that grants a path race right
 Manual Hook ACL inheritance policy.rejects an inherit-only child-object ACE with a dangerous granted right
 MyCodexAgent lifecycle hook.accepts only the canonical state directory below the repository root

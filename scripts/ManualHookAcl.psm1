@@ -18,4 +18,26 @@ function Test-ManualTestAclRuleIsUnsafe {
     return $appliesToCurrentDirectory -or $appliesToChildren
 }
 
-Export-ModuleMember -Function Test-ManualTestAclRuleIsUnsafe
+function ConvertTo-ManualTestFullPath {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+
+    $fullPath = [IO.Path]::GetFullPath($Path)
+    $pathRoot = [IO.Path]::GetPathRoot($fullPath)
+    if ($fullPath.Length -gt $pathRoot.Length) {
+        return $fullPath.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+    }
+    return $pathRoot
+}
+
+function Get-ManualTestBaseToken {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+
+    $normalizedPath = (ConvertTo-ManualTestFullPath -Path $Path).ToUpperInvariant()
+    $bytes = [Text.Encoding]::UTF8.GetBytes($normalizedPath)
+    $hash = [Security.Cryptography.SHA256]::HashData($bytes)
+    return [Convert]::ToHexString($hash).ToLowerInvariant()
+}
+
+Export-ModuleMember -Function Test-ManualTestAclRuleIsUnsafe, ConvertTo-ManualTestFullPath, Get-ManualTestBaseToken

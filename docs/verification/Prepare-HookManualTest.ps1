@@ -2,6 +2,7 @@
 param(
     [Parameter()][string]$RepositoryRoot = (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)),
     [Parameter()][string]$TestRoot,
+    [Parameter()][string]$TestBasePath,
     [Parameter()][string]$CodexHomePath,
     [Parameter()][switch]$Cleanup
 )
@@ -64,9 +65,10 @@ function Assert-ManualTestParentIsSafe {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
 
-    $expectedPath = [IO.Path]::GetFullPath([Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)).TrimEnd([IO.Path]::DirectorySeparatorChar)
-    $resolvedPath = [IO.Path]::GetFullPath($Path).TrimEnd([IO.Path]::DirectorySeparatorChar)
-    if ($resolvedPath -ine $expectedPath) { throw 'Hook test paths must be direct children of the current user LocalAppData directory.' }
+    $resolvedPath = ConvertTo-ManualTestFullPath -Path $Path
+    if (-not (Test-Path -LiteralPath $resolvedPath -PathType Container)) {
+        throw 'The Hook test base directory must already exist; the helper will not create or modify its ACL.'
+    }
 
     $trustedSids = Get-TrustedManualTestSidSet
     $ancestors = [Collections.Generic.List[string]]::new()
@@ -95,13 +97,13 @@ function Assert-ManualTestParentIsSafe {
     foreach ($ancestor in $ancestors) {
         $item = Get-Item -LiteralPath $ancestor -Force -ErrorAction Stop
         if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-            throw 'The LocalAppData path contains a symbolic link or junction.'
+            throw 'The selected test base or an ancestor contains a symbolic link or junction.'
         }
         $acl = Get-Acl -LiteralPath $ancestor
-        if ([string]::IsNullOrWhiteSpace($acl.Owner)) { throw 'A LocalAppData ancestor has no verifiable owner.' }
+        if ([string]::IsNullOrWhiteSpace($acl.Owner)) { throw 'A test-base ancestor has no verifiable owner.' }
         try { $ownerSid = ([Security.Principal.NTAccount]::new($acl.Owner)).Translate([Security.Principal.SecurityIdentifier]).Value }
-        catch { throw 'A LocalAppData ancestor owner could not be resolved.' }
-        if ($ownerSid -notin $trustedSids) { throw 'A LocalAppData ancestor has an untrusted owner.' }
+        catch { throw 'A test-base ancestor owner could not be resolved.' }
+        if ($ownerSid -notin $trustedSids) { throw 'A test-base ancestor has an untrusted owner.' }
         $relevantRights = if ($ancestor -ieq $resolvedPath) { $baseRaceRights } else { $parentRaceRights }
         foreach ($rule in $acl.Access) {
             if ($ancestor -ine $resolvedPath -and ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0) { continue }
@@ -179,33 +181,35 @@ function Assert-ManualTestTreeHasNoReparsePoint {
 }
 
 $sourceRoot = [IO.Path]::GetFullPath($RepositoryRoot)
-$manualTestBase = [IO.Path]::GetFullPath([Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)).TrimEnd([IO.Path]::DirectorySeparatorChar)
+$localAppData = ConvertTo-ManualTestFullPath -Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData))
+$manualTestBase = if ([string]::IsNullOrWhiteSpace($TestBasePath)) { $localAppData } else { ConvertTo-ManualTestFullPath -Path $TestBasePath }
+$usesCustomBase = $manualTestBase -ine $localAppData
 Assert-ManualTestParentIsSafe -Path $manualTestBase
-$manualTestBasePrefix = $manualTestBase + [IO.Path]::DirectorySeparatorChar
+$baseToken = if ($usesCustomBase) { Get-ManualTestBaseToken -Path $manualTestBase } else { $null }
 
 if ($Cleanup) {
     if ([string]::IsNullOrWhiteSpace($TestRoot)) { throw '-TestRoot is required with -Cleanup.' }
-    $targetRoot = [IO.Path]::GetFullPath($TestRoot).TrimEnd([IO.Path]::DirectorySeparatorChar)
+    $targetRoot = ConvertTo-ManualTestFullPath -Path $TestRoot
     $targetName = [IO.Path]::GetFileName($targetRoot)
     if ($targetName -cnotmatch '^MyCodexAgent-HookTest-[0-9a-f]{32}$') {
         throw 'Cleanup requires the exact MyCodexAgent-HookTest-<32 hex GUID> directory name.'
     }
     $markerPath = Join-Path $targetRoot '.mycodexagent-hook-test'
     $usesCustomHome = -not [string]::IsNullOrWhiteSpace($CodexHomePath)
-    $homeRoot = if ($usesCustomHome) { [IO.Path]::GetFullPath($CodexHomePath).TrimEnd([IO.Path]::DirectorySeparatorChar) } else { $targetRoot + '-CODEX_HOME' }
+    $homeRoot = if ($usesCustomHome) { ConvertTo-ManualTestFullPath -Path $CodexHomePath } else { $targetRoot + '-CODEX_HOME' }
     $homeMarkerPath = Join-Path $homeRoot '.mycodexagent-codex-home'
-    if (-not $targetRoot.StartsWith($manualTestBasePrefix, [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $markerPath -PathType Leaf) -or -not (Test-Path -LiteralPath $homeMarkerPath -PathType Leaf)) {
-        throw 'Cleanup is restricted to a marked MyCodexAgent Hook test directory under current-user LocalAppData.'
+    if (-not (Test-Path -LiteralPath $markerPath -PathType Leaf) -or -not (Test-Path -LiteralPath $homeMarkerPath -PathType Leaf)) {
+        throw 'Cleanup is restricted to a marked MyCodexAgent Hook test directory under the selected safe test base.'
     }
-    if ([IO.Path]::GetDirectoryName($targetRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) -ine $manualTestBase) {
-        throw 'Cleanup is restricted to a direct child of current-user LocalAppData.'
+    if ((ConvertTo-ManualTestFullPath -Path ([IO.Path]::GetDirectoryName($targetRoot))) -ine $manualTestBase) {
+        throw 'Cleanup is restricted to a direct child of the selected safe test base.'
     }
     if ($usesCustomHome) {
         $homeName = [IO.Path]::GetFileName($homeRoot)
         if ($homeName -cnotmatch '^MCA-HOME(?:-[0-9a-f]{32})?$' -or
-            [IO.Path]::GetDirectoryName($homeRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) -ine $manualTestBase -or
+            (ConvertTo-ManualTestFullPath -Path ([IO.Path]::GetDirectoryName($homeRoot))) -ine $manualTestBase -or
             $homeRoot -ieq $targetRoot) {
-            throw 'Cleanup requires the paired short CODEX_HOME to be a distinct direct child named MCA-HOME or MCA-HOME-<32 hex GUID>.'
+            throw 'Cleanup requires the paired short CODEX_HOME to be a distinct direct child of the selected safe test base named MCA-HOME or MCA-HOME-<32 hex GUID>.'
         }
     }
     Assert-ManualTestDirectorySafeToRemove -Path $targetRoot
@@ -221,12 +225,14 @@ if ($Cleanup) {
         'MyCodexAgent isolated Hook test repository|repo=' + $targetName + '|home=' + [IO.Path]::GetFileName($homeRoot)
     }
     else { 'MyCodexAgent isolated Hook test repository' }
+    if ($usesCustomBase) { $expectedMarker += '|base=' + $baseToken }
     if ($marker -cne $expectedMarker) { throw 'Hook test marker is invalid or does not identify the requested CODEX_HOME.' }
     $homeMarker = [IO.File]::ReadAllText($homeMarkerPath)
     $expectedHomeMarker = if ($usesCustomHome) {
         'MyCodexAgent isolated Codex home|repo=' + $targetName + '|home=' + [IO.Path]::GetFileName($homeRoot)
     }
     else { 'MyCodexAgent isolated Codex home' }
+    if ($usesCustomBase) { $expectedHomeMarker += '|base=' + $baseToken }
     if ($homeMarker -cne $expectedHomeMarker) { throw 'Temporary CODEX_HOME marker is invalid or does not identify the requested repository.' }
     Remove-Item -LiteralPath $targetRoot -Recurse -Force
     Remove-Item -LiteralPath $homeRoot -Recurse -Force
@@ -237,25 +243,24 @@ if ($Cleanup) {
 if ([string]::IsNullOrWhiteSpace($TestRoot)) {
     $TestRoot = Join-Path $manualTestBase ('MyCodexAgent-HookTest-' + [guid]::NewGuid().ToString('N'))
 }
-$targetRoot = [IO.Path]::GetFullPath($TestRoot).TrimEnd([IO.Path]::DirectorySeparatorChar)
+$targetRoot = ConvertTo-ManualTestFullPath -Path $TestRoot
 $targetName = [IO.Path]::GetFileName($targetRoot)
 if ($targetName -cnotmatch '^MyCodexAgent-HookTest-[0-9a-f]{32}$') {
     throw 'The isolated Hook test repository name must be MyCodexAgent-HookTest-<32 hex GUID>.'
 }
-if (-not $targetRoot.StartsWith($manualTestBasePrefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'The isolated Hook test repository must be created under current-user LocalAppData.' }
-if ([IO.Path]::GetDirectoryName($targetRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) -ine $manualTestBase) {
-    throw 'The isolated Hook test repository must be a direct child of current-user LocalAppData.'
+if ((ConvertTo-ManualTestFullPath -Path ([IO.Path]::GetDirectoryName($targetRoot))) -ine $manualTestBase) {
+    throw 'The isolated Hook test repository must be a direct child of the selected safe test base.'
 }
 if (Test-Path -LiteralPath $targetRoot) { throw 'The requested Hook test repository already exists; choose a new temporary path.' }
 $homeRoot = $targetRoot + '-CODEX_HOME'
 if (-not [string]::IsNullOrWhiteSpace($CodexHomePath)) {
-    $homeRoot = [IO.Path]::GetFullPath($CodexHomePath).TrimEnd([IO.Path]::DirectorySeparatorChar)
+    $homeRoot = ConvertTo-ManualTestFullPath -Path $CodexHomePath
     $homeName = [IO.Path]::GetFileName($homeRoot)
     if ($homeName -cnotmatch '^MCA-HOME(?:-[0-9a-f]{32})?$') {
         throw 'The short CODEX_HOME must be named MCA-HOME or MCA-HOME-<32 hex GUID>.'
     }
-    if ([IO.Path]::GetDirectoryName($homeRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) -ine $manualTestBase) {
-        throw 'The short CODEX_HOME must be a direct child of current-user LocalAppData.'
+    if ((ConvertTo-ManualTestFullPath -Path ([IO.Path]::GetDirectoryName($homeRoot))) -ine $manualTestBase) {
+        throw 'The short CODEX_HOME must be a direct child of the selected safe test base.'
     }
     if ($homeRoot -ieq $targetRoot) { throw 'The repository and CODEX_HOME must be distinct paths.' }
 }
@@ -264,6 +269,8 @@ if (Test-Path -LiteralPath $homeRoot) { throw 'The requested temporary CODEX_HOM
 $null = New-Item -ItemType Directory -Path $targetRoot
 Assert-ManualTestDirectoryOwner -Path $targetRoot
 Protect-ManualTestDirectory -Path $targetRoot
+$null = Get-Item -LiteralPath $manualTestBase -Force -ErrorAction Stop
+Assert-ManualTestParentIsSafe -Path $manualTestBase
 $null = New-Item -ItemType Directory -Path $homeRoot
 Assert-ManualTestDirectoryOwner -Path $homeRoot
 Protect-ManualTestDirectory -Path $homeRoot
@@ -281,6 +288,10 @@ $homeMarker = if ($usesCustomHome) {
     'MyCodexAgent isolated Codex home|repo=' + $targetName + '|home=' + $homeName
 }
 else { 'MyCodexAgent isolated Codex home' }
+if ($usesCustomBase) {
+    $repositoryMarker += '|base=' + $baseToken
+    $homeMarker += '|base=' + $baseToken
+}
 [IO.File]::WriteAllText((Join-Path $targetRoot '.mycodexagent-hook-test'), $repositoryMarker, [Text.UTF8Encoding]::new($false))
 [IO.File]::WriteAllText((Join-Path $homeRoot '.mycodexagent-codex-home'), $homeMarker, [Text.UTF8Encoding]::new($false))
 $null = New-Item -ItemType Directory -Path (Join-Path $targetRoot '.codex')
@@ -302,10 +313,12 @@ $escapedHomeRoot = $homeRoot.Replace("'", "''")
 $escapedTargetRoot = $targetRoot.Replace("'", "''")
 $escapedScriptPath = $PSScriptRoot.Replace("'", "''")
 $cleanupHomeArgument = if ($usesCustomHome) { " -CodexHomePath '$escapedHomeRoot'" } else { '' }
+$escapedBasePath = $manualTestBase.Replace("'", "''")
+$cleanupBaseArgument = if ($usesCustomBase) { " -TestBasePath '$escapedBasePath'" } else { '' }
 [pscustomobject]@{
     repository = $targetRoot
     codexHome = $homeRoot
     commit = (& git -C $targetRoot rev-parse HEAD).Trim()
     codexCommand = "`$env:CODEX_HOME = '$escapedHomeRoot'; codex --no-daemon --cd '$escapedTargetRoot'"
-    cleanupCommand = "pwsh -NoProfile -File '$escapedScriptPath/Prepare-HookManualTest.ps1' -Cleanup -TestRoot '$escapedTargetRoot'$cleanupHomeArgument"
+    cleanupCommand = "pwsh -NoProfile -File '$escapedScriptPath/Prepare-HookManualTest.ps1' -Cleanup -TestRoot '$escapedTargetRoot'$cleanupHomeArgument$cleanupBaseArgument"
 } | ConvertTo-Json -Depth 4

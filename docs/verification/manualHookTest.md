@@ -1,8 +1,8 @@
 # Isolated Codex Hook manual test
 
-This procedure tests the project-local Hook trust prompt without writing to the normal user Codex home or any existing project. It creates a fresh repository and a separate `CODEX_HOME` as sibling directories directly under the current user's `%LOCALAPPDATA%`. It does not change ACLs on `%LOCALAPPDATA%`, other existing user directories, or the regular Codex home. Do not copy credentials from the regular Codex home.
+This procedure tests the project-local Hook trust prompt without writing to the normal user Codex home or any existing project. By default it creates a fresh repository and a separate `CODEX_HOME` as sibling directories directly under the current user's `%LOCALAPPDATA%`. If that location's ACL is unsafe, an operator may explicitly select an already-existing safe test base with `-TestBasePath`. The helper never creates that base or changes its ACL. The selected base and every ancestor must pass the same owner, ACL, and reparse-point checks; a base that does not pass is refused. Do not add principals to the trusted set or loosen ACLs to make a path pass. Do not copy credentials from the regular Codex home.
 
-Before creating either directory, the helper checks `%LOCALAPPDATA%` and every ancestor for reparse points, resolvable trusted owners, and ACL rights that could change an ancestor's DACL/owner, replace a path component, or race creation in `%LOCALAPPDATA%`. Unresolvable ACL principals and nontrusted allow rules with relevant rights cause a fail-closed refusal. After creation, it verifies that each directory is a plain directory owned by the current user or the trusted local Administrators group (for an elevated runner), then disables inherited ACLs and verifies the resulting rules before copying repository content. If any check cannot be completed, preparation fails closed and no ACL on an existing user directory is changed. Do not work around a refusal by loosening ACLs or moving the test to the system temporary directory; have the parent ACL reviewed through the normal project process.
+Before creating either directory, the helper checks the selected base and every ancestor for reparse points, resolvable trusted owners, and ACL rights that could change an ancestor's DACL/owner, replace a path component, or race creation in the base. Unresolvable ACL principals and nontrusted allow rules with relevant rights cause a fail-closed refusal. After creation, it verifies each new directory is a plain directory owned by the current user or the trusted local Administrators group (for an elevated runner), then disables inherited ACLs and verifies the resulting rules before writing markers or copying repository content. It rechecks the selected base before creating the paired home. If any check cannot be completed, preparation fails closed and no ACL on an existing directory is changed. The repository and home must be direct children of the selected base. For a custom base, paired markers include a SHA-256 token of its normalized path; the emitted cleanup command includes the same `-TestBasePath` value. Cleanup revalidates that base and its ancestors, direct-child relationship, owners, protected ACLs, reparse-point absence, and both markers before deleting either directory. Do not work around a refusal by changing ACLs, adding a trusted principal, or forcing execution.
 
 ## Prepare the disposable repository
 
@@ -12,7 +12,16 @@ From the repository root, run:
 pwsh -NoProfile -File docs/verification/Prepare-HookManualTest.ps1
 ```
 
-The script creates a unique disposable Git repository under `%LOCALAPPDATA%` containing only `.codex/hooks.json`, `.gitignore`, `scripts/Invoke-StateHook.ps1`, `scripts/StateHook.psm1`, and `scripts/StateStore.psm1`, then makes an isolated local commit. By default, it also creates the existing empty sibling `CODEX_HOME` and preserves that behavior. For an explicitly requested short home, pass `-CodexHomePath` with a direct child of `%LOCALAPPDATA%` named `MCA-HOME` or `MCA-HOME-<32 hex GUID>`. The helper refuses collisions, protects both directories before writing markers or copying repository content, and emits a cleanup command bound to the matched marker pair. Copy the emitted `repository`, `codexHome`, and `commit` values into the test notes. Verify both paths are beneath the current user's `%LOCALAPPDATA%` and are the helper's newly created paths. Do not push this repository.
+If the default `%LOCALAPPDATA%` base is refused, select an existing base whose owner and all ancestor ACLs already meet the checks. The path must exist and must not be a reparse point. For example, after independently confirming the chosen path's ACLs:
+
+```powershell
+$safeBase = 'D:\MyCodexAgent-HookTestBase'
+pwsh -NoProfile -File docs/verification/Prepare-HookManualTest.ps1 -TestBasePath $safeBase
+```
+
+Do not create the base by changing or weakening an existing ACL. The helper only creates its uniquely named repository and paired home under that base. If the selected path fails a check, stop and choose another pre-existing safe path; do not retry with altered checks.
+
+The script creates a unique disposable Git repository under the selected base containing only `.codex/hooks.json`, `.gitignore`, `scripts/Invoke-StateHook.ps1`, `scripts/StateHook.psm1`, and `scripts/StateStore.psm1`, then makes an isolated local commit. By default, it also creates the existing empty sibling `CODEX_HOME` and preserves that behavior. For an explicitly requested short home, pass `-CodexHomePath` with a direct child of the selected base named `MCA-HOME` or `MCA-HOME-<32 hex GUID>`. The helper refuses collisions, protects both directories before writing markers or copying repository content, and emits a cleanup command bound to the selected base and matched marker pair. Copy the emitted `repository`, `codexHome`, and `commit` values into the test notes. Verify both paths are direct children of the selected base and are the helper's newly created paths. Do not push this repository.
 
 ## Trust and run the normal path
 
@@ -49,10 +58,11 @@ Run the existing preparation helper from the clean candidate checkout. Use the g
 $source = (git rev-parse --show-toplevel).Trim()
 $candidate = (git -C $source rev-parse HEAD).Trim()
 $fixtureId = [guid]::NewGuid().ToString('N')
-$repoPath = Join-Path $env:LOCALAPPDATA "MyCodexAgent-HookTest-$fixtureId"
-$codexHomePath = Join-Path $env:LOCALAPPDATA 'MCA-HOME'
-if (Test-Path -LiteralPath $codexHomePath) { throw 'MCA-HOME already exists. Do not reuse or overwrite it; review the existing path and choose a fresh approved home name.' }
-$fixture = (pwsh -NoProfile -File "$source/docs/verification/Prepare-HookManualTest.ps1" -TestRoot $repoPath -CodexHomePath $codexHomePath | ConvertFrom-Json)
+$testBase = $env:LOCALAPPDATA # Replace only with an existing base that passes the helper's safety checks.
+$repoPath = Join-Path $testBase "MyCodexAgent-HookTest-$fixtureId"
+$codexHomePath = Join-Path $testBase ('MCA-HOME-' + $fixtureId)
+if (Test-Path -LiteralPath $codexHomePath) { throw 'The selected isolated CODEX_HOME already exists. Do not reuse or overwrite it; choose a new fixture ID and approved home name.' }
+$fixture = (pwsh -NoProfile -File "$source/docs/verification/Prepare-HookManualTest.ps1" -TestBasePath $testBase -TestRoot $repoPath -CodexHomePath $codexHomePath | ConvertFrom-Json)
 if ($LASTEXITCODE -ne 0) { throw 'Isolated fixture preparation failed.' }
 $repo = $fixture.repository
 $codexHome = $fixture.codexHome
@@ -102,3 +112,5 @@ Close CLI and Desktop sessions and the PowerShell window with the temporary CODE
 ## Restore / cleanup
 
 Exit Codex and close the PowerShell window using the temporary `CODEX_HOME`. Then run the emitted cleanup command, including `-CodexHomePath` for a short home. The default path uses the matching `-CODEX_HOME` sibling; a short home must be the paired `MCA-HOME` or `MCA-HOME-<32 hex GUID>` direct child. Before deletion the cleanup helper verifies both directory owners, protected ACLs, matching markers, and absence of reparse points. Confirm both emitted paths no longer exist. The script does not alter or remove the regular `%USERPROFILE%\.codex` directory, and it does not modify ACLs on pre-existing directories.
+
+When a nondefault `-TestBasePath` was used, run the emitted cleanup command unchanged; it includes the same `-TestBasePath` and, when applicable, `-CodexHomePath`. Cleanup revalidates the selected base and all ancestors, then verifies the paired markers include the normalized-base SHA-256 token before removing either generated directory. Omitting or changing the base causes cleanup to refuse.
