@@ -1,4 +1,4 @@
-Describe 'Reviewer read-only policy contract' {
+﻿Describe 'Reviewer read-only policy contract' {
     BeforeAll {
         $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
         $script:SandboxPolicy = Get-Content -Raw (Join-Path $script:RepoRoot 'policies/sandbox.md')
