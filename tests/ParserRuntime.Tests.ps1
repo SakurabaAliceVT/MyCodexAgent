@@ -425,6 +425,32 @@ Describe 'Python parser runtime selection' {
         ($Result.results | Where-Object path -eq 'hooks/hooks.json').status | Should -Be 'fail'
     }
 
+    It 'accepts only the approved per-event Hook timeout limits' {
+        $FixtureRoot = New-RepositoryFixture -Name 'hook-timeout-boundary-fixture' -Confirm:$false
+        $HooksPath = Join-Path $FixtureRoot 'hooks/hooks.json'
+        $OriginalContent = [IO.File]::ReadAllText($HooksPath)
+        $Hooks = ConvertFrom-Json -InputObject $OriginalContent -AsHashtable
+        $Hooks.hooks.SessionStart[0].hooks[0].timeout | Should -Be 30
+        $Hooks.hooks.PreCompact[0].hooks[0].timeout | Should -Be 30
+        $Hooks.hooks.PostCompact[0].hooks[0].timeout | Should -Be 30
+        $Hooks.hooks.SessionEnd[0].hooks[0].timeout | Should -Be 3
+
+        $PythonExecutable = $env:MYCODEXAGENT_PYTHON
+        foreach ($event in @('SessionStart', 'PreCompact', 'PostCompact', 'SessionEnd')) {
+            $Hooks = ConvertFrom-Json -InputObject $OriginalContent -AsHashtable
+            $Hooks.hooks[$event][0].hooks[0].timeout = if ($event -eq 'SessionEnd') { 4 } else { 31 }
+            [IO.File]::WriteAllText($HooksPath, (ConvertTo-Json -InputObject $Hooks -Depth 20), [Text.UTF8Encoding]::new($false))
+            & git -C $FixtureRoot add -- hooks/hooks.json
+
+            $Output = & $PythonExecutable (Join-Path $FixtureRoot 'scripts/ParseFormats.py') $FixtureRoot
+            $ParserExitCode = $LASTEXITCODE
+            $Result = $Output | ConvertFrom-Json
+
+            $ParserExitCode | Should -Be 1 -Because "$event must reject a timeout above its approved limit"
+            ($Result.results | Where-Object path -eq 'hooks/hooks.json').status | Should -Be 'fail'
+        }
+    }
+
     It 'rejects a Hook handler that omits the official required command field' {
         $FixtureRoot = New-RepositoryFixture -Name 'missing-hook-command-fixture' -Confirm:$false
         $HooksPath = Join-Path $FixtureRoot 'hooks/hooks.json'

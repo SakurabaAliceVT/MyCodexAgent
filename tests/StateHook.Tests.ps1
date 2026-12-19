@@ -7,7 +7,7 @@ BeforeAll {
     Import-Module $script:ModulePath -Force
 
     function Invoke-TestHook {
-        param([Parameter(Mandatory)][string]$RepositoryRoot, [Parameter(Mandatory)][string]$SessionId, [string]$Source = 'resume', [AllowNull()][string]$RawInput)
+        param([Parameter(Mandatory)][string]$RepositoryRoot, [Parameter(Mandatory)][string]$SessionId, [string]$Source = 'resume', [AllowNull()][string]$RawInput, [string]$HookEventName = 'SessionStart', [int]$TimeoutMilliseconds = 10000)
         $start = [Diagnostics.ProcessStartInfo]::new((Get-Command pwsh).Source)
         foreach ($argument in @('-NoProfile', '-NonInteractive', '-File', $script:HookPath)) { $start.ArgumentList.Add($argument) }
         $start.WorkingDirectory = $RepositoryRoot
@@ -15,19 +15,21 @@ BeforeAll {
         $start.RedirectStandardOutput = $true
         $start.RedirectStandardError = $true
         $start.UseShellExecute = $false
+        $timer = [Diagnostics.Stopwatch]::StartNew()
         $process = [Diagnostics.Process]::Start($start)
         try {
             if ([string]::IsNullOrEmpty($RawInput)) {
-                $payload = [ordered]@{ session_id = $SessionId; cwd = $RepositoryRoot; hook_event_name = 'SessionStart'; source = $Source }
+                $payload = [ordered]@{ session_id = $SessionId; cwd = $RepositoryRoot; hook_event_name = $HookEventName; source = $Source }
                 $RawInput = ConvertTo-Json -InputObject $payload -Compress
             }
             $process.StandardInput.Write($RawInput)
             $process.StandardInput.Close()
             $stdoutTask = $process.StandardOutput.ReadToEndAsync()
             $stderrTask = $process.StandardError.ReadToEndAsync()
-            $timedOut = -not $process.WaitForExit(10000)
+            $timedOut = -not $process.WaitForExit($TimeoutMilliseconds)
             if ($timedOut) { $process.Kill($true); $process.WaitForExit() }
-            return [pscustomobject]@{ ExitCode = $process.ExitCode; Stdout = $stdoutTask.GetAwaiter().GetResult(); Stderr = $stderrTask.GetAwaiter().GetResult(); TimedOut = $timedOut }
+            $timer.Stop()
+            return [pscustomobject]@{ ExitCode = $process.ExitCode; Stdout = $stdoutTask.GetAwaiter().GetResult(); Stderr = $stderrTask.GetAwaiter().GetResult(); TimedOut = $timedOut; ElapsedMilliseconds = $timer.Elapsed.TotalMilliseconds }
         }
         finally { $process.Dispose() }
     }
@@ -47,6 +49,19 @@ Describe 'MyCodexAgent lifecycle hook' {
         Save-WorkState -StateRoot $StateRoot -WorkId 'session_01' -State $state -Confirm:$false
         $result = Invoke-TestHook -RepositoryRoot $ProjectRoot -SessionId 'session_01'
         $result.ExitCode | Should -Be 0
+        ($result.Stdout | ConvertFrom-Json).continue | Should -BeTrue
+    }
+
+    It 'completes a valid SessionEnd hook within its three-second configured ceiling' {
+        $state = [ordered]@{ workId = 'session_end_fast'; branch = 'codex/test'; commit = 'abc'; policyRevision = 'v1'; phase = 'test'; tasks = @(); nextAction = 'continue'; approvals = @() }
+        Save-WorkState -StateRoot $StateRoot -WorkId 'session_end_fast' -State $state -Confirm:$false
+
+        $result = Invoke-TestHook -RepositoryRoot $ProjectRoot -SessionId 'session_end_fast' -HookEventName 'SessionEnd' -TimeoutMilliseconds 3000
+
+        $result.TimedOut | Should -BeFalse
+        $result.ElapsedMilliseconds | Should -BeLessThan 3000
+        $result.ExitCode | Should -Be 0
+        $result.Stderr | Should -BeNullOrEmpty
         ($result.Stdout | ConvertFrom-Json).continue | Should -BeTrue
     }
 

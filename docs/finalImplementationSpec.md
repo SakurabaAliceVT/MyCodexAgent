@@ -13,7 +13,7 @@
 - RQ2-9〜10: 権限迂回禁止。技術的強制不能はREADMEに明記し、OSレベルのread-only保証と混同しない。技術的強制必須案件では別の適切な実行環境が必要。
 
 ## RQ3 コンテキスト管理Hook
-- RQ3-1〜8: PowerShell 7、PreCompact/PostCompact、セッション開始時の状態存在確認、終了時の整合性確認、同期実行、30秒timeout。各イベントの実在・動作・timeout設定は対象Codex版で確認する。
+- RQ3-1〜8: PowerShell 7、PreCompact/PostCompact、セッション開始時の状態存在確認、終了時の整合性確認、同期実行。SessionStart startup/resume、PreCompact、PostCompactは30秒、SessionEndはCodex公式上限に合わせて3秒とする。各イベントの実在・動作・timeout設定は対象Codex版で確認する。
 - RQ3-9〜16: ネットワークなし、外部ライブラリ原則なし、Gitは読取のみ、製品コード書込禁止、状態ファイル書込のみ許可、秘密取得・保存禁止、全会話保存禁止、AI呼出なし。
 - RQ3-17〜20: 異常時原因記録・復元確認要求。非対応環境はsession-recovery Skill。信頼設定はユーザー承認、更新はGit管理・手動反映。
 - メインAgentが意味のある決定・承認・工程・検証結果を保存する。Hookは存在と構造・整合性を確認し、会話内容を推定・復元・承認扱いしない。
