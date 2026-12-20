@@ -88,6 +88,10 @@ templates/README.mdの手順に従い、案件の使用技術に必要なファ�
 [試験設計](docs/testDesign.md)、[環境記録](docs/verification/environment.md)、
 [実機試験手順](docs/verification/manualHookTest.md)を参照してください。
 候補コミットの自動検証結果は対応する CI Artifact で確認してください。候補 `f56e74b8eb63ad3a9924d3f0706bb5286f1df875` の独立受入結果は[環境・受入記録](docs/verification/environment.md)に記録しています。DRAFT.mdは現候補の未解決実装・受入残件のみを管理します。T12以降の全規程整合性検証・最終レビュー・手動リリースは[タスク一覧](docs/tasks.md)および[リリース前チェックリスト](docs/releaseChecklist.md)に従います。
+
+受入証拠v3の複製manifest/crosswalk照合と追跡制約は[受入証拠v3照合記録](docs/verification/acceptanceEvidence-v3.md)に記録しています。受入担当のPASS報告と、原記録で取得できなかった個別メタデータは区別しています。
+
+候補 `5b5b22693d6ed923d1e0b6df2f0890ce47ffe382` のCI Run `50519803093` で生成したテンプレート別証拠は[ファイル別証拠対応表](docs/verification/templateEvidence-50519803093.csv)に記録しています。対応表はこのCI候補の測定結果であり、後続の文書変更を含む候補の検証結果ではありません。
 ## 本リポジトリのリリース前検証
 
 MyCodexAgent自体の全規程整合性検証はSol High、最終独立レビューはAstra Highが担当し、問題がないことをリリース条件とします。一般開発案件のLuna High独立レビュー規程は変更しません。残作業と検証条件は[リリース前チェックリスト](docs/releaseChecklist.md)を参照してください。

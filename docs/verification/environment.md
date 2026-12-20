@@ -1,6 +1,14 @@
 # T01 実装環境・仕様確認記録
 
-## 最新候補の独立受入結果（2026-12-19）
+## 受入証拠v3の補足照合（2026-12-20）
+
+受入証拠の複製先でmanifest指定64ファイルを読み取り専用で照合した結果と、原記録の追跡制約を[受入証拠v3照合記録](acceptanceEvidence-v3.md)にまとめた。manifest SHA-256は`7A0099AFA7C2E28FC5D102782298D5D861B1908F72549921C971C6C6796480A1`、workspaceEvidence内crosswalk SHA-256は`1ED0F5A9DDE0CD1E970CD7DBB10995EA810019E8A4566F5F18A07565E2295801`で、いずれも期待値と一致した。64/64ファイルについてパス境界、重複、存在、サイズ、SHA-256が一致した。MCA-Acceptanceのユーザー領域にはアクセスしていない。
+
+Crosswalk v3はV01〜V21 21/21、T01〜T11 11/11をPASS（受入担当の既存判定）と記録する。一方、同じ記録が一部の正確なUTC、case別終了コード、個別transcript、画面原本、V18事後SHA文字列、f56時のDesktop版等は未取得と明記する。受入判定と追跡制約を併記し、欠けた値は補完しない。テンプレートRun `50519803093`の120件の検証は候補`5b5b22693d6ed923d1e0b6df2f0890ce47ffe382`に紐付く過去CIであり、この文書変更後候補の結果ではない。
+
+## 以前に受領した受入報告（v2、履歴）
+
+### 当時報告された候補 `f56e74b8eb63ad3a9924d3f0706bb5286f1df875`
 
 受入担当から、候補 `f56e74b8eb63ad3a9924d3f0706bb5286f1df875` に対してV01〜V21が21/21 PASS、T01〜T11が11/11 PASSとの最終報告を受領した。これは独立受入担当の結果であり、下記に残る過去候補の試験記録を遡及的に合格へ変更するものではない。
 
@@ -10,8 +18,20 @@
 - 受入担当が保管する証拠は`C:\Users\MCA-Acceptance\Documents\MyCodexAgent-Acceptance-TestEvidence`にあり、14ファイルの存在・サイズ・SHA-256を受入担当が確認済みとの報告を受領した。主要ファイルは`final-acceptance-f56e74b8.json`、`evidence-crosswalk-f56e74b8.json`、`acceptance-evidence-manifest-f56e74b8.json`。マニフェストSHA-256は`34EF71A69088228AA4314722C3D9EACC52D25FA1E37150A0D904553D0FF0F1D0`。受入ユーザー領域にはアクセスせず、原本の再ハッシュや各JSONの直接検査は実施していない。
 - 受入担当は条件別対応表と候補差分を確認し、製品機能・設定・Agent/Skill・Hook・テンプレートに影響する差分がないため、今回の最終候補に追加の手動実機試験は不要と判定した。今回の`QualityGate.psm1`変更は、0バイトのDRAFTをRepository validationが受理できるようにする検証器修正であり、候補に対する自動品質ゲートは新commitで再実行する。受入済みの製品実動作証拠を再利用する理由は、製品対象のtreeが受入候補と同一であることと、受入担当の条件別対応表・差分判定に基づく。
 - Reviewerの過去の読み取り専用規程違反と、その時点のレビュー無効判定は履歴として保持する。規程是正後のReviewerおよび関連Skillの再試験は、今回の受入報告で合格と区別して報告された。
+- T12でV01〜V21の個別原記録、Desktop実行版、証拠対応表の更新を求められた。受入担当から更新証拠を受領するまでは不足値を推測しない。現行の受入まとめとマニフェスト情報は受領報告として保持し、原本未確認の注記も維持する。
 
-この節が現候補の最新受入状況である。以下の環境・測定記録は、特記がない限り過去の調査または過去候補に対する履歴であり、現在候補の実測値として再利用しない。
+以下の環境・測定記録は、特記がない限り過去の調査または過去候補に対する履歴であり、現在候補の実測値として再利用しない。
+
+## 候補 `5b5b22693d6ed923d1e0b6df2f0890ce47ffe382` のCIテンプレート証拠（Run 50519803093）
+
+- GitHub Actions Run `50519803093`: 27/27ジョブ成功。`repository-validation`、`static-analysis`、各Windows/Linux template consumer、`powershell-tests`、`required-checks`が成功した。
+- `quality-50519803093-1-powershell-tests` Artifact内の`template-evidence.json`はschemaVersion 1、status `complete`、target commit `5b5b22693d6ed923d1e0b6df2f0890ce47ffe382`、runId `50519803093-1`、worktreeHead一致、cleanを記録。120/120対象が`pass`。
+- 120件すべてを`templateInventory.csv`と`templateVerificationContracts.csv`のパス・method ID・必須指標に突合した。各raw JSONの存在、JSON解析、生レポートSHA-256も確認し、欠損・不一致は0件。実測値とArtifact内の生レポート参照は[ファイル別証拠対応表](templateEvidence-50519803093.csv)に保存した。
+- 旧台帳の宣言状態は対応表の`prior_verification_status`列に保持した（事前状態: notRun 69、syntax-parsed 26、reference-checked 9、consumer-tested 16）。対象ごとの実測方式に従い、現在状態はreference-checked 9、consumer-tested 111とした。結果の一括置換ではなく、各行の契約とRun証拠を検証して更新した。
+- PowerShell coverage: 命令6708/6708、行3130/3130、メソッド111/111。Python coverage.py 7.18.0: statements 757/757、branches 294/294。Pester 471/471、Python unittest 69/69。PSScriptAnalyzer 1.25.0は47ファイルでWarning/Error 0。Repository validationはpass（追跡ファイル543件、言語・テンプレート登録120件）。
+- Run `50519803093`のArtifactは26件で、GitHub上の期限は2027-03-19。これは当該候補の証拠であり、この文書・台帳更新後の候補に対する再検証結果ではない。
+
+このArtifact crosswalkの作成により`templateInventory.csv`に残っていた69件の`notRun`宣言を現行Runの証拠に合わせて更新した。過去の環境記録と失敗・未実施結果は変更せず、以降の「過去候補時点」節に履歴として保持する。
 
 ## 基準と対象
 
@@ -20,7 +40,9 @@
 - 検証時作業ブランチ: `codex/v1.0.0-release-candidate`
 - 追跡ファイル台帳: [trackedFileInventory.csv](../trackedFileInventory.csv)。全行は `git ls-files` から作成し、各ファイルに検査種別と未検証範囲を割り当てる。割当は意味検証の合格を主張しない。
 
-## 実機とツール
+## 過去調査時点のローカル環境とツール（履歴）
+
+以下の表は最終CI/独立受入より前のローカル環境スナップショットである。現在のCI consumer版はRun `50519803093`の[ファイル別証拠対応表](templateEvidence-50519803093.csv)、Windows実機・Codex受入版は本書冒頭の受入報告を参照する。
 
 | 項目 | 確認値 | 検証範囲・制約 |
 | --- | --- | --- |
@@ -54,7 +76,7 @@ coverage/PyYAML環境はPython 3.12.7のtemporary venv。Python launcherのAnaco
 
 GitHub Actionsはこの作業候補commitではまだ実行していない。既存run `49250306840` は前候補の失敗であり、本候補の品質証拠に流用しない。
 
-## 今回の部分適用試験
+## 過去候補の部分適用試験（履歴）
 
 以下は作業ツリー状態で実行した記録であり、コミット済み候補またはCI結果ではない。
 
