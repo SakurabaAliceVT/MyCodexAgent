@@ -1,6 +1,12 @@
 # T01 実装環境・仕様確認記録
 
-## 受入証拠v3の補足照合（2026-12-20）
+## 受入証拠v5の照合（2026-12-25）
+
+候補 f56e74b8eb63ad3a9924d3f0706bb5286f1df875 のV01〜V21およびT01〜T11は、受入担当記録で21/21、11/11 PASS。指定複製先の75ファイル、73ペイロードを読み取り専用で照合した。原本一致65件と識別子を伏せた引き渡しコピー8件を区別する。版、イベント、証拠の制約と候補差分は[受入証拠v5照合記録](acceptanceEvidence-v5.md)を参照する。
+
+受入の追補によってv3で未確定だった版・イベントの対応を確認した。旧記録は以下に履歴として保持する。候補ae87de6fa45f1924e7f7b3ed6c9072db7091f785のCI Run 50651531358は27/27成功、Pester 471/471、Python 69/69、計測可能カバレッジ100%、テンプレート120/120、静的解析Warning/Error 0。今回の文書変更後候補に対する品質証明は新しいCIで取得する。
+
+## 受入証拠v3の補足照合（2026-12-20、履歴）
 
 受入証拠の複製先でmanifest指定64ファイルを読み取り専用で照合した結果と、原記録の追跡制約を[受入証拠v3照合記録](acceptanceEvidence-v3.md)にまとめた。manifest SHA-256は`7A0099AFA7C2E28FC5D102782298D5D861B1908F72549921C971C6C6796480A1`、workspaceEvidence内crosswalk SHA-256は`1ED0F5A9DDE0CD1E970CD7DBB10995EA810019E8A4566F5F18A07565E2295801`で、いずれも期待値と一致した。64/64ファイルについてパス境界、重複、存在、サイズ、SHA-256が一致した。MCA-Acceptanceのユーザー領域にはアクセスしていない。
 
@@ -42,7 +48,7 @@ Crosswalk v3はV01〜V21 21/21、T01〜T11 11/11をPASS（受入担当の既存�
 
 ## 過去調査時点のローカル環境とツール（履歴）
 
-以下の表は最終CI/独立受入より前のローカル環境スナップショットである。現在のCI consumer版はRun `50519803093`の[ファイル別証拠対応表](templateEvidence-50519803093.csv)、Windows実機・Codex受入版は本書冒頭の受入報告を参照する。
+以下の表は最終CI/独立受入より前のローカル環境スナップショットである。当時のCI consumer版はRun `50519803093`の[ファイル別証拠対応表](templateEvidence-50519803093.csv)、Windows実機・Codex受入版は本書冒頭の受入報告を参照する。
 
 | 項目 | 確認値 | 検証範囲・制約 |
 | --- | --- | --- |
@@ -126,7 +132,7 @@ GitHub Actions Run 49214917365 (`ac60b6d935843fb57f3d84835607e4c6ad89d967`): `re
 
 - [Codex hooks](https://developers.openai.com/codex/hooks/)、[Codex configuration reference](https://developers.openai.com/codex/config-reference/)、[Codex subagents](https://developers.openai.com/codex/subagents/) を構成キー・Hookイベント・Agent定義の照合資料とする。構文解析と仕様照合は実イベントの発火や全Agentの実行証拠を代替しない。
 - [Windows 11 release information](https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information) でOS build系列を照合。
-- 受入担当の報告ではT01が合格し、Windows 11 Pro x64 build 26300およびCodex CLI 0.178.0を含む条件で実機試験を完了した。これは受入候補で実証した環境の記録であり、未試験版を含む互換性範囲や正式公開を宣言するものではない。Desktopの試験版文字列は原本未確認のため本記録では特定しない。
+- 受入担当の報告ではT01が合格し、Windows 11 Pro x64 build 26300およびCodex CLI 0.178.0を含む条件で実機試験を完了した。これは受入候補で実証した環境の記録であり、未試験版を含む互換性範囲や正式公開を宣言するものではない。当時はDesktopの試験版文字列を特定していない。後続のv5限定追加試験の版は本書冒頭の照合記録を参照。
 
 ## 過去候補時点の未完了記録（履歴）
 

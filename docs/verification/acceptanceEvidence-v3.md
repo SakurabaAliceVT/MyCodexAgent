@@ -1,5 +1,7 @@
 # 受入証拠v3の照合記録
 
+この記録は2026-12-20時点の履歴。後続の追補と現行の照合結果は[受入証拠v5照合記録](acceptanceEvidence-v5.md)を参照。
+
 ## 複製証拠の完全性
 
 2026-12-20に利用者が指定した複製先 `C:\Users\sakurahaarisu\Documents\MyCodexAgent-Acceptance-TestEvidence-v3` を読み取り専用で検査した。MCA-Acceptanceのユーザー領域にはアクセスしていない。
