@@ -1,5 +1,13 @@
 # T01 実装環境・仕様確認記録
 
+## コード検証台帳のファイル別照合
+
+候補 1bd9a9698ed1218a6f20ce41c75773c72dbe9f91 の CI Run 51951770301、attempt 1 の Artifact を照合した。26/26 ZIP の SHA-256 が GitHub の digest と一致した。[コード証拠対応表](codeEvidence-51951770301.csv)は製品21件の PowerShell 18件の命令・行・メソッドと Python 3件の文・分岐を、個別レポートのパス、選択キー、ハッシュに対応付ける。PowerShell は Pester 6.3.0、Python は coverage.py 7.18.0 の実測値を使用した。
+
+実行可能・設定テンプレート9件は同じ Artifact の個別 raw report と検証契約を照合した。application-quality 4件は試験と対象指標、consumer-configuration 5件は構文・consumer 読込・アサーションを確認した。後者の excluded は製品ソースカバレッジの対象外を表し、consumer 検証の免除を意味しない。旧状態と旧説明は対応表の prior 欄に保持する。
+
+この対応表の対象 SHA と Run は過去候補のもの。文書変更後の候補の品質判定は、その候補自身の CI と Artifact を参照する。追跡台帳の assigned は検証方式の割当を表し、単独では実行成功を意味しない。
+
 ## 受入証拠v5の照合（2026-12-25）
 
 候補 f56e74b8eb63ad3a9924d3f0706bb5286f1df875 のV01〜V21およびT01〜T11は、受入担当記録で21/21、11/11 PASS。指定複製先の75ファイル、73ペイロードを読み取り専用で照合した。原本一致65件と識別子を伏せた引き渡しコピー8件を区別する。版、イベント、証拠の制約と候補差分は[受入証拠v5照合記録](acceptanceEvidence-v5.md)を参照する。

@@ -1,52 +1,52 @@
 "path","kind","coverage_status","language","exclusion_reason","verification_system"
 
-"scripts/Invoke-StateHook.ps1","product-code","pending","PowerShell","Console protocol entry adapter; its in-process protocol and validation logic is covered in StateHook.psm1; process integration remains required.","Pester module coverage plus child-process protocol tests"
+"scripts/Invoke-StateHook.ps1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
 
-"scripts/StateHook.psm1","product-code","pending","PowerShell","Hook event validation and response protocol extracted for same-process coverage; full indicator coverage not yet measured.","Pester line/instruction/method and child-process integration"
+"scripts/StateHook.psm1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
 
-"scripts/ManualHookAcl.psm1","product-code","pending","PowerShell","ACL inheritance classification extracted for safe Hook manual-test preparation; Codex event integration remains a separate verification.","Pester line/instruction/method and Windows ACL integration"
+"scripts/ManualHookAcl.psm1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
 
-"scripts/Invoke-Tests.ps1","product-code","pending","PowerShell","Quality-gate process entry adapter delegates to TestRunner.psm1; full indicator coverage not yet measured.","Pester module coverage plus process integration"
+"scripts/Invoke-Tests.ps1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
 
-"scripts/TestRunner.psm1","product-code","pending","PowerShell","Test orchestration and invocation evidence isolation extracted from the entry script; full indicator coverage not yet measured.","Pester line/instruction/method plus process integration"
+"scripts/TestRunner.psm1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
 
-"scripts/TemplateConsumerEvidence.psm1","product-code","pending","PowerShell","Produces commit/run-bound evidence from actual Markdown, Git ignore, Docker Compose, Docker, and fixture consumers; coverage and engine-dependent cases remain to verify.","Dedicated Pester consumer evidence tests and Pester line/instruction/method coverage"
+"scripts/TemplateConsumerEvidence.psm1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
 
-"scripts/ParseFormats.py","product-code","pending","Python","Parser has not yet been instrumented by its Python test runner.","stdlib unittest plus trace"
+"scripts/ParseFormats.py","product-code","measured","Python","","unittest and coverage.py statement/branch; codeEvidence-51951770301.csv"
 
-"scripts/ParserRuntime.psm1","product-code","measured","PowerShell","","Pester line/instruction/method"
+"scripts/ParserRuntime.psm1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
 
-"scripts/QualityGate.psm1","product-code","measured","PowerShell","","Pester line/instruction/method"
+"scripts/QualityGate.psm1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
 
-"scripts/StateStore.psm1","product-code","measured","PowerShell","","Pester line/instruction/method"
+"scripts/StateStore.psm1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
 
-"scripts/Test-Repository.ps1","product-code","measured","PowerShell","","Pester line/instruction/method"
+"scripts/Test-Repository.ps1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
 
-"templates/frameworks/playwright/playwright.config.ts","executable-template","pending","TypeScript","Template code must be covered by template application tests, not product-source Pester coverage.","isolated template application and consumer test"
+"templates/frameworks/playwright/playwright.config.ts","executable-template","excluded","TypeScript","Product-source coverage is not applicable; consumer-configuration measured separately in codeEvidence-51951770301.csv.","consumer-configuration; codeEvidence-51951770301.csv"
 
-"templates/languages/go/coverage.ps1","executable-template","pending","PowerShell","Template code must be covered by template application tests, not product-source Pester coverage.","isolated template application and consumer test"
+"templates/languages/go/coverage.ps1","executable-template","measured","PowerShell","","application-quality; codeEvidence-51951770301.csv"
 
-"templates/languages/rust/coverage.ps1","executable-template","pending","PowerShell","Template code must be covered by template application tests, not product-source Pester coverage.","isolated template application and consumer test"
+"templates/languages/rust/coverage.ps1","executable-template","measured","PowerShell","","application-quality; codeEvidence-51951770301.csv"
 
-"templates/frameworks/pester/Pester.config.psd1","configuration-template","pending","PowerShell data","Declarative configuration, to be validated by applying it to Pester.","Pester consumer parse and configuration behavior"
+"templates/frameworks/pester/Pester.config.psd1","configuration-template","excluded","PowerShell data","Product-source coverage is not applicable; consumer-configuration measured separately in codeEvidence-51951770301.csv.","consumer-configuration; codeEvidence-51951770301.csv"
 
-"templates/languages/powerShell/PSScriptAnalyzerSettings.psd1","configuration-template","pending","PowerShell data","Declarative configuration, to be validated by applying it to PSScriptAnalyzer.","PSScriptAnalyzer consumer parse and settings behavior"
+"templates/languages/powerShell/PSScriptAnalyzerSettings.psd1","configuration-template","excluded","PowerShell data","Product-source coverage is not applicable; consumer-configuration measured separately in codeEvidence-51951770301.csv.","consumer-configuration; codeEvidence-51951770301.csv"
 
-"templates/languages/javaScript/eslint.config.mjs","executable-template","pending","JavaScript/TypeScript","Template executable configuration must be consumed by the target JavaScript lint tool in an isolated sample.","Node/npm ESLint consumer application test"
+"templates/languages/javaScript/eslint.config.mjs","executable-template","excluded","JavaScript/TypeScript","Product-source coverage is not applicable; consumer-configuration measured separately in codeEvidence-51951770301.csv.","consumer-configuration; codeEvidence-51951770301.csv"
 
-"templates/languages/javaScript/jest.config.cjs","executable-template","pending","JavaScript/TypeScript","Template executable configuration must be consumed by the target JavaScript test runner in an isolated sample.","Node/npm Jest consumer application test"
+"templates/languages/javaScript/jest.config.cjs","executable-template","measured","JavaScript/TypeScript","","application-quality; codeEvidence-51951770301.csv"
 
-"templates/languages/typeScript/eslint.config.mjs","executable-template","pending","JavaScript/TypeScript","Template executable configuration must be consumed by the target TypeScript lint tool in an isolated sample.","Node/npm ESLint consumer application test"
+"templates/languages/typeScript/eslint.config.mjs","executable-template","excluded","JavaScript/TypeScript","Product-source coverage is not applicable; consumer-configuration measured separately in codeEvidence-51951770301.csv.","consumer-configuration; codeEvidence-51951770301.csv"
 
-"templates/languages/typeScript/jest.config.cjs","executable-template","pending","JavaScript/TypeScript","Template executable configuration must be consumed by the target TypeScript test runner in an isolated sample.","Node/npm Jest consumer application test"
+"templates/languages/typeScript/jest.config.cjs","executable-template","measured","JavaScript/TypeScript","","application-quality; codeEvidence-51951770301.csv"
 
-"scripts/TemplateConfigurationEvidence.psm1","product-code","pending","PowerShell","","Pester consumer configuration unit tests and Pester line/instruction/method coverage"
-"scripts/TemplateApplicationEvidence.psm1","product-code","pending","PowerShell","","Pester unit tests plus isolated Pester/Playwright consumer application runs; full required template coverage metrics remain unavailable"
-"scripts/CommonTemplateVerification.psm1","product-code","pending","PowerShell","","Pester instruction/line/method and consumer integration"
-"scripts/CompiledTemplateArtifact.psm1","product-code","pending","PowerShell","","Pester instruction/line/method and consumer integration"
-"scripts/InterpretedTemplateArtifact.psm1","product-code","pending","PowerShell","","Pester instruction/line/method and consumer integration"
-"scripts/TemplateIgnoreArtifact.psm1","product-code","pending","PowerShell","","Pester instruction/line/method and consumer integration"
-"scripts/WebTemplateVerification.psm1","product-code","pending","PowerShell","","Pester instruction/line/method and consumer integration"
-"scripts/compiled_template_smoke.py","product-code","pending","Python","","unittest and coverage.py statement/branch"
-"scripts/interpreted_template_smoke.py","product-code","pending","Python","","unittest and coverage.py statement/branch"
-"scripts/GoLintTemplateVerification.psm1","product-code","pending","PowerShell","","Pester instruction/line/method and consumer integration"
+"scripts/TemplateConfigurationEvidence.psm1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
+"scripts/TemplateApplicationEvidence.psm1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
+"scripts/CommonTemplateVerification.psm1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
+"scripts/CompiledTemplateArtifact.psm1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
+"scripts/InterpretedTemplateArtifact.psm1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
+"scripts/TemplateIgnoreArtifact.psm1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
+"scripts/WebTemplateVerification.psm1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
+"scripts/compiled_template_smoke.py","product-code","measured","Python","","unittest and coverage.py statement/branch; codeEvidence-51951770301.csv"
+"scripts/interpreted_template_smoke.py","product-code","measured","Python","","unittest and coverage.py statement/branch; codeEvidence-51951770301.csv"
+"scripts/GoLintTemplateVerification.psm1","product-code","measured","PowerShell","","Pester instruction/line/method; codeEvidence-51951770301.csv"
