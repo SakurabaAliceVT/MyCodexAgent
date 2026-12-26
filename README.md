@@ -87,7 +87,7 @@ templates/README.mdの手順に従い、案件の使用技術に必要なファ�
 規程、Agent、Skill、共通設定、言語・技術別テンプレートを管理しています。検証は
 [試験設計](docs/testDesign.md)、[環境記録](docs/verification/environment.md)、
 [実機試験手順](docs/verification/manualHookTest.md)を参照してください。
-候補コミットの自動検証結果は対応する CI Artifact で確認してください。候補 `f56e74b8eb63ad3a9924d3f0706bb5286f1df875` の独立受入結果は[環境・受入記録](docs/verification/environment.md)に記録しています。DRAFT.mdは現候補の未解決実装・受入残件のみを管理します。T12以降の全規程整合性検証・最終レビュー・手動リリースは[タスク一覧](docs/tasks.md)および[リリース前チェックリスト](docs/releaseChecklist.md)に従います。
+候補コミットの自動検証結果は対応する CI Artifact で確認してください。候補 `f56e74b8eb63ad3a9924d3f0706bb5286f1df875` の独立受入結果は[環境・受入記録](docs/verification/environment.md)に記録しています。DRAFT.mdは未完了事項を管理し、最終候補では空ファイルにします。T12以降の全規程整合性検証・最終レビュー・手動リリースは[タスク一覧](docs/tasks.md)および[リリース前チェックリスト](docs/releaseChecklist.md)に従います。
 
 受入証拠v5の完全性、候補別の試験範囲、追跡制約は[受入証拠v5照合記録](docs/verification/acceptanceEvidence-v5.md)に記録しています。受入担当のPASS報告と、取得できなかった個別メタデータは区別しています。[v3照合記録](docs/verification/acceptanceEvidence-v3.md)は過去の記録です。
 
