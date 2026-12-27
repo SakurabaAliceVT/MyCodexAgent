@@ -19,17 +19,18 @@
       "purpose": "Project-specific checkstyle version value; resolve for the selected project and compatible toolchain."
     },
     {
+      "name": "commonsIoVersion",
+      "purpose": "Patched Commons IO version compatible with the selected Maven plugins and Kotlin extension; verify current security advisories."
+    },
+    {
+      "name": "commonsLang3Version",
+      "purpose": "Patched Commons Lang 3 version compatible with the selected Maven plugins; verify current security advisories."
+    },
+    {
       "name": "compilerPluginVersion",
       "purpose": "Project-specific compiler plugin version value; resolve for the selected project and compatible toolchain."
     },
     {
-      "name": "commonsLang3Version",
-      "purpose": "Patched Commons Lang 3 version compatible with the selected Maven ktlint plugin; verify current advisories."
-    },
-    {
-      "name": "commonsIoVersion",
-      "purpose": "Patched Commons IO version compatible with the selected Maven ktlint plugin; verify current security advisories."
-    },    {
       "name": "coroutinesTestVersion",
       "purpose": "Project-specific coroutines test version value; resolve for the selected project and compatible toolchain."
     },
@@ -70,12 +71,28 @@
       "purpose": "Project-specific jacoco version value; resolve for the selected project and compatible toolchain."
     },
     {
+      "name": "javaMavenResourcesPluginVersion",
+      "purpose": "Maven Resources plugin version verified for the Java template and selected Maven/JDK."
+    },
+    {
       "name": "jestVersion",
       "purpose": "Project-specific jest version value; resolve for the selected project and compatible toolchain."
     },
     {
       "name": "junitVersion",
       "purpose": "Project-specific junit version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "kotlinMavenCompilerPluginVersion",
+      "purpose": "Maven Compiler plugin version verified with the Kotlin Maven lifecycle and selected Maven/JDK."
+    },
+    {
+      "name": "kotlinMavenJarPluginVersion",
+      "purpose": "Maven Jar plugin version verified with the Kotlin Maven lifecycle and selected Maven/JDK."
+    },
+    {
+      "name": "kotlinMavenResourcesPluginVersion",
+      "purpose": "Maven Resources plugin version verified with the Kotlin Maven lifecycle and selected Maven/JDK."
     },
     {
       "name": "kotlinVersion",
@@ -98,6 +115,10 @@
       "purpose": "Maven AntRun plugin version verified for the selected Maven and JDK; guards missing JaCoCo execution data."
     },
     {
+      "name": "mavenCleanPluginVersion",
+      "purpose": "Maven Clean plugin version verified for the selected Maven/JDK."
+    },
+    {
       "name": "mavenReportingVersion",
       "purpose": "Maven reporting implementation version used by the ktlint check plugin; the site renderer is excluded."
     },
@@ -114,6 +135,14 @@
       "purpose": "Project-specific package name value; resolve for the selected project and compatible toolchain."
     },
     {
+      "name": "plexusUtils4Version",
+      "purpose": "Patched Plexus Utils 4.x version compatible with the selected Maven plugins; verify current security advisories."
+    },
+    {
+      "name": "plexusUtilsVersion",
+      "purpose": "Patched Plexus Utils 3.x version compatible with the selected Maven plugins and Kotlin extension; verify current security advisories."
+    },
+    {
       "name": "pmdVersion",
       "purpose": "Project-specific pmd version value; resolve for the selected project and compatible toolchain."
     },
@@ -122,12 +151,6 @@
       "purpose": "Project-specific prettier version value; resolve for the selected project and compatible toolchain."
     },
     {
-      "name": "plexusUtils4Version",
-      "purpose": "Patched compatible Plexus Utils 4.x version for the Maven Build Helper plugin; verify current security advisories."
-    },    {
-      "name": "plexusUtilsVersion",
-      "purpose": "Patched Plexus Utils version compatible with the selected Maven AntRun plugin; resolve against current security advisories."
-    },    {
       "name": "projectName",
       "purpose": "Project-specific project name value; resolve for the selected project and compatible toolchain."
     },

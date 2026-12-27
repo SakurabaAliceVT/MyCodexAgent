@@ -21,7 +21,10 @@ REPORT = {"appliedTemplates": [], "commands": [], "metrics": {}, "rawReports": [
 VALUES = dict(projectName="sample", groupId="org.mycodexagent", artifactId="sample",
               projectVersion="1.0.0", dotNetSdkVersion="10.0.403", coverletVersion="6.0.4",
               junitVersion="5.10.1", mockitoVersion="5.15.2", jacocoVersion="0.8.12",
-              compilerPluginVersion="3.13.0", surefireVersion="3.5.2",
+              compilerPluginVersion="3.13.0", kotlinMavenCompilerPluginVersion="3.10.1",
+              javaMavenResourcesPluginVersion="3.5.0", kotlinMavenResourcesPluginVersion="3.3.0",
+              mavenCleanPluginVersion="3.5.0", kotlinMavenJarPluginVersion="3.3.0",
+              surefireVersion="3.5.2",
               checkstylePluginVersion="3.6.0", checkstyleVersion="10.21.1",
               pmdVersion="7.8.0", spotbugsPluginVersion="6.0.26", spotbugsVersion="4.8.6",
               kotlinVersion="2.0.21", detektVersion="1.23.7", detektMavenPluginVersion="1.23.8",
@@ -544,7 +547,7 @@ def maven_plugin_security_probe(language, directory):
     arguments = ["mvn", "-X", "-B"]
     if (directory / "isolated-maven-settings.xml").is_file():
         arguments += ["-s", "isolated-maven-settings.xml"]
-    arguments.append("verify")
+    arguments.extend(["clean", "verify"])
     if language == "kotlin":
         (directory / "src/main/java").mkdir(parents=True, exist_ok=True)
     process = subprocess.run([executable, *arguments[1:]], cwd=directory, stdout=subprocess.PIPE,
@@ -554,7 +557,29 @@ def maven_plugin_security_probe(language, directory):
     expected = {
         "org.apache.maven.plugins:maven-antrun-plugin": {"org.codehaus.plexus:plexus-utils": VALUES["plexusUtilsVersion"]},
     }
+    expected.update({
+        "org.apache.maven.plugins:maven-clean-plugin": {"org.codehaus.plexus:plexus-utils": VALUES["plexusUtils4Version"]},
+        "org.jacoco:jacoco-maven-plugin": {"org.codehaus.plexus:plexus-utils": VALUES["plexusUtilsVersion"],
+                                           "commons-io:commons-io": VALUES["commonsIoVersion"]},
+        "org.apache.maven.plugins:maven-compiler-plugin": {
+            "org.codehaus.plexus:plexus-utils": VALUES["plexusUtils4Version" if language == "java" else "plexusUtilsVersion"],
+            "commons-io:commons-io": VALUES["commonsIoVersion"]},
+        "org.apache.maven.plugins:maven-resources-plugin": {"org.codehaus.plexus:plexus-utils": VALUES["plexusUtilsVersion"]},
+    })
+    if language == "java":
+        expected["org.apache.maven.plugins:maven-checkstyle-plugin"] = {
+            "org.codehaus.plexus:plexus-utils": VALUES["plexusUtils4Version"],
+            "org.apache.commons:commons-lang3": VALUES["commonsLang3Version"]}
     if language == "kotlin":
+        expected["org.apache.maven.plugins:maven-jar-plugin"] = {
+            "org.codehaus.plexus:plexus-utils": VALUES["plexusUtilsVersion"],
+            "commons-io:commons-io": VALUES["commonsIoVersion"]}
+        expected["org.jetbrains.kotlin:kotlin-maven-plugin"] = {
+            "org.codehaus.plexus:plexus-utils": VALUES["plexusUtilsVersion"],
+            "commons-io:commons-io": VALUES["commonsIoVersion"]}
+        expected["org.apache.maven.plugins:maven-resources-plugin"].update({
+            "commons-io:commons-io": VALUES["commonsIoVersion"],
+            "org.apache.commons:commons-lang3": VALUES["commonsLang3Version"]})
         expected.update({
             "org.codehaus.mojo:build-helper-maven-plugin": {"org.codehaus.plexus:plexus-utils": VALUES["plexusUtils4Version"]},
             "com.github.ozsie:detekt-maven-plugin": {"org.codehaus.plexus:plexus-utils": VALUES["plexusUtilsVersion"]},
@@ -566,7 +591,7 @@ def maven_plugin_security_probe(language, directory):
     realms = {}
     current = None
     for line in process.stdout.splitlines():
-        match = re.search(r"Created new class realm plugin>([^:\s]+:[^:\s]+):[^\s]+", line)
+        match = re.search(r"Created new class realm (?:plugin|extension)>([^:\s]+:[^:\s]+):[^\s]+", line)
         if match:
             current = match.group(1)
             if current in expected:

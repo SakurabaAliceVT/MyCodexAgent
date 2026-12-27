@@ -225,14 +225,28 @@ class CompiledStagingTests(unittest.TestCase):
         dep = lambda name, version: f"[DEBUG]   Included: {name}:jar:{version}\n"
         plexus = "org.codehaus.plexus:plexus-utils"
         ant_log = realm("org.example:unrelated-plugin") + dep(plexus, "0.0") + realm(ant) + dep(plexus, "3.6.1")
-        kotlin_log = (ant_log + realm(helper) + dep(plexus, "4.0.3") + realm(detekt) + dep(plexus, "3.6.1")
+        io = "commons-io:commons-io"
+        lang = "org.apache.commons:commons-lang3"
+        jacoco = realm("org.jacoco:jacoco-maven-plugin") + dep(plexus, "3.6.1") + dep(io, "2.14.0")
+        compiler = "org.apache.maven.plugins:maven-compiler-plugin"
+        resources = "org.apache.maven.plugins:maven-resources-plugin"
+        clean = realm("org.apache.maven.plugins:maven-clean-plugin") + dep(plexus, "4.0.3")
+        checkstyle = realm("org.apache.maven.plugins:maven-checkstyle-plugin") + dep(plexus, "4.0.3") + dep(lang, "3.18.0")
+        jar = realm("org.apache.maven.plugins:maven-jar-plugin") + dep(plexus, "3.6.1") + dep(io, "2.14.0")
+        extension = ("[DEBUG] Created new class realm extension>org.jetbrains.kotlin:kotlin-maven-plugin:2.0.21\n"
+                     + dep(plexus, "3.6.1") + dep(io, "2.14.0"))
+        java_log = (ant_log + clean + checkstyle + jacoco + realm(compiler) + dep(plexus, "4.0.3") + dep(io, "2.14.0")
+                    + realm(resources) + dep(plexus, "3.6.1"))
+        kotlin_base = (extension + ant_log + clean + jar + jacoco + realm(compiler) + dep(plexus, "3.6.1") + dep(io, "2.14.0")
+                       + realm(resources) + dep(plexus, "3.6.1") + dep(io, "2.14.0") + dep(lang, "3.18.0"))
+        kotlin_log = (kotlin_base + realm(helper) + dep(plexus, "4.0.3") + realm(detekt) + dep(plexus, "3.6.1")
                       + realm(ktlint) + dep(plexus, "3.6.1") + dep("commons-io:commons-io", "2.14.0")
                       + dep("org.apache.commons:commons-lang3", "3.18.0"))
         with patch.object(smoke.shutil, "which", return_value=None):
             with self.assertRaisesRegex(FileNotFoundError, "mvn"):
                 smoke.maven_plugin_security_probe("java", self.root)
         with patch.object(smoke.shutil, "which", return_value="mvn"):
-            for language, log, mirror in (("java", ant_log, False), ("kotlin", kotlin_log, True)):
+            for language, log, mirror in (("java", java_log, False), ("kotlin", kotlin_log, True)):
                 with self.subTest(language=language):
                     if mirror:
                         (self.root / "isolated-maven-settings.xml").write_text("mirror")

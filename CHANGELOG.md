@@ -3,7 +3,7 @@
 ## Mavenプラグイン依存の是正（検証中）
 
 - 今回新たに追加したAntRun、Build Helper、detekt、ktlintのplugin realmで選択される依存を調査し、対象advisoryの修正版を明示する設定と実効選択の検証を追加した。ktlint Mavenは規程に必要なcheck/format向けとし、site/report goal非対応の制約を記載した。
-- 以前から存在する他のMaven pluginの依存についても調査中。既存版の変更は行っておらず、使用経路と残存リスクを新規pluginの結果と区別する。
+- 以前から存在するMaven pluginについて、利用時に選択された依存の旧版を限定して上書きし、pluginとextension realmの選択および実消費を検証中。暗黙だったplugin版を明示する影響と、Maven本体・実際のclass読込・脆弱経路の未確認範囲を区別する。
 
 ## T12指摘に対する是正作業（検証中）
 

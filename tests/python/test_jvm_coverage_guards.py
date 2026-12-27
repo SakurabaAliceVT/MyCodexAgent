@@ -1,5 +1,7 @@
 """Regression checks for JVM coverage gates and Kotlin Maven quality wiring."""
 import unittest
+import json
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -95,6 +97,23 @@ class JvmCoverageGuardsTest(unittest.TestCase):
         reporting = dependencies["maven-reporting-impl"]
         self.assertEqual(reporting.findtext("m:version", namespaces=NS), "@mavenReportingVersion@")
         self.assertEqual(reporting.findtext(".//m:exclusion/m:artifactId", namespaces=NS), "doxia-site-renderer")
+
+    def testMavenTemplateVariablesAreDeclaredAndHaveSmokeValues(self):
+        catalog = json.loads((ROOT / "templates/variables.json").read_text(encoding="utf-8"))
+        names = [entry["name"] for entry in catalog["variables"]]
+        self.assertEqual(len(names), len(set(names)))
+        import sys
+        sys.path.insert(0, str(ROOT / "scripts"))
+        try:
+            from compiled_template_smoke import VALUES
+            for language in ("java", "kotlin"):
+                text = (ROOT / "templates/languages" / language / "pom.xml").read_text(encoding="utf-8")
+                variables = set(re.findall(r"@([A-Za-z][A-Za-z0-9]*)@", text))
+                with self.subTest(language=language):
+                    self.assertFalse(variables - set(names))
+                    self.assertFalse(variables - set(VALUES))
+        finally:
+            sys.path.pop(0)
 
     def testJvmSamplesMatchTemplates(self):
         for language in ("java", "kotlin"):
