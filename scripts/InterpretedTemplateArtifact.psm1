@@ -54,6 +54,7 @@ function Merge-InterpretedTemplateEvidence {
         foreach ($field in @('commit','runId','runAttempt','language','tool','status','toolVersion')) { if ($consumer[$field] -isnot [string]) { throw "Invalid consumer identity type: $field" } }
         if ($consumer.commit -cne $ExpectedCommit -or $consumer.runId -cne $RunId -or [string]$consumer.runAttempt -cne [string]$RunAttempt -or $consumer.language -cne $language -or $consumer.tool -cne $language -or $consumer.status -cne 'passed' -or [string]::IsNullOrWhiteSpace([string]$consumer.toolVersion)) { throw "Interpreted report identity or execution failed: $language" }
         $applied = @($consumer.appliedTemplates)
+        if (@($applied | Where-Object { $_ -isnot [string] }).Count -gt 0) { throw 'Invalid applied template path type.' }
         $expected = @($targets[$language] | ForEach-Object { "templates/languages/$language/$_" })
         if ($applied.Count -ne $expected.Count -or @(Compare-Object $expected $applied -CaseSensitive).Count -ne 0) { throw "Interpreted applied template mismatch: $language" }
         $commands = @($consumer.commands)
@@ -70,6 +71,7 @@ function Merge-InterpretedTemplateEvidence {
         $rawReports = @($consumer.rawReports)
         if (@($rawReports | ForEach-Object path | Sort-Object -Unique).Count -ne $rawReports.Count) { throw "Duplicate interpreted raw report: $language" }
         foreach ($raw in $rawReports) {
+            if ($raw -isnot [System.Collections.IDictionary] -or $raw['path'] -isnot [string] -or $raw['sha256'] -isnot [string]) { throw 'Invalid interpreted raw report reference.' }
             if ($raw.path -cnotin @('coverage.json','coverage.out','results.xml','coverage.xml') -or $raw.sha256 -notmatch '^[0-9a-f]{64}$') { throw 'Invalid interpreted raw report reference.' }
             $rawPath = Join-Path $directory $raw.path
             $item = Get-Item -LiteralPath $rawPath -Force -ErrorAction Stop
@@ -109,6 +111,11 @@ function Merge-InterpretedTemplateEvidence {
             $coverage = [xml](Get-Content (Join-Path $directory 'coverage.xml') -Raw)
             $instructions = $coverage.SelectSingleNode('/report/counter[@type="INSTRUCTION"]')
             if (-not $instructions -or [int]$instructions.GetAttribute('covered') -lt 1 -or [int]$instructions.GetAttribute('missed') -ne 0) { throw 'Incomplete PowerShell coverage.' }
+        }
+        foreach ($listName in @('configurationChecks','scriptCoverageChecks')) {
+            foreach ($entry in @($consumer[$listName])) {
+                if ($null -ne $entry -and ($entry -isnot [System.Collections.IDictionary] -or $entry['path'] -isnot [string] -or $entry['sha256'] -isnot [string])) { throw 'Invalid interpreted source identity.' }
+            }
         }
         foreach ($path in $applied) {
             if (-not $contractMap.ContainsKey($path)) { throw "Missing interpreted template contract: $path" }

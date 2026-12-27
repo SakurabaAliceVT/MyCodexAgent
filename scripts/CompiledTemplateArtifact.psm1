@@ -59,7 +59,7 @@ function Get-CompiledFixtureMetric {
         $original = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($file)).Replace("`r`n", "`n")
         $sourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($original))).ToLowerInvariant()
         $alteredHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($original.Replace('!= 42','!= 43')))).ToLowerInvariant()
-        if ($control.path -cne $Path -or $control.sha256 -cne $sourceHash -or $control.alteredSha256 -cne $alteredHash -or
+        if ($control -isnot [System.Collections.IDictionary] -or $control['path'] -isnot [string] -or $control['sha256'] -isnot [string] -or $control['alteredSha256'] -isnot [string] -or $control.path -cne $Path -or $control.sha256 -cne $sourceHash -or $control.alteredSha256 -cne $alteredHash -or
             (($control['positiveExitCode'] -isnot [int] -and $control['positiveExitCode'] -isnot [long]) -or $control['positiveExitCode'] -ne 0) -or $control.positiveOutput -cne 'CSharp consumer assertion passed.' -or
             (($control['negativeBuildExitCode'] -isnot [int] -and $control['negativeBuildExitCode'] -isnot [long]) -or $control['negativeBuildExitCode'] -ne 0) -or (($control['negativeExitCode'] -isnot [int] -and $control['negativeExitCode'] -isnot [long]) -or $control['negativeExitCode'] -ne 1) -or
             ($control.negativeArguments -join ' ') -cne 'dotnet run --no-build --project SampleApp/VerificationSample.csproj') { throw 'Invalid .NET fixture control.' }
@@ -129,6 +129,7 @@ function Get-CMakeSourceCoverage {
         if ($inventory.ContainsKey($key) -and $inventory[$key] -ceq ([string]$entry.cmd).ToLowerInvariant()) { $executed[$key] = $true }
     }
     foreach ($field in @('statementsCovered','statementsTotal')) { if ($Report[$field] -isnot [int] -and $Report[$field] -isnot [long]) { throw 'Invalid CMake source coverage counter.' } }
+    if ($Report -isnot [System.Collections.IDictionary] -or $Report['path'] -isnot [string] -or $Report['sha256'] -isnot [string]) { throw 'Invalid CMake source identity.' }
     if ($Report.path -cne $SourcePath -or $Report.sha256 -cne $hash -or $inventory.Count -eq 0 -or
         $executed.Count -ne $inventory.Count -or $Report.statementsCovered -ne $executed.Count -or
         $Report.statementsTotal -ne $inventory.Count) { throw 'Incomplete CMake source command coverage.' }
@@ -178,7 +179,7 @@ function Get-CompiledConfigurationMetric {
     $bytes = [IO.File]::ReadAllBytes((Join-Path (Split-Path -Parent $PSScriptRoot) $Path))
     $normalized = [Text.Encoding]::UTF8.GetBytes([Text.Encoding]::UTF8.GetString($bytes).Replace("`r`n", "`n"))
     $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($normalized)).ToLowerInvariant()
-    if ($probe.sha256 -cne $hash -or $probe.stagedPath -cne $staged -or ($probe.arguments -join ' ') -cne $command -or
+    if ($probe -isnot [System.Collections.IDictionary] -or $probe['path'] -isnot [string] -or $probe['sha256'] -isnot [string] -or $probe.sha256 -cne $hash -or $probe.stagedPath -cne $staged -or ($probe.arguments -join ' ') -cne $command -or
         $null -eq $probe['positiveExitCode'] -or (($probe['positiveExitCode'] -isnot [int] -and $probe['positiveExitCode'] -isnot [long]) -or $probe['positiveExitCode'] -ne 0) -or
         $null -eq $probe['negativeExitCode'] -or (($probe['negativeExitCode'] -isnot [int] -and $probe['negativeExitCode'] -isnot [long]) -or $probe['negativeExitCode'] -eq 0) -or
         [string]::IsNullOrWhiteSpace([string]$probe.diagnostic) -or
@@ -306,6 +307,7 @@ function Merge-CompiledTemplateEvidence {
                     ($executions[$index + 2].arguments -join ' ') -cne 'mvn -B -s isolated-maven-settings.xml verify' -or $executions[$index + 2].exitCode -ne 0))) { throw "Compiled report identity or execution failed: $key" }
         }
         $applied = @($consumer.appliedTemplates)
+        if (@($applied | Where-Object { $_ -isnot [string] }).Count -gt 0) { throw 'Invalid applied template path type.' }
         if ($applied.Count -eq 0 -or @($applied | Sort-Object -Unique).Count -ne $applied.Count) { throw "Invalid applied template list: $key" }
         $expectedNames = switch ($language) {
             { $_ -in @('c','cpp') } { @('CMakeLists.txt','CMakePresets.json') }
@@ -326,6 +328,7 @@ function Merge-CompiledTemplateEvidence {
                 else { "templates/languages/$language/$_" }
             })
         if ($applied.Count -ne $expectedApplied.Count -or @(Compare-Object $expectedApplied $applied -CaseSensitive).Count -ne 0) { throw "Applied templates differ from expected set: $key" }
+        if ($consumer.metrics -isnot [System.Collections.IDictionary] -or ($consumer.metrics['testsExecuted'] -isnot [int] -and $consumer.metrics['testsExecuted'] -isnot [long])) { throw "Invalid compiled test count: $key" }
         $coveredSourcePaths = @()
         if ($language -in @('java','kotlin')) {
             $extension = if ($language -eq 'java') { 'java' } else { 'kt' }
@@ -335,7 +338,7 @@ function Merge-CompiledTemplateEvidence {
             $sourceBytes = [IO.File]::ReadAllBytes((Join-Path (Split-Path -Parent $PSScriptRoot) $expectedSource))
             $normalizedBytes = [Text.Encoding]::UTF8.GetBytes([Text.Encoding]::UTF8.GetString($sourceBytes).Replace("`r`n", "`n"))
             $sourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($normalizedBytes)).ToLowerInvariant()
-            if ($sources.Count -ne 1 -or $sources[0].path -cne $expectedSource -or
+            if ($sources.Count -ne 1 -or $sources[0] -isnot [System.Collections.IDictionary] -or $sources[0]['path'] -isnot [string] -or $sources[0]['sha256'] -isnot [string] -or $sources[0].path -cne $expectedSource -or
                 $sources[0].sha256 -cnotin @($sourceHash, (Get-FileHash -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) $expectedSource) -Algorithm SHA256).Hash.ToLowerInvariant())) {
                 throw "Compiled source identity mismatch: $key"
             }
@@ -347,7 +350,7 @@ function Merge-CompiledTemplateEvidence {
             $sourceBytes = [IO.File]::ReadAllBytes((Join-Path (Split-Path -Parent $PSScriptRoot) $expectedSource))
             $normalizedBytes = [Text.Encoding]::UTF8.GetBytes([Text.Encoding]::UTF8.GetString($sourceBytes).Replace("`r`n", "`n"))
             $sourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($normalizedBytes)).ToLowerInvariant()
-            if ($sources.Count -ne 1 -or $sources[0].path -cne $expectedSource -or
+            if ($sources.Count -ne 1 -or $sources[0] -isnot [System.Collections.IDictionary] -or $sources[0]['path'] -isnot [string] -or $sources[0]['sha256'] -isnot [string] -or $sources[0].path -cne $expectedSource -or
                 $sources[0].sha256 -cnotin @($sourceHash, (Get-FileHash -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) $expectedSource) -Algorithm SHA256).Hash.ToLowerInvariant())) {
                 throw "Compiled source identity mismatch: $key"
             }
@@ -356,6 +359,7 @@ function Merge-CompiledTemplateEvidence {
         $rawReports = @($consumer.rawReports)
         if ($rawReports.Count -eq 0 -or @($rawReports | ForEach-Object path | Sort-Object -Unique).Count -ne $rawReports.Count) { throw "Missing or duplicate raw compiled reports: $key" }
         foreach ($raw in $rawReports) {
+            if ($raw -isnot [System.Collections.IDictionary] -or $raw['path'] -isnot [string] -or $raw['sha256'] -isnot [string]) { throw "Invalid raw compiled report reference: $key" }
             if (([string]$raw.path -notmatch '^[A-Za-z0-9._/-]+\.(xml|trx|dump|dumpstream)$' -and $raw.path -cnotin @('cmake-cache-selection.json','cmake-warning-options.json','compiled-configuration-probes.json','compiled-jvm-negative-controls.json','compiled-jvm-mixed-sources.json','maven-plugin-security.json','cmake-config-trace.jsonl','csharp-fixture-control.json','isolated-gradle-mirror.init.gradle')) -or [string]$raw.path -match '(^/|(^|/)\.\.?(/|$))' -or [string]$raw.sha256 -notmatch '^[0-9a-f]{64}$') { throw "Invalid raw compiled report reference: $key" }
             $rawPath = [IO.Path]::GetFullPath((Join-Path $directory $raw.path))
             # The validated relative path excludes rooted paths and dot segments.
@@ -542,7 +546,7 @@ function Merge-CompiledTemplateEvidence {
             }
             foreach ($name in $reportedNames.Keys) {
                 $metricName = $reportedNames[$name]
-                if ($consumer.metrics.Contains($name) -and [long]$consumer.metrics[$name] -ne $coverageMetrics[$metricName]) {
+                if ($consumer.metrics.Contains($name) -and (($consumer.metrics[$name] -isnot [int] -and $consumer.metrics[$name] -isnot [long]) -or $consumer.metrics[$name] -ne $coverageMetrics[$metricName])) {
                     throw "Reported compiled coverage differs from raw XML: $key $name"
                 }
             }
@@ -553,7 +557,7 @@ function Merge-CompiledTemplateEvidence {
             if ($presetReports.Count -eq 1) {
                 $presetReport = Get-Content -LiteralPath (Join-Path $directory $presetReports[0].path) -Raw | ConvertFrom-Json -AsHashtable
                 $presetPath = @($applied | Where-Object { $_.EndsWith('/CMakePresets.json', [StringComparison]::Ordinal) })
-                if ($presetPath.Count -ne 1 -or $presetReport.path -cne $presetPath[0] -or $presetReport.preset -cne 'windows-msvc-x64') { throw 'CMake preset identity mismatch.' }
+                if ($presetPath.Count -ne 1 -or $presetReport -isnot [System.Collections.IDictionary] -or $presetReport['path'] -isnot [string] -or $presetReport['sha256'] -isnot [string] -or $presetReport.path -cne $presetPath[0] -or $presetReport.preset -cne 'windows-msvc-x64') { throw 'CMake preset identity mismatch.' }
                 $sourceFile = Join-Path (Split-Path -Parent $PSScriptRoot) $presetPath[0]
                 if ($presetReport.sha256 -cne (Get-FileHash -LiteralPath $sourceFile -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'CMake preset source hash mismatch.' }
                 $preset = Get-Content -LiteralPath $sourceFile -Raw | ConvertFrom-Json -AsHashtable
@@ -615,7 +619,7 @@ function Merge-CompiledTemplateEvidence {
                 $fixtureSources = @($consumer.fixtureSources)
                 $fixtureText = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes((Join-Path (Split-Path -Parent $PSScriptRoot) $path))).Replace("`r`n", "`n")
                 $fixtureHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($fixtureText))).ToLowerInvariant()
-                if ($fixtureSources.Count -ne 1 -or $fixtureSources[0].path -cne $path -or $fixtureSources[0].sha256 -cne $fixtureHash) { throw 'JVM fixture source identity mismatch.' }
+                if ($fixtureSources.Count -ne 1 -or $fixtureSources[0] -isnot [System.Collections.IDictionary] -or $fixtureSources[0]['path'] -isnot [string] -or $fixtureSources[0]['sha256'] -isnot [string] -or $fixtureSources[0].path -cne $path -or $fixtureSources[0].sha256 -cne $fixtureHash) { throw 'JVM fixture source identity mismatch.' }
                 $null = Get-CompiledFixtureMetric -Path $path -Language $language -Commands $commands -TestReports $testPaths -Directory $directory
                 $methodId = 'application-quality'
                 # The fixture validator requires exactly one matching JUnit case.

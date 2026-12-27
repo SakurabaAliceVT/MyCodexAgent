@@ -86,6 +86,27 @@ Describe 'Interpreted template artifact import' {
         $data | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
         { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw '*configuration check*'
     }
+    It 'rejects malformed configuration source identity fields' {
+        $file = Join-Path $root 'interpreted-template-12345-2-lua/report.json'
+        $original = Get-Content $file -Raw
+        foreach ($field in @('path','sha256')) {
+            foreach ($case in @('missing','null','bool','emptyArray','oneArray','number')) {
+                $data = $original | ConvertFrom-Json -AsHashtable
+                $entry = $data.configurationChecks[0]
+                switch ($case) {
+                    missing { $entry.Remove($field) }
+                    null { $entry[$field] = $null }
+                    bool { $entry[$field] = $true }
+                    emptyArray { $entry[$field] = @() }
+                    oneArray { $entry[$field] = @($entry[$field]) }
+                    number { $entry[$field] = 1 }
+                }
+                $data | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
+                { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw '*Invalid interpreted source identity*'
+            }
+        }
+    }
+
     It 'rejects a configuration probe that did not fail or used another command' {
         $file = Join-Path $root 'interpreted-template-12345-2-rust/report.json'
         $original = Get-Content $file -Raw
@@ -233,13 +254,20 @@ Describe 'Interpreted template artifact import' {
     }
 
     It 'rejects tampered coverage reports' {
+        $file = Join-Path $root 'interpreted-template-12345-2-python/report.json'
+        $original = Get-Content $file -Raw
+        $data = $original | ConvertFrom-Json -AsHashtable
+        $data.rawReports[0].sha256 = @($data.rawReports[0].sha256)
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw '*Invalid interpreted raw report reference*'
+        [IO.File]::WriteAllText($file, $original)
         Add-Content (Join-Path $root 'interpreted-template-12345-2-python/coverage.json') 'tamper'
         { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw
     }
     It 'rejects identity, applied path and command mutations' {
         $file = Join-Path $root 'interpreted-template-12345-2-lua/report.json'
         $original = Get-Content $file -Raw
-        foreach ($mutation in @('identity','path','failed','nullExit','boolExit','stringExit','floatExit','missingExit','duplicateRaw','unsafeRaw','missingRaw','numericAttempt','booleanAttempt','nullAttempt','missingAttempt','invalidVersion')) {
+        foreach ($mutation in @('identity','path','failed','nullExit','boolExit','stringExit','floatExit','missingExit','duplicateRaw','unsafeRaw','missingRaw','numericAttempt','booleanAttempt','nullAttempt','missingAttempt','invalidVersion','invalidAppliedType')) {
             $data = $original | ConvertFrom-Json -AsHashtable
             switch ($mutation) {
                 identity { $data.status = 'failed' }
@@ -248,6 +276,7 @@ Describe 'Interpreted template artifact import' {
                 nullAttempt { $data.runAttempt = $null }
                 missingAttempt { $data.Remove('runAttempt') }
                 invalidVersion { $data.toolVersion = 1 }
+                invalidAppliedType { $data.appliedTemplates[0] = @($data.appliedTemplates[0]) }
                 path { $data.appliedTemplates[0] = 'templates/languages/lua/other' }
                 failed { $data.commands[0].exitCode = 1 }
                 nullExit { $data.commands[0].exitCode = $null }

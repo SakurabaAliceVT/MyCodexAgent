@@ -145,6 +145,7 @@ Interpreted template artifact import.imports verified configuration and script c
 Interpreted template artifact import.leaves an unsupported verification method unverified
 Interpreted template artifact import.leaves project coverage without a script measurement unverified
 Interpreted template artifact import.marks the report complete only when all selected contracts are present
+Interpreted template artifact import.rejects malformed configuration source identity fields
 Interpreted template artifact import.rejects a configuration probe that did not fail or used another command
 Interpreted template artifact import.rejects a linked artifact root and linked artifact directory
 Interpreted template artifact import.rejects a missing consumer command

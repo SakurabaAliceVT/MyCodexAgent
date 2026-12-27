@@ -388,6 +388,22 @@ Describe 'Compiled template artifact import' {
         $file = Join-Path $root 'compiled-template-12345-2-c-cmake-template/report.json'
         $original = Get-Content $file -Raw
         $data = $original | ConvertFrom-Json -AsHashtable
+        foreach ($field in @('path','sha256')) {
+            foreach ($case in @('missing','null','bool','emptyArray','oneArray','number')) {
+                $item = $original | ConvertFrom-Json -AsHashtable
+                $entry = $item.coveredSources[0]
+                switch ($case) {
+                    missing { $entry.Remove($field) }
+                    null { $entry[$field] = $null }
+                    bool { $entry[$field] = $true }
+                    emptyArray { $entry[$field] = @() }
+                    oneArray { $entry[$field] = @($entry[$field]) }
+                    number { $entry[$field] = 1 }
+                }
+                $item | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+                { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*source identity mismatch*'
+            }
+        }
         $data.coveredSources[0].sha256 = '0' * 64
         $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
         { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*source identity mismatch*'
@@ -675,6 +691,20 @@ Describe 'Compiled template artifact import' {
         $data | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
         { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*source identity mismatch*'
         $data = $original | ConvertFrom-Json -AsHashtable
+        foreach ($case in @('missing','null','bool','emptyArray','oneArray','numberString','float')) {
+            $item = $original | ConvertFrom-Json -AsHashtable
+            switch ($case) {
+                missing { $item.metrics.Remove('testsExecuted') }
+                null { $item.metrics.testsExecuted = $null }
+                bool { $item.metrics.testsExecuted = $true }
+                emptyArray { $item.metrics.testsExecuted = @() }
+                oneArray { $item.metrics.testsExecuted = @(1) }
+                numberString { $item.metrics.testsExecuted = '1' }
+                float { $item.metrics.testsExecuted = 1.5 }
+            }
+            $item | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+            { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Invalid compiled test count*'
+        }
         $data.metrics.lineCovered = 99
         $data | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
         { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*differs from raw XML*'
@@ -713,7 +743,7 @@ Describe 'Compiled template artifact import' {
     It 'rejects invalid report identity, empty raw data and unsafe references' {
         $file = Join-Path $root 'compiled-template-12345-2-c-cmake-template/report.json'
         $original = Get-Content $file -Raw
-        foreach ($mutation in @('identity','empty','duplicate','unsafe','failedCommand','nullExit','boolExit','stringExit','floatExit','missingExit','emptyApplied','numericAttempt','booleanAttempt','nullAttempt','missingAttempt','invalidVersion')) {
+        foreach ($mutation in @('identity','empty','duplicate','unsafe','failedCommand','nullExit','boolExit','stringExit','floatExit','missingExit','emptyApplied','numericAttempt','booleanAttempt','nullAttempt','missingAttempt','invalidVersion','invalidAppliedType','invalidCount','invalidRawType')) {
             $data = $original | ConvertFrom-Json -AsHashtable
             switch ($mutation) {
                 identity { $data.runAttempt = '3' }
@@ -722,6 +752,9 @@ Describe 'Compiled template artifact import' {
                 nullAttempt { $data.runAttempt = $null }
                 missingAttempt { $data.Remove('runAttempt') }
                 invalidVersion { $data.toolVersion = 1 }
+                invalidAppliedType { $data.appliedTemplates[0] = @($data.appliedTemplates[0]) }
+                invalidCount { $data.metrics.testsExecuted = '1' }
+                invalidRawType { $data.rawReports[0].sha256 = @($data.rawReports[0].sha256) }
                 empty { $data.rawReports = @() }
                 duplicate { $data.rawReports += $data.rawReports[0] }
                 unsafe { $data.rawReports[0].path = '../outside.xml' }
@@ -1128,6 +1161,24 @@ Describe 'Compiled configuration consumer selection' {
             }
         }
         [IO.File]::WriteAllLines($tracePath, $trace)
+        foreach ($field in @('path','sha256')) {
+            foreach ($case in @('missing','null','bool','emptyArray','oneArray','number')) {
+                $bad = $report.Clone()
+                switch ($case) {
+                    missing { $bad.Remove($field) }
+                    null { $bad[$field] = $null }
+                    bool { $bad[$field] = $true }
+                    emptyArray { $bad[$field] = @() }
+                    oneArray { $bad[$field] = @($bad[$field]) }
+                    number { $bad[$field] = 1 }
+                }
+                & (Get-Module CompiledTemplateArtifact) {
+                    param($Source, $Trace, $CoverageReport)
+                    $context = @{ Source=$Source; Trace=$Trace; Report=$CoverageReport }
+                    { Get-CMakeSourceCoverage -SourcePath $context.Source -TracePath $context.Trace -Report $context.Report } | Should -Throw '*Invalid CMake source identity*'
+                } $sourcePath $tracePath $bad
+            }
+        }
         $report.statementsTotal = '5'
         & (Get-Module CompiledTemplateArtifact) {
             param($Source, $Trace, $CoverageReport)
