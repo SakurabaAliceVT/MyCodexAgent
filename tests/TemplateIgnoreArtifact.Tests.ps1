@@ -31,6 +31,15 @@ Describe 'Dockerfile consumer artifact' {
 
     It 'rejects changed source identity or failed builds' {
         $argsForImport = $script:dockerImport
+        foreach ($value in @($null, $true, '1', 1.5)) {
+            $data.schemaVersion = $value
+            $data | ConvertTo-Json -Depth 5 | Set-Content $resultFile
+            { Import-DockerfileArtifact @argsForImport } | Should -Throw
+        }
+        $data.Remove('schemaVersion')
+        $data | ConvertTo-Json -Depth 5 | Set-Content $resultFile
+        { Import-DockerfileArtifact @argsForImport } | Should -Throw
+        $data.schemaVersion = 1
         $data.sourceSha256 = 'b' * 64
         $data | ConvertTo-Json -Depth 5 | Set-Content $resultFile
         { Import-DockerfileArtifact @argsForImport } | Should -Throw '*identity or build mismatch*'
@@ -194,6 +203,30 @@ Describe 'Linux ignore artifact import' {
         { Import-TemplateIgnoreArtifact @parameters } | Should -Throw
     }
     It 'rejects report metrics inconsistent with the TSV' {
+        foreach ($name in @('ignoredPathsExpected','ignoredPathsObserved','retainedPathsExpected','retainedPathsObserved','unexpectedTrackedPaths')) {
+            $original = $report.results[0].metrics[$name]
+            foreach ($value in @($null, $false, '0', 0.5)) {
+                $report.results[0].metrics[$name] = $value
+                $report | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $artifact 'ignore-evidence.json') -Encoding utf8
+                { Import-TemplateIgnoreArtifact @parameters } | Should -Throw
+            }
+            $report.results[0].metrics.Remove($name)
+            $report | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $artifact 'ignore-evidence.json') -Encoding utf8
+            { Import-TemplateIgnoreArtifact @parameters } | Should -Throw
+            $report.results[0].metrics[$name] = $original
+        }
+        foreach ($which in @('metadata','report')) {
+            foreach ($value in @($null, $true, '1', 1.5)) {
+                if ($which -eq 'metadata') { $meta.schemaVersion = $value; $meta | ConvertTo-Json | Set-Content (Join-Path $artifact 'run.json') -Encoding utf8 }
+                else { $report.schemaVersion = $value; $report | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $artifact 'ignore-evidence.json') -Encoding utf8 }
+                { Import-TemplateIgnoreArtifact @parameters } | Should -Throw
+            }
+            if ($which -eq 'metadata') { $meta.Remove('schemaVersion'); $meta | ConvertTo-Json | Set-Content (Join-Path $artifact 'run.json') -Encoding utf8 }
+            else { $report.Remove('schemaVersion'); $report | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $artifact 'ignore-evidence.json') -Encoding utf8 }
+            { Import-TemplateIgnoreArtifact @parameters } | Should -Throw
+            if ($which -eq 'metadata') { $meta.schemaVersion=1; $meta | ConvertTo-Json | Set-Content (Join-Path $artifact 'run.json') -Encoding utf8 }
+            else { $report.schemaVersion=1; $report | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $artifact 'ignore-evidence.json') -Encoding utf8 }
+        }
         $report.results[0].metrics.ignoredPathsObserved = 0
         $report | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $artifact 'ignore-evidence.json') -Encoding utf8
         { Import-TemplateIgnoreArtifact @parameters } | Should -Throw

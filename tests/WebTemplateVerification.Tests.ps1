@@ -84,6 +84,7 @@ Describe 'Web verification artifact adapter' {
                         packageNegativeExitCode=1; packageNegativeDiagnostic="Named export 'add' not found"; relaxedOption='noUnusedLocals'; relaxedRejected=$true
                     }
                 }
+                if ($name -eq 'gitignore') { $check.ignoredExitCode = 0; $check.retainedExitCode = 1 }
                 if ($negativeName) { $check.configurationNegativeControl = @{ name=$negativeName; check=$name; exitCode=1; diagnostic=($negativeName -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $negativeName); expectedDiagnostic=($negativeName -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $negativeName) } }
                 if ($name -eq 'lint' -and $language -in @('javaScript','typeScript')) {
                     $check.eslintProbe = @{ ruleId=($language -eq 'typeScript' ? '@typescript-eslint/no-explicit-any' : 'no-var'); violations=1; exitCode=1 }
@@ -201,6 +202,36 @@ Describe 'Web verification artifact adapter' {
                     }
                     $checked.Errors -join ' ' | Should -Match $message -Because "$field $case"
                 }
+            }
+        }
+        foreach ($field in @('schemaVersion','ignoredExitCode','retainedExitCode','violations','testsDiscovered','testsRun','testsPassed','testsFailed','coverageStatementsTotal','coverageStatementsCovered','statementCount','playwrightPassed','expected','unexpected','flaky','skipped')) {
+            foreach ($case in @('missing','null','false','true','string','float','wrong','valid')) {
+                $candidate = $report | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+                $property = $field
+                $holder = switch ($field) {
+                    schemaVersion { $candidate }
+                    { $_ -in @('ignoredExitCode','retainedExitCode') } { $candidate.checks | Where-Object { $_.target -eq 'javaScript' -and $_.check -eq 'gitignore' } }
+                    violations { ($candidate.checks | Where-Object { $_.target -eq 'javaScript' -and $_.check -eq 'lint' }).eslintProbe }
+                    { $_ -in @('testsDiscovered','testsRun','testsPassed','testsFailed','coverageStatementsTotal','coverageStatementsCovered') } { ($candidate.checks | Where-Object { $_.target -eq 'javaScript' -and $_.check -eq 'jest-config-coverage' }).coverageEvidence }
+                    statementCount { $property = '0'; ($candidate.checks | Where-Object { $_.target -eq 'javaScript' -and $_.check -eq 'jest-config-coverage' }).coverageEvidence.coverage.s }
+                    playwrightPassed { $property = 'testsPassed'; $candidate.checks | Where-Object { $_.target -eq 'playwright' -and $_.check -eq 'chromium' } }
+                    default { ($candidate.checks | Where-Object { $_.target -eq 'playwright' -and $_.check -eq 'chromium' }).report.stats }
+                }
+                $expected = $holder[$property]
+                switch ($case) {
+                    missing { $holder.Remove($property) }
+                    null { $holder[$property] = $null }
+                    false { $holder[$property] = $false }
+                    true { $holder[$property] = $true }
+                    string { $holder[$property] = [string]$expected }
+                    float { $holder[$property] = [double]$expected }
+                    wrong { $holder[$property] = if ($expected -eq 0) { -1 } else { 0 } }
+                    valid { $holder[$property] = $expected }
+                }
+                [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $candidate -Depth 20))
+                $checked = Test-WebTemplateVerificationReport -ReportPath $reportPath -RepositoryRoot $root -ExpectedCommit $commit -ExpectedRunId 'fixture'
+                if ($case -eq 'valid') { $checked.IsValid | Should -BeTrue -Because "$field $case" }
+                else { $checked.IsValid | Should -BeFalse -Because "$field $case" }
             }
         }
         [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $report -Depth 20))

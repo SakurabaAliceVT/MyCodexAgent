@@ -24,9 +24,9 @@ function Import-TemplateIgnoreArtifact {
         if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Artifact files must be plain files.' }
     }
     $metadata = Get-Content -LiteralPath (Join-Path $artifact.FullName 'run.json') -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
-    if ($metadata.schemaVersion -ne 1 -or $metadata.targetCommit -cne $ExpectedCommit -or $metadata.runId -cne $RunId -or $metadata.runAttempt -ne $RunAttempt -or $metadata.job -cne 'template-ignore-consumer' -or $metadata.result -cne 'success' -or $metadata.validationStep -cne 'success') { throw 'Ignore artifact run metadata does not match a successful workflow.' }
+    if ((($metadata.schemaVersion -isnot [int] -and $metadata.schemaVersion -isnot [long]) -or $metadata.schemaVersion -ne 1) -or $metadata.targetCommit -cne $ExpectedCommit -or $metadata.runId -cne $RunId -or $metadata.runAttempt -ne $RunAttempt -or $metadata.job -cne 'template-ignore-consumer' -or $metadata.result -cne 'success' -or $metadata.validationStep -cne 'success') { throw 'Ignore artifact run metadata does not match a successful workflow.' }
     $report = Get-Content -LiteralPath (Join-Path $artifact.FullName 'ignore-evidence.json') -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
-    if ($report.schemaVersion -ne 1 -or $report.status -cne 'complete' -or $report.commit -cne $ExpectedCommit -or $report.runId -cne $RunId -or $report.runAttempt -ne $RunAttempt) { throw 'Ignore report identity mismatch.' }
+    if ((($report.schemaVersion -isnot [int] -and $report.schemaVersion -isnot [long]) -or $report.schemaVersion -ne 1) -or $report.status -cne 'complete' -or $report.commit -cne $ExpectedCommit -or $report.runId -cne $RunId -or $report.runAttempt -ne $RunAttempt) { throw 'Ignore report identity mismatch.' }
     $tsvPath = Join-Path $artifact.FullName 'results.tsv'
     $hash = (Get-FileHash -LiteralPath $tsvPath -Algorithm SHA256).Hash.ToLowerInvariant()
     $lines = @(Get-Content -LiteralPath $tsvPath -Encoding utf8)
@@ -48,6 +48,9 @@ function Import-TemplateIgnoreArtifact {
         $tool = if ($fields[1] -ceq 'git-check-ignore') { 'Git' } else { 'Docker Engine' }
         if ($row.commit -cne $ExpectedCommit -or $row.runId -cne $RunId -or $row.runAttempt -ne $RunAttempt -or $row.methodId -cne 'ignore-semantics' -or $row.method -cne $fields[1] -or $row.tool -cne $tool -or $row.toolVersion -cne $fields[2] -or $row.result -cne 'pass' -or $row.rawReport.path -cne 'results.tsv' -or $row.rawReport.sha256 -cne $hash) { throw 'Ignore report record does not match the raw TSV.' }
         $m = $row.metrics
+        foreach ($counter in @('ignoredPathsExpected','ignoredPathsObserved','retainedPathsExpected','retainedPathsObserved','unexpectedTrackedPaths')) {
+            if ($m[$counter] -isnot [int] -and $m[$counter] -isnot [long]) { throw 'Ignore report metrics do not match the raw TSV.' }
+        }
         if ($m.ignoredPathsExpected -ne [int]$fields[3] -or $m.ignoredPathsObserved -ne [int]$fields[4] -or $m.retainedPathsExpected -ne [int]$fields[5] -or $m.retainedPathsObserved -ne [int]$fields[6] -or $m.unexpectedTrackedPaths -ne 0) { throw 'Ignore report metrics do not match the raw TSV.' }
     }
 
@@ -91,7 +94,7 @@ function Import-DockerfileArtifact {
     # Normalize CRLF to LF for source identity across checkout platforms.
     $sourceText = [Text.Encoding]::UTF8.GetString($bytes).Replace("`r`n", "`n")
     $sourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($sourceText))).ToLowerInvariant()
-    if ($data.schemaVersion -ne 1 -or $data.path -cne $sourcePath -or $data.commit -cne $ExpectedCommit -or $data.runId -cne $RunId -or $data.runAttempt -ne $RunAttempt -or $data.sourceSha256 -cne $sourceHash -or (($data['buildExitCode'] -isnot [int] -and $data['buildExitCode'] -isnot [long]) -or $data['buildExitCode'] -ne 0) -or [string]::IsNullOrWhiteSpace($data.toolVersion)) { throw 'Dockerfile evidence identity or build mismatch.' }
+    if ((($data.schemaVersion -isnot [int] -and $data.schemaVersion -isnot [long]) -or $data.schemaVersion -ne 1) -or $data.path -cne $sourcePath -or $data.commit -cne $ExpectedCommit -or $data.runId -cne $RunId -or $data.runAttempt -ne $RunAttempt -or $data.sourceSha256 -cne $sourceHash -or (($data['buildExitCode'] -isnot [int] -and $data['buildExitCode'] -isnot [long]) -or $data['buildExitCode'] -ne 0) -or [string]::IsNullOrWhiteSpace($data.toolVersion)) { throw 'Dockerfile evidence identity or build mismatch.' }
     if ($data.assertions.Count -ne 2 -or $data.assertions['context/visible.txt'] -isnot [bool] -or -not $data.assertions['context/visible.txt'] -or $data.assertions['context/Dockerfile'] -isnot [bool] -or -not $data.assertions['context/Dockerfile']) { throw 'Dockerfile context assertions failed.' }
     $metrics = @{ syntaxParsePassed=1; consumerLoadPassed=1; consumerAssertionsPassed=2; consumerAssertionsFailed=0 }
     $relative = 'raw/dockerfile-consumer.json'
@@ -128,7 +131,7 @@ function Import-IgnoreSampleArtifact {
     $repository = Split-Path (Split-Path (Split-Path $ContractPath -Parent) -Parent) -Parent
     $text = [IO.File]::ReadAllText((Join-Path $repository $sourcePath)).Replace("`r`n", "`n")
     $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
-    if ($data.schemaVersion -ne 1 -or $data.path -cne $sourcePath -or $data.commit -cne $ExpectedCommit -or $data.runId -cne $RunId -or $data.runAttempt -ne $RunAttempt -or $data.sourceSha256 -cne $hash -or [string]::IsNullOrWhiteSpace($data.toolVersion)) { throw 'Ignore sample identity mismatch.' }
+    if ((($data.schemaVersion -isnot [int] -and $data.schemaVersion -isnot [long]) -or $data.schemaVersion -ne 1) -or $data.path -cne $sourcePath -or $data.commit -cne $ExpectedCommit -or $data.runId -cne $RunId -or $data.runAttempt -ne $RunAttempt -or $data.sourceSha256 -cne $hash -or [string]::IsNullOrWhiteSpace($data.toolVersion)) { throw 'Ignore sample identity mismatch.' }
     $dependencies = @('templates/frameworks/unity/gitignore.fragment','templates/frameworks/minecraftMod/gitignore.fragment')
     if ($null -eq $data.dependencySha256 -or $data.dependencySha256.Count -ne $dependencies.Count) { throw 'Ignore sample dependency identity mismatch.' }
     foreach ($dependency in $dependencies) {
@@ -201,7 +204,7 @@ function Merge-TemplateIgnoreEvidence {
     )
 
     $runKey = "$RunId-$RunAttempt"
-    if ($Report.schemaVersion -ne 1 -or $Report.commit -cne $ExpectedCommit -or $Report.runId -cne $runKey) { throw 'Local evidence identity mismatch.' }
+    if ((($Report.schemaVersion -isnot [int] -and $Report.schemaVersion -isnot [long]) -or $Report.schemaVersion -ne 1) -or $Report.commit -cne $ExpectedCommit -or $Report.runId -cne $runKey) { throw 'Local evidence identity mismatch.' }
     $imported = @(Import-TemplateIgnoreArtifact -ArtifactDirectory $ArtifactDirectory -EvidenceDirectory $EvidenceDirectory -ExpectedCommit $ExpectedCommit -RunId $RunId -RunAttempt $RunAttempt -ContractPath $ContractPath)
     $imported += @(Import-DockerfileArtifact -ArtifactDirectory $ArtifactDirectory -EvidenceDirectory $EvidenceDirectory -ExpectedCommit $ExpectedCommit -RunId $RunId -RunAttempt $RunAttempt -ContractPath $ContractPath)
     $imported += @(Import-IgnoreSampleArtifact -ArtifactDirectory $ArtifactDirectory -EvidenceDirectory $EvidenceDirectory -ExpectedCommit $ExpectedCommit -RunId $RunId -RunAttempt $RunAttempt -ContractPath $ContractPath)

@@ -185,7 +185,7 @@ function Get-TemplateConfigurationEvidence {
     }
     elseif ($RelativePath.Replace('\','/') -ceq 'templates/variables.json') {
         $catalog = Get-Content -LiteralPath $sourcePath -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable -ErrorAction Stop
-        if ($catalog.schemaVersion -ne 1 -or $catalog.variables -isnot [array] -or $catalog.variables.Count -eq 0) { throw 'Variable catalog has an invalid schema.' }
+        if ((($catalog.schemaVersion -isnot [int] -and $catalog.schemaVersion -isnot [long]) -or $catalog.schemaVersion -ne 1) -or $catalog.variables -isnot [array] -or $catalog.variables.Count -eq 0) { throw 'Variable catalog has an invalid schema.' }
         $values = @{}
         foreach ($variable in $catalog.variables) {
             if ($variable.name -notmatch '^[A-Za-z][A-Za-z0-9]*$' -or $values.ContainsKey([string]$variable.name) -or [string]::IsNullOrWhiteSpace([string]$variable.purpose)) { throw 'Variable catalog contains an invalid or duplicate entry.' }

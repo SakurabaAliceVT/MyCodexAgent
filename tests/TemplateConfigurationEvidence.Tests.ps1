@@ -378,6 +378,12 @@ Describe 'Configuration failure boundaries' {
         $dir = Join-Path $root 'templates'
         $null = New-Item -ItemType Directory -Path $dir -Force
         $file = Join-Path $dir 'variables.json'
+        foreach ($value in @('null','true','"1"','1.5')) {
+            [IO.File]::WriteAllText($file, "{`"schemaVersion`":$value,`"variables`":[]}")
+            { Get-TemplateConfigurationEvidence -RepositoryRoot $root -RelativePath 'templates/variables.json' -ScratchRoot $root } | Should -Throw
+        }
+        [IO.File]::WriteAllText($file, '{"variables":[]}')
+        { Get-TemplateConfigurationEvidence -RepositoryRoot $root -RelativePath 'templates/variables.json' -ScratchRoot $root } | Should -Throw
         [IO.File]::WriteAllText($file, '{"schemaVersion":2,"variables":[]}')
         { Get-TemplateConfigurationEvidence -RepositoryRoot $root -RelativePath 'templates/variables.json' -ScratchRoot $root } | Should -Throw '*invalid schema*'
         [IO.File]::WriteAllText($file, '{"schemaVersion":1,"variables":[{"name":"same","purpose":"one"},{"name":"same","purpose":"two"}]}')

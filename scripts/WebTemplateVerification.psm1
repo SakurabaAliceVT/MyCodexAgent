@@ -536,6 +536,11 @@ function Invoke-WebTemplateVerification {
     return [pscustomobject]@{ reportPath=$path; status=$report.status; checks=$report.checks; error=$report.error }
 }
 
+function Test-WebInteger {
+    param($Value)
+    return ($Value -is [int] -or $Value -is [long])
+}
+
 function Test-WebTemplateVerificationReport {
     <#
     .SYNOPSIS
@@ -555,7 +560,7 @@ function Test-WebTemplateVerificationReport {
             throw 'Expected commit or run identifier is invalid.'
         }
         $report = Get-Content -LiteralPath $ReportPath -Raw -Encoding utf8 -ErrorAction Stop | ConvertFrom-Json -AsHashtable -ErrorAction Stop
-        if ($report.schemaVersion -ne 1 -or $report.status -cne 'pass' -or
+        if (-not (Test-WebInteger $report['schemaVersion']) -or $report['schemaVersion'] -ne 1 -or $report.status -cne 'pass' -or
             $report.commit -cne $ExpectedCommit -or $report.runId -cne $ExpectedRunId -or $null -ne $report.error) {
             throw 'Web verification report identity or status is invalid.'
         }
@@ -573,6 +578,11 @@ function Test-WebTemplateVerificationReport {
             if ($check.passed -isnot [bool] -or -not $check.passed -or
                 ($check['exitCode'] -isnot [int] -and $check['exitCode'] -isnot [long]) -or $check['exitCode'] -ne 0) {
                 throw "Web check did not pass: $key"
+            }
+            if ($key -in @('javaScript/gitignore','typeScript/gitignore') -and
+                (-not (Test-WebInteger $check['ignoredExitCode']) -or $check['ignoredExitCode'] -ne 0 -or
+                -not (Test-WebInteger $check['retainedExitCode']) -or $check['retainedExitCode'] -ne 1)) {
+                throw "Invalid Git ignore evidence: $key"
             }
             if (@($check.templateFiles).Count -eq 0) { throw "Web check has no template files: $key" }
             $fileNames = @(Get-WebCheckFileName -Check $check.check)
@@ -614,7 +624,7 @@ function Test-WebTemplateVerificationReport {
             }
             if ($key -in @('javaScript/lint','typeScript/lint')) {
                 $expectedRule = if ($check.target -eq 'typeScript') { '@typescript-eslint/no-explicit-any' } else { 'no-var' }
-                if ($check.eslintProbe.ruleId -cne $expectedRule -or $check.eslintProbe.violations -lt 1 -or
+                if ($check.eslintProbe.ruleId -cne $expectedRule -or -not (Test-WebInteger $check.eslintProbe['violations']) -or $check.eslintProbe['violations'] -lt 1 -or
                     ($check.eslintProbe['exitCode'] -isnot [int] -and $check.eslintProbe['exitCode'] -isnot [long]) -or $check.eslintProbe['exitCode'] -ne 1) {
                     throw "Invalid ESLint configuration probe: $key"
                 }
@@ -643,7 +653,10 @@ function Test-WebTemplateVerificationReport {
             if ($key -in @('javaScript/jest-config-coverage','typeScript/jest-config-coverage')) {
                 $evidence = $check.coverageEvidence
                 $counts = @($evidence.coverage.s.Values)
-                if (@($check.templateFiles).Count -ne 1 -or
+                $integerFields = @('testsDiscovered','testsRun','testsPassed','testsFailed','coverageStatementsTotal','coverageStatementsCovered')
+                if (@($integerFields | Where-Object { -not (Test-WebInteger $evidence[$_]) }).Count -gt 0 -or
+                    @($counts | Where-Object { -not (Test-WebInteger $_) }).Count -gt 0 -or
+                    @($check.templateFiles).Count -ne 1 -or
                     $check.templateFiles[0].path -cne "templates/languages/$($check.target)/jest.config.cjs" -or
                     $evidence.testSuccess -isnot [bool] -or -not $evidence.testSuccess -or
                     $evidence.testsDiscovered -lt 1 -or $evidence.testsRun -ne $evidence.testsDiscovered -or
@@ -656,7 +669,10 @@ function Test-WebTemplateVerificationReport {
                 }
             }
             elseif ($key -in @('playwright/chromium','playwright/package-consumer')) {
-                if ($check.version -cne '1.66.0' -or $check.report.config.version -cne $check.version -or $check.testsPassed -le 0 -or
+                $stats = $check.report.stats
+                if (-not (Test-WebInteger $check['testsPassed']) -or
+                    @(@('expected','unexpected','flaky','skipped') | Where-Object { -not (Test-WebInteger $stats[$_]) }).Count -gt 0 -or
+                    $check.version -cne '1.66.0' -or $check.report.config.version -cne $check.version -or $check.testsPassed -le 0 -or
                     $check.report.stats.expected -ne $check.testsPassed -or $check.report.stats.unexpected -ne 0 -or
                     $check.report.stats.flaky -ne 0 -or $check.report.stats.skipped -ne 0) {
                     throw 'Playwright report does not contain successful browser tests.'
