@@ -157,10 +157,27 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
         with patch.object(smoke, "run", side_effect=consumer):
             smoke.cmake_source_coverage("c", self.directory)
         self.assertEqual(smoke.REPORT["cmakeSourceCoverage"]["statementsCovered"], 10)
-        self.assertEqual(smoke.REPORT["cmakeSourceCoverage"]["stagedSource"], source.resolve().as_posix())
+        self.assertEqual(smoke.REPORT["cmakeSourceCoverage"]["stagedSource"], source.as_posix())
         with patch.object(smoke, "run"):
             (self.directory / "cmake-config-trace.jsonl").write_text('{"version":{}}', encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "did not execute"):
+                smoke.cmake_source_coverage("c", self.directory)
+        other = self.directory / "other" / "CMakeLists.txt"
+        other.parent.mkdir()
+        other.write_text("project(fake)", encoding="utf-8")
+        def forged(root, *command, **options):
+            (root / "cmake-config-trace.jsonl").write_text(
+                json.dumps({"file": str(other), "line": 1, "cmd": "project"}), encoding="utf-8")
+        with patch.object(smoke, "run", side_effect=forged):
+            with self.assertRaisesRegex(RuntimeError, "differs from the staged file"):
+                smoke.cmake_source_coverage("c", self.directory)
+        def aliases(root, *command, **options):
+            (root / "cmake-config-trace.jsonl").write_text("\n".join([
+                json.dumps({"file": str(source), "line": 1, "cmd": "project"}),
+                json.dumps({"file": str(other), "line": 1, "cmd": "project"}),
+            ]), encoding="utf-8")
+        with patch.object(smoke, "run", side_effect=aliases), patch.object(smoke.os.path, "samefile", return_value=True):
+            with self.assertRaisesRegex(RuntimeError, "spelling is inconsistent"):
                 smoke.cmake_source_coverage("c", self.directory)
         templates = self.directory / "templates"
         source = templates / "c/CMakeLists.txt"

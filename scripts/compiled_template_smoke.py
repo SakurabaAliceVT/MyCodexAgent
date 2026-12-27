@@ -322,14 +322,25 @@ def cmake_source_coverage(language, directory):
     run(directory, "cmake", "--preset", "windows-msvc-x64", "-DCMAKE_EXE_LINKER_FLAGS=/PROFILE",
         f"--trace-source={staged}", "--trace-format=json-v1", f"--trace-redirect={trace}", record=False)
     records = [json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines()]
-    observed = {(entry["line"], entry["cmd"].lower()) for entry in records
-                if "cmd" in entry and Path(entry["file"]).resolve() == staged.resolve()}
+    commands = [entry for entry in records if "cmd" in entry]
+    trace_source = None
+    observed = set()
+    for entry in commands:
+        name = entry["file"]
+        if not isinstance(name, str) or not os.path.samefile(name, staged):
+            raise RuntimeError("CMake trace source differs from the staged file")
+        normalized = name.replace("\\", "/")
+        if trace_source is None:
+            trace_source = normalized
+        elif normalized != trace_source:
+            raise RuntimeError("CMake trace source spelling is inconsistent")
+        observed.add((entry["line"], entry["cmd"].lower()))
     if not all(item in observed for item in inventory.items()):
         raise RuntimeError("CMake trace did not execute every source command")
     REPORT["cmakeSourceCoverage"] = {"path": source.relative_to(ROOT).as_posix(),
         "sha256": hashlib.sha256(source.read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
         "statementsCovered": len(inventory), "statementsTotal": len(inventory),
-        "stagedSource": staged.resolve().as_posix()}
+        "stagedSource": trace_source}
 
 
 def cmake_warning_query(directory, build):
