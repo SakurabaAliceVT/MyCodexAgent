@@ -110,13 +110,18 @@ Describe 'Interpreted template artifact import' {
     It 'rejects a configuration probe that did not fail or used another command' {
         $file = Join-Path $root 'interpreted-template-12345-2-rust/report.json'
         $original = Get-Content $file -Raw
-        foreach ($mutation in @('success','different-command','no-diagnostic')) {
+        foreach ($mutation in @('success','different-command','no-diagnostic','argvScalar','argvEmpty','argvMerged','argvNested','argvBool')) {
             $data = $original | ConvertFrom-Json -AsHashtable
             $probe = $data.configurationChecks[0].invalidConfigProbe
             switch ($mutation) {
                 success { $probe.exitCode = 0 }
                 different-command { $probe.arguments = @('other') }
                 no-diagnostic { $probe.output = 'ok' }
+                argvScalar { $probe.arguments = ($probe.arguments -join ' ') }
+                argvEmpty { $probe.arguments = @() }
+                argvMerged { $probe.arguments = @(($probe.arguments -join ' ')) }
+                argvNested { $probe.arguments = @(,@('nested')) }
+                argvBool { $probe.arguments = @($true) }
             }
             $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
             { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw '*negative control failed*'
@@ -267,7 +272,7 @@ Describe 'Interpreted template artifact import' {
     It 'rejects identity, applied path and command mutations' {
         $file = Join-Path $root 'interpreted-template-12345-2-lua/report.json'
         $original = Get-Content $file -Raw
-        foreach ($mutation in @('identity','path','failed','nullExit','boolExit','stringExit','floatExit','missingExit','duplicateRaw','unsafeRaw','missingRaw','numericAttempt','booleanAttempt','nullAttempt','missingAttempt','invalidVersion','invalidAppliedType')) {
+        foreach ($mutation in @('identity','path','failed','nullExit','boolExit','stringExit','floatExit','missingExit','duplicateRaw','unsafeRaw','missingRaw','numericAttempt','booleanAttempt','nullAttempt','missingAttempt','invalidVersion','invalidAppliedType','argvScalar','argvEmpty','argvNested','argvBool','argvMerged','argvExtra')) {
             $data = $original | ConvertFrom-Json -AsHashtable
             switch ($mutation) {
                 identity { $data.status = 'failed' }
@@ -277,6 +282,12 @@ Describe 'Interpreted template artifact import' {
                 missingAttempt { $data.Remove('runAttempt') }
                 invalidVersion { $data.toolVersion = 1 }
                 invalidAppliedType { $data.appliedTemplates[0] = @($data.appliedTemplates[0]) }
+                argvScalar { $data.commands[0].arguments = ($data.commands[0].arguments -join ' ') }
+                argvEmpty { $data.commands[0].arguments = @() }
+                argvNested { $data.commands[0].arguments = @(,@('invalid')) }
+                argvBool { $data.commands[0].arguments = @($true) }
+                argvMerged { $data.commands[0].arguments = @(($data.commands[0].arguments -join ' ')) }
+                argvExtra { $data.commands[0].arguments += '--unexpected' }
                 path { $data.appliedTemplates[0] = 'templates/languages/lua/other' }
                 failed { $data.commands[0].exitCode = 1 }
                 nullExit { $data.commands[0].exitCode = $null }

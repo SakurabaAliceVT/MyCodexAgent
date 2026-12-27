@@ -59,13 +59,23 @@ function Merge-InterpretedTemplateEvidence {
         if ($applied.Count -ne $expected.Count -or @(Compare-Object $expected $applied -CaseSensitive).Count -ne 0) { throw "Interpreted applied template mismatch: $language" }
         $commands = @($consumer.commands)
         if ($commands.Count -eq 0 -or @($commands | Where-Object { ($_['exitCode'] -isnot [int] -and $_['exitCode'] -isnot [long]) -or $_['exitCode'] -ne 0 }).Count -gt 0) { throw "Failed interpreted command: $language" }
-        $commandStrings = @($commands | ForEach-Object { $_.arguments -join ' ' })
+        foreach ($command in $commands) {
+            if ($command.arguments -isnot [array] -or $command.arguments.Count -eq 0) { throw "Invalid interpreted command arguments: $language" }
+            foreach ($argument in $command.arguments) { if ($argument -isnot [string] -or $argument.Contains([char]0)) { throw "Invalid interpreted command arguments: $language" } }
+        }
+        $commandStrings = @($commands | ForEach-Object { $_.arguments -join [char]0 })
         foreach ($required in $requiredCommands[$language]) {
-            if (@($commandStrings | Where-Object { $_.EndsWith($required, [StringComparison]::Ordinal) -or $_.Contains($required) }).Count -lt 1) { throw "Required interpreted command missing: $language/$required" }
+            $requiredTokens = ($required -split ' ') -join [char]0
+            $matchingCommands = @(if ($language -in @('go','rust','lua','shellScript')) {
+                @($commandStrings | Where-Object { $_ -ceq $requiredTokens })
+            } else {
+                @($commandStrings | Where-Object { $_ -ceq $requiredTokens -or $_.EndsWith(([char]0 + $requiredTokens), [StringComparison]::Ordinal) -or $_.StartsWith(($requiredTokens + [char]0), [StringComparison]::Ordinal) -or $_.Contains(([char]0 + $requiredTokens + [char]0)) })
+            })
+            if ($matchingCommands.Count -lt 1) { throw "Required interpreted command missing: $language/$required" }
         }
         if ($language -eq 'sql') {
             foreach ($operation in @('migrate','validate','info')) {
-                if (@($commandStrings | Where-Object { $_ -like "flyway * $operation" }).Count -ne 1) { throw "Missing Flyway operation: $operation" }
+                if (@($commands | Where-Object { $_.arguments.Count -ge 2 -and $_.arguments[0] -ceq 'flyway' -and $_.arguments[-1] -ceq $operation }).Count -ne 1) { throw "Missing Flyway operation: $operation" }
             }
         }
         $rawReports = @($consumer.rawReports)
@@ -131,7 +141,7 @@ function Merge-InterpretedTemplateEvidence {
                 if ($checks.Count -ne 1 -or $checks[0].sha256 -cnotin @($sourceHash, (Get-FileHash -LiteralPath (Join-Path ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))) $path) -Algorithm SHA256).Hash.ToLowerInvariant())) { throw "Script coverage source mismatch: $path" }
                 $index = $checks[0].commandIndex
                 if (($index -isnot [int] -and $index -isnot [long]) -or $index -lt 0 -or $index -ge $commands.Count -or
-                    ($commands[$index].arguments -join ' ') -cnotlike "*-File verify-coverage.ps1 -Language $language -TestPath *InterpretedCoverage.Tests.ps1") {
+                    (($commands[$index].arguments.Count -ne 8) -or (($commands[$index].arguments[0..6] -join [char]0) -cne (@('pwsh','-NoProfile','-File','verify-coverage.ps1','-Language',$language,'-TestPath') -join [char]0)) -or [IO.Path]::GetFileName($commands[$index].arguments[7]) -cne 'InterpretedCoverage.Tests.ps1')) {
                     throw "Script coverage command mismatch: $path"
                 }
                 $coverage = [xml](Get-Content (Join-Path $directory 'coverage.xml') -Raw)
@@ -184,13 +194,13 @@ function Merge-InterpretedTemplateEvidence {
             if ($check.sha256 -cnotin @($sourceHash, (Get-FileHash -LiteralPath (Join-Path $repositoryRoot $path) -Algorithm SHA256).Hash.ToLowerInvariant()) -or $check.syntaxParsed -isnot [bool] -or -not $check.syntaxParsed -or
                 (($check['assertionsPassed'] -isnot [int] -and $check['assertionsPassed'] -isnot [long]) -or $check['assertionsPassed'] -ne 1) -or ($index -isnot [int] -and $index -isnot [long]) -or
                 $index -lt 0 -or $index -ge $commands.Count -or $commands[$index].exitCode -ne 0 -or
-                ($language -cne 'shellScript' -and ($commands[$index].arguments -join ' ') -cnotlike "*$([IO.Path]::GetFileName($path))*") -or
+                ($language -cne 'shellScript' -and @($commands[$index].arguments | Where-Object { $_ -ceq [IO.Path]::GetFileName($path) -or $_.EndsWith(('/' + [IO.Path]::GetFileName($path)), [StringComparison]::Ordinal) -or $_.EndsWith(('=' + [IO.Path]::GetFileName($path)), [StringComparison]::Ordinal) }).Count -eq 0) -or
                 ($language -ceq 'shellScript' -and ($path -cne 'templates/languages/shellScript/.shellcheckrc' -or
-                    ($commands[$index].arguments -join ' ') -cne 'shellcheck -x sample.sh test.sh'))) {
+                    ($commands[$index].arguments -join [char]0) -cne (@('shellcheck','-x','sample.sh','test.sh') -join [char]0)))) {
                 throw "Interpreted configuration check does not match its source and consumer: $path"
             }
             $probe = $check.invalidConfigProbe
-            if (-not $probe -or ($probe.exitCode -isnot [int] -and $probe.exitCode -isnot [long]) -or $probe.exitCode -le 0 -or
+            if (-not $probe -or $probe.arguments -isnot [array] -or @($probe.arguments | Where-Object { $_ -isnot [string] -or $_.Contains([char]0) }).Count -gt 0 -or ($probe.exitCode -isnot [int] -and $probe.exitCode -isnot [long]) -or $probe.exitCode -le 0 -or
                 (@($probe.arguments) -join [char]0) -cne (@($commands[$index].arguments) -join [char]0) -or
                 [string]$probe.output -notmatch '(?i)error|invalid|failed|parse|unknown|unsupported') {
                 throw "Interpreted configuration negative control failed: $path"

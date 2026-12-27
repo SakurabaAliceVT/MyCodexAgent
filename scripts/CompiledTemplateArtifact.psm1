@@ -1,5 +1,14 @@
 Set-StrictMode -Version Latest
 
+function Test-CompiledArgv {
+    param($Arguments, [string]$Expected = '')
+    if ($Arguments -isnot [array] -or $Arguments.Count -eq 0) { return $false }
+    foreach ($argument in $Arguments) { if ($argument -isnot [string] -or $argument.Contains([char]0)) { return $false } }
+    if ($Expected -ceq '') { return $true }
+    return (($Arguments -join [char]0) -ceq (($Expected -split ' ') -join [char]0))
+}
+
+
 function Get-CompiledConsumerCoverage {
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Tool, [string]$SourceFile)
     $xml = [xml](Get-Content -LiteralPath $Path -Raw -Encoding utf8)
@@ -62,8 +71,8 @@ function Get-CompiledFixtureMetric {
         if ($control -isnot [System.Collections.IDictionary] -or $control['path'] -isnot [string] -or $control['sha256'] -isnot [string] -or $control['alteredSha256'] -isnot [string] -or $control.path -cne $Path -or $control.sha256 -cne $sourceHash -or $control.alteredSha256 -cne $alteredHash -or
             (($control['positiveExitCode'] -isnot [int] -and $control['positiveExitCode'] -isnot [long]) -or $control['positiveExitCode'] -ne 0) -or $control['positiveOutput'] -isnot [string] -or $control.positiveOutput -cne 'CSharp consumer assertion passed.' -or
             (($control['negativeBuildExitCode'] -isnot [int] -and $control['negativeBuildExitCode'] -isnot [long]) -or $control['negativeBuildExitCode'] -ne 0) -or (($control['negativeExitCode'] -isnot [int] -and $control['negativeExitCode'] -isnot [long]) -or $control['negativeExitCode'] -ne 1) -or
-            ($control.negativeArguments -join ' ') -cne 'dotnet run --no-build --project SampleApp/VerificationSample.csproj') { throw 'Invalid .NET fixture control.' }
-        if (@($Commands | Where-Object { ($_ -join ' ') -ceq 'dotnet run --project SampleApp/VerificationSample.csproj' }).Count -ne 1 -or
+            -not (Test-CompiledArgv $control.negativeArguments 'dotnet run --no-build --project SampleApp/VerificationSample.csproj')) { throw 'Invalid .NET fixture control.' }
+        if (@($Commands | Where-Object { (Test-CompiledArgv $_ 'dotnet run --project SampleApp/VerificationSample.csproj') }).Count -ne 1 -or
             $text -notmatch 'if\s*\(Add\(20,\s*22\)\s*!=\s*42\)' -or $text -notmatch 'return\s+1;' -or $text -notmatch 'return\s+0;') { throw 'Missing .NET fixture execution or assertion.' }
         $assertions = 1
     }
@@ -184,7 +193,7 @@ function Get-CompiledConfigurationMetric {
     $bytes = [IO.File]::ReadAllBytes((Join-Path (Split-Path -Parent $PSScriptRoot) $Path))
     $normalized = [Text.Encoding]::UTF8.GetBytes([Text.Encoding]::UTF8.GetString($bytes).Replace("`r`n", "`n"))
     $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($normalized)).ToLowerInvariant()
-    if ($probe -isnot [System.Collections.IDictionary] -or $probe['path'] -isnot [string] -or $probe['sha256'] -isnot [string] -or $probe['stagedPath'] -isnot [string] -or $probe.sha256 -cne $hash -or $probe.stagedPath -cne $staged -or ($probe.arguments -join ' ') -cne $command -or
+    if ($probe -isnot [System.Collections.IDictionary] -or $probe['path'] -isnot [string] -or $probe['sha256'] -isnot [string] -or $probe['stagedPath'] -isnot [string] -or $probe.sha256 -cne $hash -or $probe.stagedPath -cne $staged -or -not (Test-CompiledArgv $probe.arguments $command) -or
         $null -eq $probe['positiveExitCode'] -or (($probe['positiveExitCode'] -isnot [int] -and $probe['positiveExitCode'] -isnot [long]) -or $probe['positiveExitCode'] -ne 0) -or
         $null -eq $probe['negativeExitCode'] -or (($probe['negativeExitCode'] -isnot [int] -and $probe['negativeExitCode'] -isnot [long]) -or $probe['negativeExitCode'] -eq 0) -or
         [string]::IsNullOrWhiteSpace([string]$probe.diagnostic) -or
@@ -233,7 +242,7 @@ function Assert-CompiledJvmNegativeControl {
         if (-not $expected.ContainsKey($name) -or $seen.ContainsKey($name) -or
             (($control['exitCode'] -isnot [int] -and $control['exitCode'] -isnot [long]) -or $control['exitCode'] -ne 1) -or $control.staleDataSeeded -isnot [bool] -or
             $control.staleDataSeeded -ne ($name -eq 'skipped-tests-with-stale-data') -or
-            (@($control.arguments) -join ' ') -cne $expected[$name] -or
+            -not (Test-CompiledArgv $control.arguments $expected[$name]) -or
             -not ([string]$control.diagnostic).Contains($diagnostics[$name])) {
             throw 'Invalid JVM negative control evidence.'
         }
@@ -287,29 +296,30 @@ function Merge-CompiledTemplateEvidence {
         if ($consumer.commit -cne $ExpectedCommit -or $consumer.runId -cne $RunId -or [string]$consumer.runAttempt -cne [string]$RunAttempt -or $consumer.language -cne $language -or $consumer.tool -cne $tool -or $consumer.source -cne $source -or $consumer.status -cne 'passed' -or [string]::IsNullOrWhiteSpace([string]$consumer.toolVersion) -or @($consumer.commands).Count -lt 1) { throw "Compiled report identity or execution failed: $key" }
         $executions = @($consumer.commands)
         if (@($executions | Where-Object { $_['exitCode'] -isnot [int] -and $_['exitCode'] -isnot [long] }).Count -gt 0) { throw "Compiled report identity or execution failed: $key" }
+        foreach ($item in $executions) { if (-not (Test-CompiledArgv $item.arguments)) { throw "Invalid compiled command arguments: $key" } }
         for ($index = 0; $index -lt $executions.Count; $index++) {
             $execution = $executions[$index]
             if ($execution.exitCode -eq 0) { continue }
             $diagnostic = [string]$execution.failureDiagnostic
-            if ($tool -ceq 'gradle' -and ($execution.arguments -join ' ') -ceq 'gradle --no-daemon check' -and
+            if ($tool -ceq 'gradle' -and (Test-CompiledArgv $execution.arguments 'gradle --no-daemon check') -and
                 $execution.failureReason -ceq 'gradle-central-http-429' -and
                 $diagnostic -match '\bstatus(?: code)?\s*:?\s*429\b|\bHTTP(?:/\d(?:\.\d)?)?\s+429\b|\b429\s+Too Many Requests\b' -and
                 $diagnostic -match 'https://repo\.maven\.apache\.org/maven2/' -and $index + 1 -lt $executions.Count -and
-                ($executions[$index + 1].arguments -join ' ') -ceq 'gradle --no-daemon --init-script isolated-gradle-mirror.init.gradle check' -and
+                (Test-CompiledArgv $executions[$index + 1].arguments 'gradle --no-daemon --init-script isolated-gradle-mirror.init.gradle check') -and
                 $executions[$index + 1].exitCode -eq 0) { continue }
             $isThrottled = $diagnostic -match '(\bstatus(?: code)?\s*:?\s*429\b|\bHTTP(?:/\d(?:\.\d)?)?\s+429\b|\b429\s+Too Many Requests\b)' -and $diagnostic -match 'repo\.maven\.apache\.org|central|https://repo1\.maven\.org/maven2/'
-            if ($tool -ceq 'maven' -and $index -gt 0 -and ($execution.arguments -join ' ') -ceq 'mvn -B -s isolated-maven-settings.xml verify' -and
+            if ($tool -ceq 'maven' -and $index -gt 0 -and (Test-CompiledArgv $execution.arguments 'mvn -B -s isolated-maven-settings.xml verify') -and
                 $execution.failureReason -ceq 'maven-alternate-http-429' -and $isThrottled -and $diagnostic -match 'central-alternate|https://repo1\.maven\.org/maven2/' -and
-                ($executions[$index - 1].arguments -join ' ') -ceq 'mvn -B verify' -and $executions[$index - 1].exitCode -ne 0 -and
-                $index + 1 -lt $executions.Count -and ($executions[$index + 1].arguments -join ' ') -ceq 'mvn -B -s isolated-maven-settings.xml verify' -and
+                (Test-CompiledArgv $executions[$index - 1].arguments 'mvn -B verify') -and $executions[$index - 1].exitCode -ne 0 -and
+                $index + 1 -lt $executions.Count -and (Test-CompiledArgv $executions[$index + 1].arguments 'mvn -B -s isolated-maven-settings.xml verify') -and
                 $executions[$index + 1].exitCode -eq 0) { continue }
-            if ($tool -cne 'maven' -or ($execution.arguments -join ' ') -cne 'mvn -B verify' -or
+            if ($tool -cne 'maven' -or (-not (Test-CompiledArgv $execution.arguments 'mvn -B verify')) -or
                 $execution.failureReason -cne 'maven-central-http-429' -or -not $isThrottled -or
                 $index + 1 -ge $executions.Count -or
-                ($executions[$index + 1].arguments -join ' ') -cne 'mvn -B -s isolated-maven-settings.xml verify' -or
+                (-not (Test-CompiledArgv $executions[$index + 1].arguments 'mvn -B -s isolated-maven-settings.xml verify')) -or
                 ($executions[$index + 1].exitCode -ne 0 -and ($index + 2 -ge $executions.Count -or
                     $executions[$index + 1].failureReason -cne 'maven-alternate-http-429' -or
-                    ($executions[$index + 2].arguments -join ' ') -cne 'mvn -B -s isolated-maven-settings.xml verify' -or $executions[$index + 2].exitCode -ne 0))) { throw "Compiled report identity or execution failed: $key" }
+                    (-not (Test-CompiledArgv $executions[$index + 2].arguments 'mvn -B -s isolated-maven-settings.xml verify')) -or $executions[$index + 2].exitCode -ne 0))) { throw "Compiled report identity or execution failed: $key" }
         }
         $applied = @($consumer.appliedTemplates)
         if (@($applied | Where-Object { $_ -isnot [string] }).Count -gt 0) { throw 'Invalid applied template path type.' }
@@ -377,7 +387,7 @@ function Merge-CompiledTemplateEvidence {
             }
             if ((Get-FileHash -LiteralPath $rawPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $raw.sha256) { throw "Raw compiled report hash mismatch: $key" }
         }
-        $gradleMirror = @($executions | Where-Object { ($_.arguments -join ' ') -ceq 'gradle --no-daemon --init-script isolated-gradle-mirror.init.gradle check' -and $_.exitCode -eq 0 }).Count -gt 0
+        $gradleMirror = @($executions | Where-Object { (Test-CompiledArgv $_.arguments 'gradle --no-daemon --init-script isolated-gradle-mirror.init.gradle check') -and $_.exitCode -eq 0 }).Count -gt 0
         if ($gradleMirror) {
             $init = @($rawReports | Where-Object path -CEQ 'isolated-gradle-mirror.init.gradle')
             if ($init.Count -ne 1) { throw 'Missing Gradle mirror initialization evidence.' }
@@ -400,9 +410,9 @@ function Merge-CompiledTemplateEvidence {
             $coverageRoot = $coverageXml.DocumentElement
             if ([int]$coverageRoot.GetAttribute('lines-valid') -lt 1 -or [int]$coverageRoot.GetAttribute('lines-covered') -ne [int]$coverageRoot.GetAttribute('lines-valid')) { throw 'Incomplete .NET coverage report.' }
             $commands = @($consumer.commands | ForEach-Object { ,@($_.arguments) })
-            if (@($commands | Where-Object { ($_ -join ' ') -ceq 'dotnet test Tests/Sample.Tests.csproj --configuration Debug --logger trx;LogFileName=results.trx' }).Count -ne 1) { throw 'Required .NET test/build command missing.' }
+            if (@($commands | Where-Object { (Test-CompiledArgv $_ 'dotnet test Tests/Sample.Tests.csproj --configuration Debug --logger trx;LogFileName=results.trx') }).Count -ne 1) { throw 'Required .NET test/build command missing.' }
             $formatProject = if ($source -eq 'sample') { 'SampleApp/VerificationSample.csproj' } else { 'Library/Library.csproj' }
-            if (@($commands | Where-Object { ($_ -join ' ') -ceq "dotnet format whitespace $formatProject --verify-no-changes" }).Count -ne 1) { throw 'Required .NET formatting verification missing.' }
+            if (@($commands | Where-Object { (Test-CompiledArgv $_ "dotnet format whitespace $formatProject --verify-no-changes") }).Count -ne 1) { throw 'Required .NET formatting verification missing.' }
         }
         else {
             $testPaths = @($rawReports | Where-Object { $_.path -match '(^|/)(Test|TEST-[^/]+)\.xml$' })
@@ -420,9 +430,9 @@ function Merge-CompiledTemplateEvidence {
             if ($null -eq $consumer.metrics.testsExecuted -or $consumer.metrics.testsExecuted -ne $testCount -or $testCount -lt 1) { throw "Compiled test count does not match XML: $key" }
             $commands = @($consumer.commands | ForEach-Object { ,@($_.arguments) })
             if ($tool -eq 'cmake') {
-                $configure = @($commands | Where-Object { ($_ -join ' ') -ceq 'cmake --preset windows-msvc-x64 -DCMAKE_EXE_LINKER_FLAGS=/PROFILE' }).Count
-                $build = @($commands | Where-Object { ($_ -join ' ') -ceq 'cmake --build --preset windows-msvc-x64-debug' }).Count
-                $test = @($commands | Where-Object { ($_ -join ' ') -like 'ctest --preset windows-msvc-x64-debug *' }).Count
+                $configure = @($commands | Where-Object { (Test-CompiledArgv $_ 'cmake --preset windows-msvc-x64 -DCMAKE_EXE_LINKER_FLAGS=/PROFILE') }).Count
+                $build = @($commands | Where-Object { (Test-CompiledArgv $_ 'cmake --build --preset windows-msvc-x64-debug') }).Count
+                $test = @($commands | Where-Object { $_.Count -eq 6 -and $_[0] -ceq 'ctest' -and $_[1] -ceq '--preset' -and $_[2] -ceq 'windows-msvc-x64-debug' -and $_[3] -ceq '--output-junit' -and [IO.Path]::GetFileName($_[4]) -ceq 'Test.xml' -and $_[5] -ceq '--no-tests=error' }).Count
                 if ($configure -ne 1 -or $build -ne 1 -or $test -ne 1) { throw "Required MSVC configure/build/test commands missing: $key" }
                 $instrument = @($commands | Where-Object { $_.Count -eq 3 -and [IO.Path]::GetFileName($_[0]) -ceq 'Microsoft.CodeCoverage.Console.exe' -and $_[1] -ceq 'instrument' })
                 $collect = @($commands | Where-Object { $_.Count -eq 7 -and [IO.Path]::GetFileName($_[0]) -ceq 'Microsoft.CodeCoverage.Console.exe' -and $_[1] -ceq 'collect' })
@@ -434,18 +444,18 @@ function Merge-CompiledTemplateEvidence {
                     $collect[0][4] -cne '--output-format' -or $collect[0][5] -cne 'cobertura') { throw "Required native coverage commands missing: $key" }
             }
             elseif ($tool -eq 'maven') {
-                $check = @($commands | Where-Object { ($_ -join ' ') -ceq 'mvn -B verify' }).Count
+                $check = @($commands | Where-Object { (Test-CompiledArgv $_ 'mvn -B verify') }).Count
                 if ($check -ne 1) { throw "Required Maven verify command missing: $key" }
             }
             else {
-                $check = @($commands | Where-Object { ($_ -join ' ') -ceq 'gradle --no-daemon check' }).Count
+                $check = @($commands | Where-Object { (Test-CompiledArgv $_ 'gradle --no-daemon check') }).Count
                 if ($check -ne 1) { throw "Required Gradle check command missing: $key" }
             }
         }
         $negativeReports = @($rawReports | Where-Object path -CEQ 'compiled-jvm-negative-controls.json')
         if ($language -in @('java','kotlin') -and $source -eq 'template') {
             if ($negativeReports.Count -ne 1) { throw "Missing JVM negative controls: $key" }
-            $mavenMirror = @($executions | Where-Object { ($_.arguments -join ' ') -ceq 'mvn -B -s isolated-maven-settings.xml verify' -and $_.exitCode -eq 0 }).Count -gt 0
+            $mavenMirror = @($executions | Where-Object { (Test-CompiledArgv $_.arguments 'mvn -B -s isolated-maven-settings.xml verify') -and $_.exitCode -eq 0 }).Count -gt 0
             $mirror = if ($tool -eq 'maven') { $mavenMirror } else { $gradleMirror }
             Assert-CompiledJvmNegativeControl -Path (Join-Path $directory $negativeReports[0].path) -Tool $tool -Language $language -Mirror $mirror
         } elseif ($negativeReports.Count -ne 0) { throw "Unexpected JVM negative controls: $key" }
@@ -475,7 +485,7 @@ function Merge-CompiledTemplateEvidence {
                     'org.codehaus.plexus:plexus-utils'='3.6.1'; 'commons-io:commons-io'='2.14.0';
                     'org.apache.commons:commons-lang3'='3.18.0' }
             }
-            if ((($security['exitCode'] -isnot [int] -and $security['exitCode'] -isnot [long]) -or $security['exitCode'] -ne 0) -or (@($security.arguments) -join ' ') -cne $securityCommand -or
+            if ((($security['exitCode'] -isnot [int] -and $security['exitCode'] -isnot [long]) -or $security['exitCode'] -ne 0) -or -not (Test-CompiledArgv $security.arguments $securityCommand) -or
                 $security.realms -isnot [System.Collections.IDictionary] -or $security.realms.Count -ne $expectedRealms.Count) {
                 throw "Invalid Maven plugin security evidence: $key"
             }
@@ -499,7 +509,7 @@ function Merge-CompiledTemplateEvidence {
                 'target/classes/org/mycodexagent/verification/MixedJava.class',
                 'target/test-classes/org/mycodexagent/verification/MixedKotlinTest.class',
                 'target/test-classes/org/mycodexagent/verification/MixedJavaTest.class')
-            if ((($mixed['exitCode'] -isnot [int] -and $mixed['exitCode'] -isnot [long]) -or $mixed['exitCode'] -ne 0) -or (@($mixed.arguments) -join ' ') -cne $base -or
+            if ((($mixed['exitCode'] -isnot [int] -and $mixed['exitCode'] -isnot [long]) -or $mixed['exitCode'] -ne 0) -or -not (Test-CompiledArgv $mixed.arguments $base) -or
                 (Compare-Object -ReferenceObject $classes -DifferenceObject @($mixed.classes) -CaseSensitive)) {
                 throw "Invalid mixed JVM source control: $key"
             }
@@ -613,7 +623,7 @@ function Merge-CompiledTemplateEvidence {
                 $metrics = if ($path -ceq $verifiedPreset) {
                     [ordered]@{ syntaxParsePassed=1; consumerLoadPassed=1; consumerAssertionsPassed=4; consumerAssertionsFailed=0 }
                 } else {
-                    $mavenMirror = @($executions | Where-Object { ($_.arguments -join ' ') -ceq 'mvn -B -s isolated-maven-settings.xml verify' -and $_.exitCode -eq 0 }).Count -gt 0
+                    $mavenMirror = @($executions | Where-Object { (Test-CompiledArgv $_.arguments 'mvn -B -s isolated-maven-settings.xml verify') -and $_.exitCode -eq 0 }).Count -gt 0
                     Get-CompiledConfigurationMetric -Path $path -Language $language -Tool $tool -Probes $configProbes -MavenMirror $mavenMirror -GradleMirror $gradleMirror
                 }
                 if (-not $metrics) { $unverified += $path; continue }

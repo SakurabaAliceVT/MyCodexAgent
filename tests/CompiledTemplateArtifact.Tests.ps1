@@ -432,13 +432,15 @@ Describe 'Compiled template artifact import' {
         $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
         $negativeFile = Join-Path $dir 'compiled-jvm-negative-controls.json'
         $original = Get-Content $negativeFile -Raw
-        foreach ($mutation in @('missing','duplicate','success','wrongCommand','wrongDiagnostic','wrongSeed')) {
+        foreach ($mutation in @('missing','duplicate','success','wrongCommand','argvScalar','argvMerged','wrongDiagnostic','wrongSeed')) {
             $controls = @($original | ConvertFrom-Json -AsHashtable)
             switch ($mutation) {
                 missing { $controls = @($controls | Select-Object -Skip 1) }
                 duplicate { $controls[1].name = $controls[0].name }
                 success { $controls[0].exitCode = 0 }
                 wrongCommand { $controls[0].arguments = @('mvn','-B','verify') }
+                argvScalar { $controls[0].arguments = ($controls[0].arguments -join ' ') }
+                argvMerged { $controls[0].arguments = @(($controls[0].arguments -join ' ')) }
                 wrongDiagnostic { $controls[0].diagnostic = 'Unrelated failure' }
                 wrongSeed { $controls[0].staleDataSeeded = $false }
             }
@@ -481,11 +483,13 @@ Describe 'Compiled template artifact import' {
         $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
         $mixedFile = Join-Path $dir 'compiled-jvm-mixed-sources.json'
         $original = Get-Content $mixedFile -Raw
-        foreach ($mutation in @('exit','command','class')) {
+        foreach ($mutation in @('exit','command','argvScalar','argvMerged','class')) {
             $mixed = $original | ConvertFrom-Json -AsHashtable
             switch ($mutation) {
                 exit { $mixed.exitCode = 1 }
                 command { $mixed.arguments = @('mvn','-B','compile') }
+                argvScalar { $mixed.arguments = ($mixed.arguments -join ' ') }
+                argvMerged { $mixed.arguments = @(($mixed.arguments -join ' ')) }
                 class { $mixed.classes = @($mixed.classes | Select-Object -Skip 1) }
             }
             [IO.File]::WriteAllText($mixedFile, (ConvertTo-Json -InputObject $mixed -Depth 8))
@@ -613,7 +617,7 @@ Describe 'Compiled template artifact import' {
         $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
         $securityFile = Join-Path $dir 'maven-plugin-security.json'
         $original = Get-Content $securityFile -Raw
-        foreach ($mutation in @('exit','exitNull','exitBool','exitString','exitFloat','exitMissing','command','realms','missingRealm','version','versionArray')) {
+        foreach ($mutation in @('exit','exitNull','exitBool','exitString','exitFloat','exitMissing','command','realms','missingRealm','version','versionArray','argvScalar','argvEmpty','argvMerged','argvNested','argvBool')) {
             $security = $original | ConvertFrom-Json -AsHashtable
             switch ($mutation) {
                 exit { $security.exitCode = 1 }
@@ -623,6 +627,11 @@ Describe 'Compiled template artifact import' {
                 exitFloat { $security.exitCode = 0.5 }
                 exitMissing { $security.Remove('exitCode') }
                 command { $security.arguments = @('mvn','-B','verify') }
+                argvScalar { $security.arguments = 'mvn -X -B clean verify' }
+                argvEmpty { $security.arguments = @() }
+                argvMerged { $security.arguments = @('mvn -X','-B','clean','verify') }
+                argvNested { $security.arguments = @(,@('mvn','-X','-B','clean','verify')) }
+                argvBool { $security.arguments = @($true) }
                 realms { $security.realms = 'invalid' }
                 missingRealm { $security.realms['com.github.ozsie:detekt-maven-plugin'] = @{} }
                 version { $security.realms['com.github.ozsie:detekt-maven-plugin']['org.codehaus.plexus:plexus-utils'] = '3.5.1' }
@@ -752,7 +761,7 @@ Describe 'Compiled template artifact import' {
     It 'rejects invalid report identity, empty raw data and unsafe references' {
         $file = Join-Path $root 'compiled-template-12345-2-c-cmake-template/report.json'
         $original = Get-Content $file -Raw
-        foreach ($mutation in @('identity','empty','duplicate','unsafe','failedCommand','nullExit','boolExit','stringExit','floatExit','missingExit','emptyApplied','numericAttempt','booleanAttempt','nullAttempt','missingAttempt','invalidVersion','invalidAppliedType','invalidCount','invalidRawType')) {
+        foreach ($mutation in @('identity','empty','duplicate','unsafe','failedCommand','nullExit','boolExit','stringExit','floatExit','missingExit','emptyApplied','numericAttempt','booleanAttempt','nullAttempt','missingAttempt','invalidVersion','invalidAppliedType','argvScalar','argvEmpty','argvNested','argvBool','argvMerged','invalidCount','invalidRawType')) {
             $data = $original | ConvertFrom-Json -AsHashtable
             switch ($mutation) {
                 identity { $data.runAttempt = '3' }
@@ -762,6 +771,11 @@ Describe 'Compiled template artifact import' {
                 missingAttempt { $data.Remove('runAttempt') }
                 invalidVersion { $data.toolVersion = 1 }
                 invalidAppliedType { $data.appliedTemplates[0] = @($data.appliedTemplates[0]) }
+                argvScalar { $data.commands[0].arguments = ($data.commands[0].arguments -join ' ') }
+                argvEmpty { $data.commands[0].arguments = @() }
+                argvNested { $data.commands[0].arguments = @(,@('invalid')) }
+                argvBool { $data.commands[0].arguments = @($true) }
+                argvMerged { $data.commands[0].arguments = @(($data.commands[0].arguments -join ' ')) }
                 invalidCount { $data.metrics.testsExecuted = '1' }
                 invalidRawType { $data.rawReports[0].sha256 = @($data.rawReports[0].sha256) }
                 empty { $data.rawReports = @() }
@@ -1128,6 +1142,18 @@ Describe 'Compiled configuration consumer selection' {
         & (Get-Module CompiledTemplateArtifact) {
             param($Path, $Language, $Tool, $Probe)
             (Get-CompiledConfigurationMetric -Path $Path -Language $Language -Tool $Tool -Probes @($Probe)).consumerLoadPassed | Should -Be 1
+            $originalArguments = $Probe.arguments
+            foreach ($case in @('scalar','empty','nested','bool','merged')) {
+                switch ($case) {
+                    scalar { $Probe.arguments = $originalArguments -join ' ' }
+                    empty { $Probe.arguments = @() }
+                    nested { $Probe.arguments = @(,@('invalid')) }
+                    bool { $Probe.arguments = @($true) }
+                    merged { $Probe.arguments = @(($originalArguments -join ' ')) }
+                }
+                { Get-CompiledConfigurationMetric -Path $Path -Language $Language -Tool $Tool -Probes @($Probe) } | Should -Throw '*Invalid compiled configuration probe*'
+            }
+            $Probe.arguments = $originalArguments
             $originalStaged = $Probe.stagedPath
             $Probe.stagedPath = @($originalStaged)
             { Get-CompiledConfigurationMetric -Path $Path -Language $Language -Tool $Tool -Probes @($Probe) } | Should -Throw '*Invalid compiled configuration probe*'
