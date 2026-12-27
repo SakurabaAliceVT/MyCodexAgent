@@ -442,9 +442,21 @@ function Merge-CompiledTemplateEvidence {
         if ($language -in @('java','kotlin') -and $tool -eq 'maven' -and $source -eq 'template') {
             if ($securityReports.Count -ne 1) { throw "Missing Maven plugin security evidence: $key" }
             $security = Get-Content -LiteralPath (Join-Path $directory $securityReports[0].path) -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
-            $securityCommand = if ($mavenMirror) { 'mvn -X -B -s isolated-maven-settings.xml verify' } else { 'mvn -X -B verify' }
+            $securityCommand = if ($mavenMirror) { 'mvn -X -B -s isolated-maven-settings.xml clean verify' } else { 'mvn -X -B clean verify' }
             $expectedRealms = @{ 'org.apache.maven.plugins:maven-antrun-plugin' = @{ 'org.codehaus.plexus:plexus-utils'='3.6.1' } }
+            $expectedRealms['org.apache.maven.plugins:maven-clean-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='4.0.3' }
+            $expectedRealms['org.jacoco:jacoco-maven-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='3.6.1'; 'commons-io:commons-io'='2.14.0' }
+            $compilerPlexus = if ($language -eq 'java') { '4.0.3' } else { '3.6.1' }
+            $expectedRealms['org.apache.maven.plugins:maven-compiler-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'=$compilerPlexus; 'commons-io:commons-io'='2.14.0' }
+            $expectedRealms['org.apache.maven.plugins:maven-resources-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='3.6.1' }
+            if ($language -eq 'java') {
+                $expectedRealms['org.apache.maven.plugins:maven-checkstyle-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='4.0.3'; 'org.apache.commons:commons-lang3'='3.18.0' }
+            }
             if ($language -eq 'kotlin') {
+                $expectedRealms['org.apache.maven.plugins:maven-jar-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='3.6.1'; 'commons-io:commons-io'='2.14.0' }
+                $expectedRealms['org.jetbrains.kotlin:kotlin-maven-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='3.6.1'; 'commons-io:commons-io'='2.14.0' }
+                $expectedRealms['org.apache.maven.plugins:maven-resources-plugin']['commons-io:commons-io'] = '2.14.0'
+                $expectedRealms['org.apache.maven.plugins:maven-resources-plugin']['org.apache.commons:commons-lang3'] = '3.18.0'
                 $expectedRealms['org.codehaus.mojo:build-helper-maven-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='4.0.3' }
                 $expectedRealms['com.github.ozsie:detekt-maven-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='3.6.1' }
                 $expectedRealms['com.github.gantsign.maven:ktlint-maven-plugin'] = @{

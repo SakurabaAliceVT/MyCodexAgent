@@ -158,14 +158,26 @@ Describe 'Compiled template artifact import' {
                     $data.rawReports += @{ path='compiled-jvm-negative-controls.json'; sha256=(Get-FileHash $negativeFile -Algorithm SHA256).Hash.ToLowerInvariant() }
                     if ($tool -eq 'maven') {
                         $realms = @{ 'org.apache.maven.plugins:maven-antrun-plugin'=@{ 'org.codehaus.plexus:plexus-utils'='3.6.1' } }
-                        if ($language -eq 'kotlin') {
-                            $realms['org.codehaus.mojo:build-helper-maven-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='4.0.3' }
+                                    $realms['org.apache.maven.plugins:maven-clean-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='4.0.3' }
+                                    $realms['org.jacoco:jacoco-maven-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='3.6.1'; 'commons-io:commons-io'='2.14.0' }
+                                    $compilerPlexus = if ($language -eq 'java') { '4.0.3' } else { '3.6.1' }
+                                    $realms['org.apache.maven.plugins:maven-compiler-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'=$compilerPlexus; 'commons-io:commons-io'='2.14.0' }
+                                    $realms['org.apache.maven.plugins:maven-resources-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='3.6.1' }
+                                    if ($language -eq 'java') {
+                                        $realms['org.apache.maven.plugins:maven-checkstyle-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='4.0.3'; 'org.apache.commons:commons-lang3'='3.18.0' }
+                                    }
+                                    if ($language -eq 'kotlin') {
+                                        $realms['org.apache.maven.plugins:maven-jar-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='3.6.1'; 'commons-io:commons-io'='2.14.0' }
+                                        $realms['org.jetbrains.kotlin:kotlin-maven-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='3.6.1'; 'commons-io:commons-io'='2.14.0' }
+                                        $realms['org.apache.maven.plugins:maven-resources-plugin']['commons-io:commons-io'] = '2.14.0'
+                                        $realms['org.apache.maven.plugins:maven-resources-plugin']['org.apache.commons:commons-lang3'] = '3.18.0'
+                                        $realms['org.codehaus.mojo:build-helper-maven-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='4.0.3' }
                             $realms['com.github.ozsie:detekt-maven-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='3.6.1' }
                             $realms['com.github.gantsign.maven:ktlint-maven-plugin'] = @{
                                 'org.codehaus.plexus:plexus-utils'='3.6.1'; 'commons-io:commons-io'='2.14.0';
                                 'org.apache.commons:commons-lang3'='3.18.0' }
                         }
-                        $security = @{ arguments=@('mvn','-X','-B','verify'); exitCode=0; realms=$realms }
+                        $security = @{ arguments=@('mvn','-X','-B','clean','verify'); exitCode=0; realms=$realms }
                         $securityFile = Join-Path $dir 'maven-plugin-security.json'
                         [IO.File]::WriteAllText($securityFile, (ConvertTo-Json -InputObject $security -Depth 8))
                         $data.rawReports += @{ path='maven-plugin-security.json'; sha256=(Get-FileHash $securityFile -Algorithm SHA256).Hash.ToLowerInvariant() }
@@ -462,6 +474,115 @@ Describe 'Compiled template artifact import' {
         { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Missing mixed JVM source control*'
     }
 
+    It 'accepts Maven realm records from CI 52083979820 and rejects altered records' {
+        # Exact sanitized maven-plugin-security.json records from CI run 52083979820.
+        $fixtureRecords = @{
+            java = @'
+{
+  "arguments": [
+    "mvn",
+    "-X",
+    "-B",
+    "clean",
+    "verify"
+  ],
+  "exitCode": 0,
+  "realms": {
+    "org.apache.maven.plugins:maven-clean-plugin": {
+      "org.codehaus.plexus:plexus-utils": "4.0.3"
+    },
+    "org.apache.maven.plugins:maven-antrun-plugin": {
+      "org.codehaus.plexus:plexus-utils": "3.6.1"
+    },
+    "org.jacoco:jacoco-maven-plugin": {
+      "org.codehaus.plexus:plexus-utils": "3.6.1",
+      "commons-io:commons-io": "2.14.0"
+    },
+    "org.apache.maven.plugins:maven-resources-plugin": {
+      "org.codehaus.plexus:plexus-utils": "3.6.1"
+    },
+    "org.apache.maven.plugins:maven-compiler-plugin": {
+      "org.codehaus.plexus:plexus-utils": "4.0.3",
+      "commons-io:commons-io": "2.14.0"
+    },
+    "org.apache.maven.plugins:maven-checkstyle-plugin": {
+      "org.codehaus.plexus:plexus-utils": "4.0.3",
+      "org.apache.commons:commons-lang3": "3.18.0"
+    }
+  }
+}
+'@
+            kotlin = @'
+{
+  "arguments": [
+    "mvn",
+    "-X",
+    "-B",
+    "clean",
+    "verify"
+  ],
+  "exitCode": 0,
+  "realms": {
+    "org.jetbrains.kotlin:kotlin-maven-plugin": {
+      "org.codehaus.plexus:plexus-utils": "3.6.1",
+      "commons-io:commons-io": "2.14.0"
+    },
+    "org.apache.maven.plugins:maven-clean-plugin": {
+      "org.codehaus.plexus:plexus-utils": "4.0.3"
+    },
+    "org.apache.maven.plugins:maven-antrun-plugin": {
+      "org.codehaus.plexus:plexus-utils": "3.6.1"
+    },
+    "org.jacoco:jacoco-maven-plugin": {
+      "org.codehaus.plexus:plexus-utils": "3.6.1",
+      "commons-io:commons-io": "2.14.0"
+    },
+    "org.codehaus.mojo:build-helper-maven-plugin": {
+      "org.codehaus.plexus:plexus-utils": "4.0.3"
+    },
+    "org.apache.maven.plugins:maven-resources-plugin": {
+      "org.codehaus.plexus:plexus-utils": "3.6.1",
+      "commons-io:commons-io": "2.14.0",
+      "org.apache.commons:commons-lang3": "3.18.0"
+    },
+    "org.apache.maven.plugins:maven-compiler-plugin": {
+      "org.codehaus.plexus:plexus-utils": "3.6.1",
+      "commons-io:commons-io": "2.14.0"
+    },
+    "org.apache.maven.plugins:maven-jar-plugin": {
+      "org.codehaus.plexus:plexus-utils": "3.6.1",
+      "commons-io:commons-io": "2.14.0"
+    },
+    "com.github.ozsie:detekt-maven-plugin": {
+      "org.codehaus.plexus:plexus-utils": "3.6.1"
+    },
+    "com.github.gantsign.maven:ktlint-maven-plugin": {
+      "org.codehaus.plexus:plexus-utils": "3.6.1",
+      "commons-io:commons-io": "2.14.0",
+      "org.apache.commons:commons-lang3": "3.18.0"
+    }
+  }
+}
+'@
+        }
+        foreach ($language in @('java','kotlin')) {
+            $dir = Join-Path $root "compiled-template-12345-2-$language-maven-template"
+            $file = Join-Path $dir 'report.json'
+            $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+            $securityFile = Join-Path $dir 'maven-plugin-security.json'
+            [IO.File]::WriteAllText($securityFile, $fixtureRecords[$language])
+            ($data.rawReports | Where-Object path -CEQ 'maven-plugin-security.json').sha256 = (Get-FileHash $securityFile -Algorithm SHA256).Hash.ToLowerInvariant()
+            $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        }
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Not -Throw
+        $security = Get-Content $securityFile -Raw | ConvertFrom-Json -AsHashtable
+        $security.realms['org.apache.maven.plugins:maven-clean-plugin']['org.codehaus.plexus:plexus-utils'] = '4.0.2'
+        [IO.File]::WriteAllText($securityFile, (ConvertTo-Json -InputObject $security -Depth 8))
+        ($data.rawReports | Where-Object path -CEQ 'maven-plugin-security.json').sha256 = (Get-FileHash $securityFile -Algorithm SHA256).Hash.ToLowerInvariant()
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Invalid Maven plugin security version*'
+    }
+
     It 'requires Maven plugin realm evidence and rejects changed security versions' {
         $dir = Join-Path $root 'compiled-template-12345-2-kotlin-maven-template'
         $file = Join-Path $dir 'report.json'
@@ -509,7 +630,7 @@ Describe 'Compiled template artifact import' {
         ($data.rawReports | Where-Object path -CEQ 'compiled-jvm-mixed-sources.json').sha256 = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
         $path = Join-Path $dir 'maven-plugin-security.json'
         $security = Get-Content $path -Raw | ConvertFrom-Json -AsHashtable
-        $security.arguments = @('mvn','-X','-B','-s','isolated-maven-settings.xml','verify')
+        $security.arguments = @('mvn','-X','-B','-s','isolated-maven-settings.xml','clean','verify')
         [IO.File]::WriteAllText($path, (ConvertTo-Json -InputObject $security -Depth 8))
         ($data.rawReports | Where-Object path -CEQ 'maven-plugin-security.json').sha256 = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
         $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
@@ -766,7 +887,7 @@ allprojects {
         )
         $securityFile = Join-Path (Split-Path $file) 'maven-plugin-security.json'
         $security = Get-Content $securityFile -Raw | ConvertFrom-Json -AsHashtable
-        $security.arguments = @('mvn','-X','-B','-s','isolated-maven-settings.xml','verify')
+        $security.arguments = @('mvn','-X','-B','-s','isolated-maven-settings.xml','clean','verify')
         [IO.File]::WriteAllText($securityFile, (ConvertTo-Json -InputObject $security -Depth 8))
         ($data.rawReports | Where-Object path -EQ 'maven-plugin-security.json').sha256 = (Get-FileHash $securityFile -Algorithm SHA256).Hash.ToLowerInvariant()
         $data | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
