@@ -23,6 +23,13 @@
       "purpose": "Project-specific compiler plugin version value; resolve for the selected project and compatible toolchain."
     },
     {
+      "name": "commonsLang3Version",
+      "purpose": "Patched Commons Lang 3 version compatible with the selected Maven ktlint plugin; verify current advisories."
+    },
+    {
+      "name": "commonsIoVersion",
+      "purpose": "Patched Commons IO version compatible with the selected Maven ktlint plugin; verify current security advisories."
+    },    {
       "name": "coroutinesTestVersion",
       "purpose": "Project-specific coroutines test version value; resolve for the selected project and compatible toolchain."
     },
@@ -91,6 +98,10 @@
       "purpose": "Maven AntRun plugin version verified for the selected Maven and JDK; guards missing JaCoCo execution data."
     },
     {
+      "name": "mavenReportingVersion",
+      "purpose": "Maven reporting implementation version used by the ktlint check plugin; the site renderer is excluded."
+    },
+    {
       "name": "mockitoVersion",
       "purpose": "Project-specific mockito version value; resolve for the selected project and compatible toolchain."
     },
@@ -111,6 +122,12 @@
       "purpose": "Project-specific prettier version value; resolve for the selected project and compatible toolchain."
     },
     {
+      "name": "plexusUtils4Version",
+      "purpose": "Patched compatible Plexus Utils 4.x version for the Maven Build Helper plugin; verify current security advisories."
+    },    {
+      "name": "plexusUtilsVersion",
+      "purpose": "Patched Plexus Utils version compatible with the selected Maven AntRun plugin; resolve against current security advisories."
+    },    {
       "name": "projectName",
       "purpose": "Project-specific project name value; resolve for the selected project and compatible toolchain."
     },

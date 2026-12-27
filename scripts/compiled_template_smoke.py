@@ -26,7 +26,8 @@ VALUES = dict(projectName="sample", groupId="org.mycodexagent", artifactId="samp
               pmdVersion="7.8.0", spotbugsPluginVersion="6.0.26", spotbugsVersion="4.8.6",
               kotlinVersion="2.0.21", detektVersion="1.23.7", detektMavenPluginVersion="1.23.8",
               ktlintPluginVersion="12.1.2", ktlintVersion="1.3.1", coroutinesTestVersion="1.9.0",
-              mavenAntrunVersion="3.1.0", ktlintMavenPluginVersion="3.7.1",
+              mavenAntrunVersion="3.1.0", plexusUtilsVersion="3.6.1", plexusUtils4Version="4.0.3", commonsIoVersion="2.14.0",
+              commonsLang3Version="3.18.0", mavenReportingVersion="3.1.0", ktlintMavenPluginVersion="3.7.1",
               buildHelperPluginVersion="3.6.1", vcpkgBaseline="0" * 40)
 
 INVALID_CHECKSTYLE = (b'<?xml version="1.0"?>\n'
@@ -524,12 +525,69 @@ def jvm_negative_controls(language, tool, directory):
     with tempfile.TemporaryDirectory(prefix="mycodexagent-jvm-negative-") as temp:
         isolated = Path(temp) / "consumer"
         shutil.copytree(directory, isolated)
+        if tool == "maven":
+            maven_plugin_security_probe(language, isolated)
+            shutil.copyfile(isolated / "maven-plugin-security.json", directory / "maven-plugin-security.json")
         run_jvm_negative_controls(language, tool, isolated)
         shutil.copyfile(isolated / "compiled-jvm-negative-controls.json",
                         directory / "compiled-jvm-negative-controls.json")
         if language == "kotlin" and tool == "maven":
             shutil.copyfile(isolated / "compiled-jvm-mixed-sources.json",
                             directory / "compiled-jvm-mixed-sources.json")
+
+
+def maven_plugin_security_probe(language, directory):
+    """Inspect only selected plugin realms without logging Maven debug output."""
+    executable = shutil.which("mvn")
+    if not executable:
+        raise FileNotFoundError("Required tool is unavailable: mvn")
+    arguments = ["mvn", "-X", "-B"]
+    if (directory / "isolated-maven-settings.xml").is_file():
+        arguments += ["-s", "isolated-maven-settings.xml"]
+    arguments.append("verify")
+    if language == "kotlin":
+        (directory / "src/main/java").mkdir(parents=True, exist_ok=True)
+    process = subprocess.run([executable, *arguments[1:]], cwd=directory, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, errors="replace", timeout=900)
+    if process.returncode != 0:
+        raise RuntimeError("Maven plugin realm verification failed")
+    expected = {
+        "org.apache.maven.plugins:maven-antrun-plugin": {"org.codehaus.plexus:plexus-utils": VALUES["plexusUtilsVersion"]},
+    }
+    if language == "kotlin":
+        expected.update({
+            "org.codehaus.mojo:build-helper-maven-plugin": {"org.codehaus.plexus:plexus-utils": VALUES["plexusUtils4Version"]},
+            "com.github.ozsie:detekt-maven-plugin": {"org.codehaus.plexus:plexus-utils": VALUES["plexusUtilsVersion"]},
+            "com.github.gantsign.maven:ktlint-maven-plugin": {
+                "org.codehaus.plexus:plexus-utils": VALUES["plexusUtilsVersion"],
+                "commons-io:commons-io": VALUES["commonsIoVersion"],
+                "org.apache.commons:commons-lang3": VALUES["commonsLang3Version"]},
+        })
+    realms = {}
+    current = None
+    for line in process.stdout.splitlines():
+        match = re.search(r"Created new class realm plugin>([^:\s]+:[^:\s]+):[^\s]+", line)
+        if match:
+            current = match.group(1)
+            if current in expected:
+                if current in realms:
+                    raise RuntimeError("Duplicate Maven plugin realm")
+                realms[current] = {}
+        dependency = re.search(r"Included:\s+([^:\s]+:[^:\s]+):jar:([^:\s]+)(?::[^\s]+)?", line)
+        if (dependency and current == "com.github.gantsign.maven:ktlint-maven-plugin" and
+                dependency.group(1) in {"org.apache.maven.doxia:doxia-site-renderer", "org.apache.velocity:velocity",
+                                        "org.apache.velocity:velocity-tools", "commons-lang:commons-lang"}):
+            raise RuntimeError("Unsupported Maven site dependency is present in the ktlint realm")
+        if dependency and current in expected and dependency.group(1) in expected[current]:
+            group = dependency.group(1)
+            if group in realms[current]:
+                raise RuntimeError("Duplicate Maven plugin dependency")
+            realms[current][group] = dependency.group(2)
+    if realms != expected:
+        raise RuntimeError("Maven plugin realm dependency versions differ from the expected patched versions")
+    (directory / "maven-plugin-security.json").write_text(
+        json.dumps({"arguments": arguments, "exitCode": process.returncode, "realms": realms}, indent=2),
+        encoding="utf-8")
 
 
 def run_jvm_negative_controls(language, tool, directory):
@@ -713,7 +771,7 @@ def main():
                                     "**/*.dump", "**/*.dumpstream",
                                     "**/jacoco.xml", "**/jacocoTestReport.xml", "**/Test.xml",
                                     "**/cmake-cache-selection.json", "**/cmake-warning-options.json", "**/native-coverage.cobertura.xml",
-                                    "**/compiled-configuration-probes.json", "**/compiled-jvm-negative-controls.json", "**/compiled-jvm-mixed-sources.json", "**/cmake-config-trace.jsonl", "**/csharp-fixture-control.json",
+                                    "**/compiled-configuration-probes.json", "**/compiled-jvm-negative-controls.json", "**/compiled-jvm-mixed-sources.json", "**/maven-plugin-security.json", "**/cmake-config-trace.jsonl", "**/csharp-fixture-control.json",
                                     "**/isolated-gradle-mirror.init.gradle"):
                         for source in directory.glob(pattern):
                             relative = source.relative_to(directory)

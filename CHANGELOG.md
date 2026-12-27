@@ -1,5 +1,10 @@
 # 改訂履歴
 
+## Mavenプラグイン依存の是正（検証中）
+
+- 今回新たに追加したAntRun、Build Helper、detekt、ktlintのplugin realmで選択される依存を調査し、対象advisoryの修正版を明示する設定と実効選択の検証を追加した。ktlint Mavenは規程に必要なcheck/format向けとし、site/report goal非対応の制約を記載した。
+- 以前から存在する他のMaven pluginの依存についても調査中。既存版の変更は行っておらず、使用経路と残存リスクを新規pluginの結果と区別する。
+
 ## T12指摘に対する是正作業（検証中）
 
 - TypeScriptテンプレートをTS規程のコンパイラ設定とNode ESMへ合わせ、型検査、実効設定、Node実行と設定緩和の検出を追加した。

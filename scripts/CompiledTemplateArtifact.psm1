@@ -353,7 +353,7 @@ function Merge-CompiledTemplateEvidence {
         $rawReports = @($consumer.rawReports)
         if ($rawReports.Count -eq 0 -or @($rawReports | ForEach-Object path | Sort-Object -Unique).Count -ne $rawReports.Count) { throw "Missing or duplicate raw compiled reports: $key" }
         foreach ($raw in $rawReports) {
-            if (([string]$raw.path -notmatch '^[A-Za-z0-9._/-]+\.(xml|trx|dump|dumpstream)$' -and $raw.path -cnotin @('cmake-cache-selection.json','cmake-warning-options.json','compiled-configuration-probes.json','compiled-jvm-negative-controls.json','compiled-jvm-mixed-sources.json','cmake-config-trace.jsonl','csharp-fixture-control.json','isolated-gradle-mirror.init.gradle')) -or [string]$raw.path -match '(^/|(^|/)\.\.?(/|$))' -or [string]$raw.sha256 -notmatch '^[0-9a-f]{64}$') { throw "Invalid raw compiled report reference: $key" }
+            if (([string]$raw.path -notmatch '^[A-Za-z0-9._/-]+\.(xml|trx|dump|dumpstream)$' -and $raw.path -cnotin @('cmake-cache-selection.json','cmake-warning-options.json','compiled-configuration-probes.json','compiled-jvm-negative-controls.json','compiled-jvm-mixed-sources.json','maven-plugin-security.json','cmake-config-trace.jsonl','csharp-fixture-control.json','isolated-gradle-mirror.init.gradle')) -or [string]$raw.path -match '(^/|(^|/)\.\.?(/|$))' -or [string]$raw.sha256 -notmatch '^[0-9a-f]{64}$') { throw "Invalid raw compiled report reference: $key" }
             $rawPath = [IO.Path]::GetFullPath((Join-Path $directory $raw.path))
             # The validated relative path excludes rooted paths and dot segments.
             $prefix = [IO.Path]::GetFullPath($directory).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
@@ -437,6 +437,34 @@ function Merge-CompiledTemplateEvidence {
             $mirror = if ($tool -eq 'maven') { $mavenMirror } else { $gradleMirror }
             Assert-CompiledJvmNegativeControl -Path (Join-Path $directory $negativeReports[0].path) -Tool $tool -Language $language -Mirror $mirror
         } elseif ($negativeReports.Count -ne 0) { throw "Unexpected JVM negative controls: $key" }
+
+        $securityReports = @($rawReports | Where-Object path -CEQ 'maven-plugin-security.json')
+        if ($language -in @('java','kotlin') -and $tool -eq 'maven' -and $source -eq 'template') {
+            if ($securityReports.Count -ne 1) { throw "Missing Maven plugin security evidence: $key" }
+            $security = Get-Content -LiteralPath (Join-Path $directory $securityReports[0].path) -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
+            $securityCommand = if ($mavenMirror) { 'mvn -X -B -s isolated-maven-settings.xml verify' } else { 'mvn -X -B verify' }
+            $expectedRealms = @{ 'org.apache.maven.plugins:maven-antrun-plugin' = @{ 'org.codehaus.plexus:plexus-utils'='3.6.1' } }
+            if ($language -eq 'kotlin') {
+                $expectedRealms['org.codehaus.mojo:build-helper-maven-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='4.0.3' }
+                $expectedRealms['com.github.ozsie:detekt-maven-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='3.6.1' }
+                $expectedRealms['com.github.gantsign.maven:ktlint-maven-plugin'] = @{
+                    'org.codehaus.plexus:plexus-utils'='3.6.1'; 'commons-io:commons-io'='2.14.0';
+                    'org.apache.commons:commons-lang3'='3.18.0' }
+            }
+            if ($security.exitCode -ne 0 -or (@($security.arguments) -join ' ') -cne $securityCommand -or
+                $security.realms -isnot [System.Collections.IDictionary] -or $security.realms.Count -ne $expectedRealms.Count) {
+                throw "Invalid Maven plugin security evidence: $key"
+            }
+            foreach ($realm in $expectedRealms.Keys) {
+                $actual = $security.realms[$realm]
+                if ($actual -isnot [System.Collections.IDictionary] -or $actual.Count -ne $expectedRealms[$realm].Count) {
+                    throw "Invalid Maven plugin security realm: $key"
+                }
+                foreach ($dependency in $expectedRealms[$realm].Keys) {
+                    if ($actual[$dependency] -cne $expectedRealms[$realm][$dependency]) { throw "Invalid Maven plugin security version: $key" }
+                }
+            }
+        } elseif ($securityReports.Count -ne 0) { throw "Unexpected Maven plugin security evidence: $key" }
 
         $mixedReports = @($rawReports | Where-Object path -CEQ 'compiled-jvm-mixed-sources.json')
         if ($language -eq 'kotlin' -and $tool -eq 'maven' -and $source -eq 'template') {

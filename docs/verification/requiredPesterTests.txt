@@ -500,3 +500,4 @@ Compiled template artifact import.requires and validates JVM rejection evidence 
 Compiled template artifact import.rejects JVM negative evidence attached to a sample rather than a template
 Compiled template artifact import.requires mixed source compilation evidence and rejects invalid details
 Compiled template artifact import.accepts mixed source evidence using the same Maven retry mirror
+Compiled template artifact import.requires Maven plugin realm evidence and rejects changed security versions

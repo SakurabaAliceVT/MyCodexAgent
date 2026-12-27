@@ -201,7 +201,10 @@ class CompiledStagingTests(unittest.TestCase):
                                 diagnostic = "Missing spacing around"
                             return subprocess.CompletedProcess(command, 1, diagnostic)
 
-                        with patch.object(smoke, "run", side_effect=reject):
+                        def probe(lang, path):
+                            (path / "maven-plugin-security.json").write_text("{}", encoding="utf-8")
+                        with patch.object(smoke, "run", side_effect=reject), \
+                                patch.object(smoke, "maven_plugin_security_probe", side_effect=probe):
                             smoke.jvm_negative_controls(language, tool, directory)
                         self.assertEqual(data.read_bytes(), b"positive execution data")
                         self.assertEqual(report.read_text(encoding="utf-8"), "positive")
@@ -212,6 +215,43 @@ class CompiledStagingTests(unittest.TestCase):
                         self.assertTrue(controls[0]["staleDataSeeded"])
                         mixed = directory / "compiled-jvm-mixed-sources.json"
                         self.assertEqual(mixed.is_file(), tool == "maven" and language == "kotlin")
+
+    def test_maven_plugin_realms_require_patched_versions_and_reject_site_dependencies(self):
+        ant = "org.apache.maven.plugins:maven-antrun-plugin"
+        helper = "org.codehaus.mojo:build-helper-maven-plugin"
+        detekt = "com.github.ozsie:detekt-maven-plugin"
+        ktlint = "com.github.gantsign.maven:ktlint-maven-plugin"
+        realm = lambda name: f"[DEBUG] Created new class realm plugin>{name}:1.0\n"
+        dep = lambda name, version: f"[DEBUG]   Included: {name}:jar:{version}\n"
+        plexus = "org.codehaus.plexus:plexus-utils"
+        ant_log = realm("org.example:unrelated-plugin") + dep(plexus, "0.0") + realm(ant) + dep(plexus, "3.6.1")
+        kotlin_log = (ant_log + realm(helper) + dep(plexus, "4.0.3") + realm(detekt) + dep(plexus, "3.6.1")
+                      + realm(ktlint) + dep(plexus, "3.6.1") + dep("commons-io:commons-io", "2.14.0")
+                      + dep("org.apache.commons:commons-lang3", "3.18.0"))
+        with patch.object(smoke.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(FileNotFoundError, "mvn"):
+                smoke.maven_plugin_security_probe("java", self.root)
+        with patch.object(smoke.shutil, "which", return_value="mvn"):
+            for language, log, mirror in (("java", ant_log, False), ("kotlin", kotlin_log, True)):
+                with self.subTest(language=language):
+                    if mirror:
+                        (self.root / "isolated-maven-settings.xml").write_text("mirror")
+                    with patch.object(smoke.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, log)) as proc:
+                        smoke.maven_plugin_security_probe(language, self.root)
+                    result = json.loads((self.root / "maven-plugin-security.json").read_text())
+                    self.assertEqual(result["exitCode"], 0)
+                    self.assertEqual(result["arguments"][-1], "verify")
+                    self.assertEqual("-s" in result["arguments"], mirror)
+                    self.assertEqual(proc.call_count, 1)
+            for log, code, message in (
+                    (ant_log, 1, "realm verification failed"),
+                    ("", 0, "versions differ"),
+                    (ant_log + realm(ant), 0, "Duplicate Maven plugin realm"),
+                    (ant_log + dep(plexus, "3.6.1"), 0, "Duplicate Maven plugin dependency"),
+                    (kotlin_log + dep("org.apache.velocity:velocity", "1.7"), 0, "site dependency")):
+                with patch.object(smoke.subprocess, "run", return_value=subprocess.CompletedProcess([], code, log)):
+                    with self.assertRaisesRegex(RuntimeError, message):
+                        smoke.maven_plugin_security_probe("kotlin" if log.startswith(kotlin_log) else "java", self.root)
 
     def test_jvm_negative_controls_fail_closed_on_unreliable_results(self):
         directory = self.root / "negative"

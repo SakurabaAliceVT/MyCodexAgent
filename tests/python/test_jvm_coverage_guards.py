@@ -20,6 +20,9 @@ class JvmCoverageGuardsTest(unittest.TestCase):
             with self.subTest(language=language):
                 pom = ET.parse(ROOT / "templates/languages" / language / "pom.xml")
                 guard = plugin(pom, "maven-antrun-plugin")
+                dependency = guard.find("./m:dependencies/m:dependency", NS)
+                self.assertEqual(dependency.findtext("m:artifactId", namespaces=NS), "plexus-utils")
+                self.assertEqual(dependency.findtext("m:version", namespaces=NS), "@plexusUtilsVersion@")
                 executions = guard.findall("./m:executions/m:execution", NS)
                 self.assertEqual(
                     [item.findtext("m:phase", namespaces=NS) for item in executions],
@@ -63,6 +66,8 @@ class JvmCoverageGuardsTest(unittest.TestCase):
         self.assertEqual(pom.findtext("./m:build/m:testSourceDirectory", namespaces=NS), "src/test/kotlin")
         detekt = plugin(pom, "detekt-maven-plugin")
         self.assertEqual(detekt.findtext("m:version", namespaces=NS), "@detektMavenPluginVersion@")
+        self.assertEqual(detekt.findtext("./m:dependencies/m:dependency/m:version", namespaces=NS),
+                         "@plexusUtilsVersion@")
         gradle = (ROOT / "templates/languages/kotlin/build.gradle.kts").read_text(encoding="utf-8")
         self.assertIn('id("io.gitlab.arturbosch.detekt") version "@detektVersion@"', gradle)
         profiles = pom.findall("./m:profiles/m:profile", NS)
@@ -75,10 +80,21 @@ class JvmCoverageGuardsTest(unittest.TestCase):
             helper = profile.find("./m:build/m:plugins/m:plugin", NS)
             self.assertEqual(helper.findtext("m:artifactId", namespaces=NS), "build-helper-maven-plugin")
             self.assertEqual(helper.findtext(".//m:source", namespaces=NS), expected)
+            self.assertEqual(helper.findtext("./m:dependencies/m:dependency/m:version", namespaces=NS),
+                             "@plexusUtils4Version@")
         for artifact in ("detekt-maven-plugin", "ktlint-maven-plugin"):
             lint = plugin(pom, artifact)
             self.assertEqual(lint.findtext(".//m:phase", namespaces=NS), "verify")
             self.assertEqual(lint.findtext(".//m:goal", namespaces=NS), "check")
+        ktlint = plugin(pom, "ktlint-maven-plugin")
+        dependencies = {item.findtext("m:artifactId", namespaces=NS): item
+                        for item in ktlint.findall("./m:dependencies/m:dependency", NS)}
+        self.assertEqual(dependencies["plexus-utils"].findtext("m:version", namespaces=NS), "@plexusUtilsVersion@")
+        self.assertEqual(dependencies["commons-io"].findtext("m:version", namespaces=NS), "@commonsIoVersion@")
+        self.assertEqual(dependencies["commons-lang3"].findtext("m:version", namespaces=NS), "@commonsLang3Version@")
+        reporting = dependencies["maven-reporting-impl"]
+        self.assertEqual(reporting.findtext("m:version", namespaces=NS), "@mavenReportingVersion@")
+        self.assertEqual(reporting.findtext(".//m:exclusion/m:artifactId", namespaces=NS), "doxia-site-renderer")
 
     def testJvmSamplesMatchTemplates(self):
         for language in ("java", "kotlin"):

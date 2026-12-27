@@ -156,6 +156,20 @@ Describe 'Compiled template artifact import' {
                     $negativeFile = Join-Path $dir 'compiled-jvm-negative-controls.json'
                     [IO.File]::WriteAllText($negativeFile, (ConvertTo-Json -InputObject $controls -Depth 8))
                     $data.rawReports += @{ path='compiled-jvm-negative-controls.json'; sha256=(Get-FileHash $negativeFile -Algorithm SHA256).Hash.ToLowerInvariant() }
+                    if ($tool -eq 'maven') {
+                        $realms = @{ 'org.apache.maven.plugins:maven-antrun-plugin'=@{ 'org.codehaus.plexus:plexus-utils'='3.6.1' } }
+                        if ($language -eq 'kotlin') {
+                            $realms['org.codehaus.mojo:build-helper-maven-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='4.0.3' }
+                            $realms['com.github.ozsie:detekt-maven-plugin'] = @{ 'org.codehaus.plexus:plexus-utils'='3.6.1' }
+                            $realms['com.github.gantsign.maven:ktlint-maven-plugin'] = @{
+                                'org.codehaus.plexus:plexus-utils'='3.6.1'; 'commons-io:commons-io'='2.14.0';
+                                'org.apache.commons:commons-lang3'='3.18.0' }
+                        }
+                        $security = @{ arguments=@('mvn','-X','-B','verify'); exitCode=0; realms=$realms }
+                        $securityFile = Join-Path $dir 'maven-plugin-security.json'
+                        [IO.File]::WriteAllText($securityFile, (ConvertTo-Json -InputObject $security -Depth 8))
+                        $data.rawReports += @{ path='maven-plugin-security.json'; sha256=(Get-FileHash $securityFile -Algorithm SHA256).Hash.ToLowerInvariant() }
+                    }
                     if ($language -eq 'kotlin' -and $tool -eq 'maven') {
                         $mixed = @{ arguments=@('mvn','-B','test-compile'); exitCode=0; classes=@(
                             'target/classes/org/mycodexagent/verification/MixedKotlin.class',
@@ -417,6 +431,12 @@ Describe 'Compiled template artifact import' {
         $data.rawReports += @{ path='compiled-jvm-mixed-sources.json'; sha256=(Get-FileHash $mixedFile -Algorithm SHA256).Hash.ToLowerInvariant() }
         $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
         { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Unexpected mixed JVM source control*'
+        $data.rawReports = @($data.rawReports | Where-Object path -CNE 'compiled-jvm-mixed-sources.json')
+        $securityFile = Join-Path $dir 'maven-plugin-security.json'
+        [IO.File]::WriteAllText($securityFile, '{}')
+        $data.rawReports += @{ path='maven-plugin-security.json'; sha256=(Get-FileHash $securityFile -Algorithm SHA256).Hash.ToLowerInvariant() }
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Unexpected Maven plugin security evidence*'
     }
 
     It 'requires mixed source compilation evidence and rejects invalid details' {
@@ -442,6 +462,31 @@ Describe 'Compiled template artifact import' {
         { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Missing mixed JVM source control*'
     }
 
+    It 'requires Maven plugin realm evidence and rejects changed security versions' {
+        $dir = Join-Path $root 'compiled-template-12345-2-kotlin-maven-template'
+        $file = Join-Path $dir 'report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $securityFile = Join-Path $dir 'maven-plugin-security.json'
+        $original = Get-Content $securityFile -Raw
+        foreach ($mutation in @('exit','command','realms','missingRealm','version')) {
+            $security = $original | ConvertFrom-Json -AsHashtable
+            switch ($mutation) {
+                exit { $security.exitCode = 1 }
+                command { $security.arguments = @('mvn','-B','verify') }
+                realms { $security.realms = 'invalid' }
+                missingRealm { $security.realms['com.github.ozsie:detekt-maven-plugin'] = @{} }
+                version { $security.realms['com.github.ozsie:detekt-maven-plugin']['org.codehaus.plexus:plexus-utils'] = '3.5.1' }
+            }
+            [IO.File]::WriteAllText($securityFile, (ConvertTo-Json -InputObject $security -Depth 8))
+            ($data.rawReports | Where-Object path -CEQ 'maven-plugin-security.json').sha256 = (Get-FileHash $securityFile -Algorithm SHA256).Hash.ToLowerInvariant()
+            $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+            { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Maven plugin security*'
+        }
+        $data.rawReports = @($data.rawReports | Where-Object path -CNE 'maven-plugin-security.json')
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Missing Maven plugin security evidence*'
+    }
+
     It 'accepts mixed source evidence using the same Maven retry mirror' {
         $dir = Join-Path $root 'compiled-template-12345-2-kotlin-maven-template'
         $file = Join-Path $dir 'report.json'
@@ -462,6 +507,11 @@ Describe 'Compiled template artifact import' {
         $mixed.arguments = @('mvn','-B','-s','isolated-maven-settings.xml','test-compile')
         [IO.File]::WriteAllText($path, (ConvertTo-Json -InputObject $mixed -Depth 8))
         ($data.rawReports | Where-Object path -CEQ 'compiled-jvm-mixed-sources.json').sha256 = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        $path = Join-Path $dir 'maven-plugin-security.json'
+        $security = Get-Content $path -Raw | ConvertFrom-Json -AsHashtable
+        $security.arguments = @('mvn','-X','-B','-s','isolated-maven-settings.xml','verify')
+        [IO.File]::WriteAllText($path, (ConvertTo-Json -InputObject $security -Depth 8))
+        ($data.rawReports | Where-Object path -CEQ 'maven-plugin-security.json').sha256 = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
         $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
         { Merge-CompiledTemplateEvidence @parameters } | Should -Not -Throw
     }
@@ -714,6 +764,11 @@ allprojects {
             @{ exitCode=1; arguments=@('mvn','-B','verify'); failureReason='maven-central-http-429'; failureDiagnostic='Central status code: 429' },
             @{ exitCode=0; arguments=@('mvn','-B','-s','isolated-maven-settings.xml','verify') }
         )
+        $securityFile = Join-Path (Split-Path $file) 'maven-plugin-security.json'
+        $security = Get-Content $securityFile -Raw | ConvertFrom-Json -AsHashtable
+        $security.arguments = @('mvn','-X','-B','-s','isolated-maven-settings.xml','verify')
+        [IO.File]::WriteAllText($securityFile, (ConvertTo-Json -InputObject $security -Depth 8))
+        ($data.rawReports | Where-Object path -EQ 'maven-plugin-security.json').sha256 = (Get-FileHash $securityFile -Algorithm SHA256).Hash.ToLowerInvariant()
         $data | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
         { Merge-CompiledTemplateEvidence @parameters } | Should -Not -Throw
         $third = ($data | ConvertTo-Json -Depth 12) | ConvertFrom-Json -AsHashtable
