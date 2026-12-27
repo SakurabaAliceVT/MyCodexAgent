@@ -117,7 +117,7 @@ function Get-CMakeSourceCoverage {
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
         if ([string]::IsNullOrWhiteSpace($line) -or $line.TrimStart().StartsWith('#')) { continue }
-        if ($line -notmatch '^\s*(cmake_minimum_required|project|set)\([^()]*\)\s*$') { throw 'Unsupported CMake source command inventory.' }
+        if ($line -notmatch '^\s*(cmake_minimum_required|project|set|add_library|target_compile_options)\([^()]*\)\s*$') { throw 'Unsupported CMake source command inventory.' }
         $inventory[[string]($i + 1)] = $Matches[1].ToLowerInvariant()
     }
     $trace = @(Get-Content -LiteralPath $TracePath -Encoding utf8 | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable })
@@ -185,6 +185,53 @@ function Get-CompiledConfigurationMetric {
         throw "Invalid compiled configuration probe: $Path"
     }
     return [ordered]@{ syntaxParsePassed=1; consumerLoadPassed=1; consumerAssertionsPassed=1; consumerAssertionsFailed=0 }
+}
+
+function Assert-CompiledJvmNegativeControl {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Tool, [string]$Language, [bool]$Mirror)
+    $controls = @(Get-Content -LiteralPath $Path -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable)
+    $base = if ($Tool -eq 'maven') { 'mvn -B' } else { 'gradle --no-daemon' }
+    if ($Mirror) {
+        $base += if ($Tool -eq 'maven') { ' -s isolated-maven-settings.xml' } else { ' --init-script isolated-gradle-mirror.init.gradle' }
+    }
+    $expected = if ($Tool -eq 'maven') {
+        @{
+            'skipped-tests-with-stale-data' = "$base -DskipTests verify"
+            'agent-disabled' = "$base -Djacoco.skip=true verify"
+            'detekt-violation' = "$base verify"
+            'ktlint-violation' = "$base generate-sources generate-test-sources com.github.gantsign.maven:ktlint-maven-plugin:check"
+        }
+    } else {
+        @{
+            'skipped-tests-with-stale-data' = "$base -x test jacocoTestCoverageVerification"
+            'agent-disabled' = "$base jacocoTestCoverageVerification"
+            'detekt-violation' = "$base detekt"
+            'ktlint-violation' = "$base ktlintMainSourceSetCheck"
+        }
+    }
+    if ($Language -ne 'kotlin') {
+        $expected.Remove('detekt-violation')
+        $expected.Remove('ktlint-violation')
+    }
+    $diagnostics = @{
+        'skipped-tests-with-stale-data' = 'JaCoCo execution data is missing or empty.'
+        'agent-disabled' = 'JaCoCo execution data is missing or empty.'
+        'detekt-violation' = 'FunctionNaming'
+        'ktlint-violation' = 'Missing spacing around'
+    }
+    if ($controls.Count -ne $expected.Count) { throw 'Missing JVM negative controls.' }
+    $seen = @{}
+    foreach ($control in $controls) {
+        $name = [string]$control.name
+        if (-not $expected.ContainsKey($name) -or $seen.ContainsKey($name) -or
+            $control.exitCode -ne 1 -or $control.staleDataSeeded -isnot [bool] -or
+            $control.staleDataSeeded -ne ($name -eq 'skipped-tests-with-stale-data') -or
+            (@($control.arguments) -join ' ') -cne $expected[$name] -or
+            -not ([string]$control.diagnostic).Contains($diagnostics[$name])) {
+            throw 'Invalid JVM negative control evidence.'
+        }
+        $seen[$name] = $true
+    }
 }
 
 function Merge-CompiledTemplateEvidence {
@@ -306,7 +353,7 @@ function Merge-CompiledTemplateEvidence {
         $rawReports = @($consumer.rawReports)
         if ($rawReports.Count -eq 0 -or @($rawReports | ForEach-Object path | Sort-Object -Unique).Count -ne $rawReports.Count) { throw "Missing or duplicate raw compiled reports: $key" }
         foreach ($raw in $rawReports) {
-            if (([string]$raw.path -notmatch '^[A-Za-z0-9._/-]+\.(xml|trx|dump|dumpstream)$' -and $raw.path -cnotin @('cmake-cache-selection.json','compiled-configuration-probes.json','cmake-config-trace.jsonl','csharp-fixture-control.json','isolated-gradle-mirror.init.gradle')) -or [string]$raw.path -match '(^/|(^|/)\.\.?(/|$))' -or [string]$raw.sha256 -notmatch '^[0-9a-f]{64}$') { throw "Invalid raw compiled report reference: $key" }
+            if (([string]$raw.path -notmatch '^[A-Za-z0-9._/-]+\.(xml|trx|dump|dumpstream)$' -and $raw.path -cnotin @('cmake-cache-selection.json','cmake-warning-options.json','compiled-configuration-probes.json','compiled-jvm-negative-controls.json','compiled-jvm-mixed-sources.json','cmake-config-trace.jsonl','csharp-fixture-control.json','isolated-gradle-mirror.init.gradle')) -or [string]$raw.path -match '(^/|(^|/)\.\.?(/|$))' -or [string]$raw.sha256 -notmatch '^[0-9a-f]{64}$') { throw "Invalid raw compiled report reference: $key" }
             $rawPath = [IO.Path]::GetFullPath((Join-Path $directory $raw.path))
             # The validated relative path excludes rooted paths and dot segments.
             $prefix = [IO.Path]::GetFullPath($directory).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
@@ -383,6 +430,29 @@ function Merge-CompiledTemplateEvidence {
                 if ($check -ne 1) { throw "Required Gradle check command missing: $key" }
             }
         }
+        $negativeReports = @($rawReports | Where-Object path -CEQ 'compiled-jvm-negative-controls.json')
+        if ($language -in @('java','kotlin') -and $source -eq 'template') {
+            if ($negativeReports.Count -ne 1) { throw "Missing JVM negative controls: $key" }
+            $mavenMirror = @($executions | Where-Object { ($_.arguments -join ' ') -ceq 'mvn -B -s isolated-maven-settings.xml verify' -and $_.exitCode -eq 0 }).Count -gt 0
+            $mirror = if ($tool -eq 'maven') { $mavenMirror } else { $gradleMirror }
+            Assert-CompiledJvmNegativeControl -Path (Join-Path $directory $negativeReports[0].path) -Tool $tool -Language $language -Mirror $mirror
+        } elseif ($negativeReports.Count -ne 0) { throw "Unexpected JVM negative controls: $key" }
+
+        $mixedReports = @($rawReports | Where-Object path -CEQ 'compiled-jvm-mixed-sources.json')
+        if ($language -eq 'kotlin' -and $tool -eq 'maven' -and $source -eq 'template') {
+            if ($mixedReports.Count -ne 1) { throw "Missing mixed JVM source control: $key" }
+            $mixed = Get-Content -LiteralPath (Join-Path $directory $mixedReports[0].path) -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
+            $base = if ($mavenMirror) { 'mvn -B -s isolated-maven-settings.xml test-compile' } else { 'mvn -B test-compile' }
+            $classes = @('target/classes/org/mycodexagent/verification/MixedKotlin.class',
+                'target/classes/org/mycodexagent/verification/MixedJava.class',
+                'target/test-classes/org/mycodexagent/verification/MixedKotlinTest.class',
+                'target/test-classes/org/mycodexagent/verification/MixedJavaTest.class')
+            if ($mixed.exitCode -ne 0 -or (@($mixed.arguments) -join ' ') -cne $base -or
+                (Compare-Object -ReferenceObject $classes -DifferenceObject @($mixed.classes) -CaseSensitive)) {
+                throw "Invalid mixed JVM source control: $key"
+            }
+        } elseif ($mixedReports.Count -ne 0) { throw "Unexpected mixed JVM source control: $key" }
+
         $probeReports = @($rawReports | Where-Object path -CEQ 'compiled-configuration-probes.json')
         if ($probeReports.Count -ne 1) { throw "Missing compiled configuration probes: $key" }
         $configProbes = @(Get-Content -LiteralPath (Join-Path $directory $probeReports[0].path) -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable)
@@ -392,6 +462,17 @@ function Merge-CompiledTemplateEvidence {
             $coveragePaths = @($rawReports | Where-Object { $_.path -ceq 'native-coverage.cobertura.xml' })
             if ($coveragePaths.Count -ne 1) { throw "Missing native coverage report: $key" }
             $coverageMetrics = Get-NativeConsumerCoverage -Path (Join-Path $directory $coveragePaths[0].path) -SourceFile "test.$language"
+            $warningReports = @($rawReports | Where-Object path -CEQ 'cmake-warning-options.json')
+            if ($warningReports.Count -ne 1) { throw "Missing CMake warning options: $key" }
+            $warnings = Get-Content -LiteralPath (Join-Path $directory $warningReports[0].path) -Raw | ConvertFrom-Json -AsHashtable
+            $expectedTarget = if ($source -eq 'template') { 'sample_test' } else { "$($language)_template_test" }
+            $expectedLanguage = if ($language -eq 'c') { 'C' } else { 'CXX' }
+            $msvc = $warnings.compilerId -ceq 'MSVC' -or [IO.Path]::GetFileNameWithoutExtension([string]$warnings.compilerPath) -ieq 'clang-cl'
+            $requiredFlags = if ($msvc) { @('/W4') } else { @('-Wall','-Wextra','-Wpedantic') }
+            $flags = @(([string]($warnings.fragments -join ' ')) -split '\s+')
+            if ($warnings.target -cne $expectedTarget -or $warnings.language -cne $expectedLanguage -or
+                $warnings.compilerId -cnotin @('MSVC','GNU','Clang','AppleClang') -or
+                @($requiredFlags | Where-Object { $_ -cnotin $flags }).Count -ne 0) { throw "Incomplete CMake warning options: $key" }
             if ($source -eq 'template') {
                 $traceReports = @($rawReports | Where-Object path -CEQ 'cmake-config-trace.jsonl')
                 if ($traceReports.Count -ne 1) { throw "Missing CMake source trace: $key" }

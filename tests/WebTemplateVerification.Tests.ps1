@@ -71,6 +71,19 @@ Describe 'Web verification artifact adapter' {
                     'javaScript/format:check' { '.prettierrc.json' }
                     'typeScript/build' { 'tsconfig.json' }
                 }
+                if ($language -eq 'javaScript' -and $name -eq 'format:check') {
+                    $check.prettierQuoteProbe = @{ singleQuoteApplied=$true; changedSettingApplied=$true }
+                }
+                if ($language -eq 'typeScript' -and $name -eq 'format:check') {
+                    $check.typeScriptFormatProbe = @{ singleQuoteApplied=$true; widthApplied=$true; changedSettingsApplied=$true }
+                }
+                if ($language -eq 'typeScript' -and $name -eq 'build') {
+                    $options = Get-Content (Join-Path $root 'templates/languages/typeScript/tsconfig.json') -Raw | ConvertFrom-Json -AsHashtable
+                    $check.typeScriptExecution = @{
+                        compilerOptions=$options.compilerOptions; packageType='module'; emitExitCode=0; runtimeExitCode=0
+                        packageNegativeExitCode=1; packageNegativeDiagnostic="Named export 'add' not found"; relaxedOption='noUnusedLocals'; relaxedRejected=$true
+                    }
+                }
                 if ($negativeName) { $check.configurationNegativeControl = @{ name=$negativeName; check=$name; exitCode=1; diagnostic=($negativeName -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $negativeName); expectedDiagnostic=($negativeName -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $negativeName) } }
                 if ($name -eq 'lint' -and $language -in @('javaScript','typeScript')) {
                     $check.eslintProbe = @{ ruleId=($language -eq 'typeScript' ? '@typescript-eslint/no-explicit-any' : 'no-var'); violations=1; exitCode=1 }
@@ -109,7 +122,7 @@ Describe 'Web verification artifact adapter' {
         $result = Test-WebTemplateVerificationReport -ReportPath $reportPath -RepositoryRoot $root -ExpectedCommit $commit -ExpectedRunId 'fixture'
         $result.Errors | Should -BeNullOrEmpty
         $result.IsValid | Should -BeTrue
-        foreach ($mutation in @('lint','coverage','negative')) {
+        foreach ($mutation in @('lint','coverage','negative','typescript','prettier','ts-format')) {
             $invalid = $report | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
             if ($mutation -eq 'lint') {
                 ($invalid.checks | Where-Object { $_.target -eq 'javaScript' -and $_.check -eq 'lint' }).eslintProbe.violations = 0
@@ -117,11 +130,20 @@ Describe 'Web verification artifact adapter' {
             elseif ($mutation -eq 'coverage') {
                 ($invalid.checks | Where-Object { $_.target -eq 'javaScript' -and $_.check -eq 'jest-config-coverage' }).coverageEvidence.coverage.s['0'] = 0
             }
+            elseif ($mutation -eq 'ts-format') {
+                ($invalid.checks | Where-Object { $_.target -eq 'typeScript' -and $_.check -eq 'format:check' }).typeScriptFormatProbe.widthApplied = $false
+            }
+            elseif ($mutation -eq 'typescript') {
+                ($invalid.checks | Where-Object { $_.target -eq 'typeScript' -and $_.check -eq 'build' }).typeScriptExecution.runtimeExitCode = 1
+            }
+            elseif ($mutation -eq 'prettier') {
+                ($invalid.checks | Where-Object { $_.target -eq 'javaScript' -and $_.check -eq 'format:check' }).prettierQuoteProbe.changedSettingApplied = $false
+            }
             else { ($invalid.checks | Where-Object { $_.target -eq 'html' -and $_.check -eq 'lint' }).configurationNegativeControl.exitCode = 0 }
             [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $invalid -Depth 20))
             $rejected = Test-WebTemplateVerificationReport -ReportPath $reportPath -RepositoryRoot $root -ExpectedCommit $commit -ExpectedRunId 'fixture'
             $rejected.IsValid | Should -BeFalse
-            $rejected.Errors -join ' ' | Should -Match 'Invalid (ESLint|Jest|configuration negative control)'
+            $rejected.Errors -join ' ' | Should -Match 'Invalid (ESLint|Jest|configuration negative control|TypeScript execution|TypeScript format|Prettier quote)'
         }
         [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $report -Depth 20))
         $allContracts = @(Import-Csv (Join-Path $root 'docs/verification/templateVerificationContracts.csv'))
@@ -237,11 +259,17 @@ Describe 'Isolated web consumer orchestration' {
             Mock Invoke-WebEslintConfigurationProbe {
                 @{ ruleId=($Language -eq 'typeScript' ? '@typescript-eslint/no-explicit-any' : 'no-var'); violations=1; exitCode=1 }
             }
+            Mock Invoke-WebPrettierQuoteProbe { @{ singleQuoteApplied=$true; changedSettingApplied=$true } }
+            Mock Invoke-WebTypeScriptFormatProbe { @{ singleQuoteApplied=$true; widthApplied=$true; changedSettingsApplied=$true } }
+            Mock Invoke-WebTypeScriptExecutionProbe { @{} }
             Mock Invoke-WebConfigurationNegativeControl { @{ name=$Name; check=$Check; exitCode=1; diagnostic=($Name -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $Name); expectedDiagnostic=($Name -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $Name) } }
             Mock Invoke-WebJestConfigurationCoverage {
                 @{ testsDiscovered=1; testsRun=1; testsPassed=1; testsFailed=0; coverageStatementsCovered=1; coverageStatementsTotal=1 }
             }
             Mock Invoke-WebToolProcess {
+                if ($Arguments -contains 'ci' -and (Split-Path -Leaf $WorkingDirectory) -eq 'shared') {
+                    $null = New-Item -ItemType Directory -Path (Join-Path $WorkingDirectory 'node_modules') -Force
+                }
                 if ($Arguments -contains '--version') {
                     return [pscustomobject]@{ exitCode=0; output='1.0.0'; error='' }
                 }
@@ -276,6 +304,9 @@ Describe 'Isolated web consumer orchestration' {
             $arguments = @{ RepositoryRoot=$root; ScratchRoot=$scratch }
             Mock Get-Command { [pscustomobject]@{ Source=$toolPath } }
             Mock Invoke-WebEslintConfigurationProbe { @{ ruleId='no-var'; violations=1; exitCode=1 } }
+            Mock Invoke-WebPrettierQuoteProbe { @{ singleQuoteApplied=$true; changedSettingApplied=$true } }
+            Mock Invoke-WebTypeScriptFormatProbe { @{ singleQuoteApplied=$true; widthApplied=$true; changedSettingsApplied=$true } }
+            Mock Invoke-WebTypeScriptExecutionProbe { @{} }
             Mock Invoke-WebConfigurationNegativeControl { @{ name=$Name; check=$Check; exitCode=1; diagnostic=($Name -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $Name); expectedDiagnostic=($Name -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $Name) } }
             Mock Invoke-WebJestConfigurationCoverage {
                 @{ testsDiscovered=1; testsRun=1; testsPassed=1; testsFailed=0; coverageStatementsCovered=1; coverageStatementsTotal=1 }
@@ -323,11 +354,17 @@ Describe 'Web tool failure boundaries' {
             $script:webFailureScenario = $scenario
             Mock Get-Command { [pscustomobject]@{ Source=$toolPath } }
             Mock Invoke-WebEslintConfigurationProbe { @{ ruleId='no-var'; violations=1; exitCode=1 } }
+            Mock Invoke-WebPrettierQuoteProbe { @{ singleQuoteApplied=$true; changedSettingApplied=$true } }
+            Mock Invoke-WebTypeScriptFormatProbe { @{ singleQuoteApplied=$true; widthApplied=$true; changedSettingsApplied=$true } }
+            Mock Invoke-WebTypeScriptExecutionProbe { @{} }
             Mock Invoke-WebConfigurationNegativeControl { @{ name=$Name; check=$Check; exitCode=1; diagnostic=($Name -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $Name); expectedDiagnostic=($Name -eq '.htmlvalidate.json' ? 'mycodexagent-invalid-rule' : $Name) } }
             Mock Invoke-WebJestConfigurationCoverage {
                 @{ testsDiscovered=1; testsRun=1; testsPassed=1; testsFailed=0; coverageStatementsCovered=1; coverageStatementsTotal=1 }
             }
             Mock Invoke-WebToolProcess {
+                if ($Arguments -contains 'ci' -and (Split-Path -Leaf $WorkingDirectory) -eq 'shared') {
+                    $null = New-Item -ItemType Directory -Path (Join-Path $WorkingDirectory 'node_modules') -Force
+                }
                 $failed = switch ($script:webFailureScenario) {
                     'version' { $Arguments -contains '--version' }
                     'format' { $Arguments -contains '--write' }
@@ -539,6 +576,222 @@ Describe 'Web executable configuration evidence' {
             Mock Invoke-WebToolProcess { [pscustomobject]@{ exitCode=1; output='[{"messages":[]}]'; error='' } }
             { Invoke-WebEslintConfigurationProbe -Node 'node' -Project $directory -Language 'typeScript' -Environment @{} } | Should -Throw '*did not apply*'
             (Test-Path (Join-Path $directory 'src/config-probe.ts')) | Should -BeFalse
+        }
+    }
+}
+
+Describe 'TypeScript effective configuration contract' {
+    It 'rejects every relaxed required option and incompatible module setting' {
+        InModuleScope WebTemplateVerification {
+            $enabled = @(
+                'strict','noImplicitAny','strictNullChecks','strictFunctionTypes','strictPropertyInitialization',
+                'useUnknownInCatchVariables','noUncheckedIndexedAccess','exactOptionalPropertyTypes','noImplicitReturns',
+                'noFallthroughCasesInSwitch','noUnusedLocals','noUnusedParameters','noImplicitOverride',
+                'forceConsistentCasingInFileNames','noEmitOnError','isolatedModules','verbatimModuleSyntax','sourceMap',
+                'noImplicitThis','strictBindCallApply','strictBuiltinIteratorReturn','alwaysStrict'
+            )
+            $options = @{ allowJs=$false; skipLibCheck=$false; module='nodenext'; moduleResolution='nodenext'; target='es2022' }
+            foreach ($name in $enabled) { $options[$name] = $true }
+            { Assert-WebTypeScriptConfiguration -Configuration @{ compilerOptions=$options } } | Should -Not -Throw
+            foreach ($name in $enabled) {
+                $options[$name] = $false
+                { Assert-WebTypeScriptConfiguration -Configuration @{ compilerOptions=$options } } | Should -Throw "*$name*"
+                $options[$name] = $true
+            }
+            foreach ($name in @('allowJs','skipLibCheck')) {
+                $options[$name] = $true
+                { Assert-WebTypeScriptConfiguration -Configuration @{ compilerOptions=$options } } | Should -Throw "*$name*"
+                $options[$name] = $false
+            }
+            foreach ($name in @('module','moduleResolution','target')) {
+                $original = $options[$name]
+                $options[$name] = 'commonjs'
+                { Assert-WebTypeScriptConfiguration -Configuration @{ compilerOptions=$options } } | Should -Throw
+                $options[$name] = $original
+            }
+            $options.Remove('noUnusedLocals')
+            { Assert-WebTypeScriptConfiguration -Configuration @{ compilerOptions=$options } } | Should -Throw '*noUnusedLocals*'
+        }
+    }
+}
+
+Describe 'TypeScript execution probe boundaries' {
+    It 'TS-EXEC-01 <scenario> restores inputs and enforces the consumer result' -ForEach @(
+        @{ scenario='success'; expected='' }
+        @{ scenario='show-fail'; expected='*effective configuration failed*' }
+        @{ scenario='invalid-config'; expected='*effective option must be true: strict*' }
+        @{ scenario='package-type'; expected='*package must declare type module*' }
+        @{ scenario='emit-fail'; expected='*ESM emit failed*' }
+        @{ scenario='runtime-fail'; expected='*Node ESM execution failed*' }
+        @{ scenario='negative-pass'; expected='*did not reject the incorrect*' }
+        @{ scenario='negative-unrelated'; expected='*did not reject the incorrect*' }
+        @{ scenario='relaxed-show-fail'; expected='*could not read the relaxed*' }
+        @{ scenario='relaxed-accepted'; expected='*accepted the relaxed*' }
+        @{ scenario='relaxed-unexpected'; expected='*effective option must be true: strict*' }
+    ) {
+        $root = Split-Path -Parent $PSScriptRoot
+        $directory = Join-Path $TestDrive $scenario
+        $null = New-Item -ItemType Directory -Path $directory -Force
+        Copy-Item (Join-Path $root 'templates/languages/typeScript/tsconfig.json') (Join-Path $directory 'tsconfig.json')
+        Copy-Item (Join-Path $root 'templates/languages/typeScript/package.json') (Join-Path $directory 'package.json')
+        $packagePath = Join-Path $directory 'package.json'
+        $configPath = Join-Path $directory 'tsconfig.json'
+        if ($scenario -eq 'package-type') {
+            [IO.File]::WriteAllText($packagePath, '{"type":"commonjs"}')
+        }
+        $packageBefore = [Convert]::ToBase64String([IO.File]::ReadAllBytes($packagePath))
+        $configBefore = [Convert]::ToBase64String([IO.File]::ReadAllBytes($configPath))
+        InModuleScope WebTemplateVerification -Parameters @{
+            directory=$directory; scenario=$scenario; expected=$expected
+            packagePath=$packagePath; configPath=$configPath; packageBefore=$packageBefore; configBefore=$configBefore
+        } {
+            param($directory,$scenario,$expected,$packagePath,$configPath,$packageBefore,$configBefore)
+            $script:probeScenario = $scenario
+            $script:probePackagePath = $packagePath
+            $script:probeConfigPath = $configPath
+            Mock Invoke-WebToolProcess {
+                $options = (Get-Content $script:probeConfigPath -Raw | ConvertFrom-Json -AsHashtable).compilerOptions
+                if ($Arguments -contains '--showConfig') {
+                    $isRelaxed = -not $options.noUnusedLocals
+                    if (($script:probeScenario -eq 'show-fail' -and -not $isRelaxed) -or
+                        ($script:probeScenario -eq 'relaxed-show-fail' -and $isRelaxed)) {
+                        return [pscustomobject]@{ exitCode=1; output=''; error='fixture compiler failure' }
+                    }
+                    if ($script:probeScenario -eq 'invalid-config' -or
+                        ($script:probeScenario -eq 'relaxed-unexpected' -and $isRelaxed)) { $options.strict = $false }
+                    if ($script:probeScenario -eq 'relaxed-accepted' -and $isRelaxed) { $options.noUnusedLocals = $true }
+                    return [pscustomobject]@{
+                        exitCode=0; output=(ConvertTo-Json @{ compilerOptions=$options } -Depth 10); error=''
+                    }
+                }
+                if ($Arguments -contains '--outDir') {
+                    return [pscustomobject]@{ exitCode=($script:probeScenario -eq 'emit-fail' ? 1 : 0); output=''; error='fixture emit' }
+                }
+                $package = Get-Content $script:probePackagePath -Raw | ConvertFrom-Json
+                if ($package.type -eq 'commonjs') {
+                    if ($script:probeScenario -eq 'negative-pass') { return [pscustomobject]@{ exitCode=0; output=''; error='' } }
+                    $diagnostic = if ($script:probeScenario -eq 'negative-unrelated') { 'unrelated error' } else { "Named export 'add' not found" }
+                    return [pscustomobject]@{ exitCode=1; output=''; error=$diagnostic }
+                }
+                return [pscustomobject]@{ exitCode=($script:probeScenario -eq 'runtime-fail' ? 1 : 0); output=''; error='fixture runtime' }
+            }
+            try {
+                if ($expected) {
+                    { Invoke-WebTypeScriptExecutionProbe -Node 'node' -Project $directory -Environment @{} } | Should -Throw $expected
+                }
+                else {
+                    $result = Invoke-WebTypeScriptExecutionProbe -Node 'node' -Project $directory -Environment @{}
+                    $result.runtimeExitCode | Should -Be 0
+                    $result.emitExitCode | Should -Be 0
+                    $result.packageNegativeExitCode | Should -Be 1
+                    $result.relaxedRejected | Should -BeTrue
+                }
+                [Convert]::ToBase64String([IO.File]::ReadAllBytes($packagePath)) | Should -Be $packageBefore
+                [Convert]::ToBase64String([IO.File]::ReadAllBytes($configPath)) | Should -Be $configBefore
+            }
+            finally {
+                Remove-Variable -Name probeScenario,probePackagePath,probeConfigPath -Scope Script -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
+Describe 'Prettier quote probe boundaries' {
+    It 'WEB-PRETTIER-01 <scenario> restores configuration and removes its probe' -ForEach @(
+        @{ scenario='success'; expected='' }
+        @{ scenario='positive-exit'; expected='*did not apply single quotes*' }
+        @{ scenario='positive-content'; expected='*did not apply single quotes*' }
+        @{ scenario='negative-exit'; expected='*did not apply the changed quote setting*' }
+        @{ scenario='negative-content'; expected='*did not apply the changed quote setting*' }
+        @{ scenario='invalid-json'; expected='*JSON*' }
+    ) {
+        $directory = Join-Path $TestDrive ('prettier-' + $scenario)
+        $null = New-Item -ItemType Directory -Path (Join-Path $directory 'src') -Force
+        $configPath = Join-Path $directory '.prettierrc.json'
+        [IO.File]::WriteAllText($configPath, ($scenario -eq 'invalid-json' ? '{invalid' : '{"singleQuote":true}'))
+        $before = [Convert]::ToBase64String([IO.File]::ReadAllBytes($configPath))
+        InModuleScope WebTemplateVerification -Parameters @{
+            directory=$directory; scenario=$scenario; configPath=$configPath; before=$before; expected=$expected
+        } {
+            param($directory,$scenario,$configPath,$before,$expected)
+            $script:prettierScenario = $scenario
+            $script:prettierConfig = $configPath
+            Mock Invoke-WebToolProcess {
+                $probe = $Arguments[-1]
+                $negative = [IO.File]::ReadAllText($probe).Contains("'hello'")
+                if ($negative) {
+                    if ($script:prettierScenario -eq 'negative-exit') { return [pscustomobject]@{ exitCode=1 } }
+                    if ($script:prettierScenario -ne 'negative-content') {
+                        [IO.File]::WriteAllText($probe, 'const value = "hello";')
+                    }
+                }
+                else {
+                    if ($script:prettierScenario -eq 'positive-exit') { return [pscustomobject]@{ exitCode=1 } }
+                    if ($script:prettierScenario -ne 'positive-content') {
+                        [IO.File]::WriteAllText($probe, "const value = 'hello';")
+                    }
+                }
+                return [pscustomobject]@{ exitCode=0 }
+            }
+            try {
+                if ($expected) {
+                    { Invoke-WebPrettierQuoteProbe -Node 'node' -Project $directory -Prettier 'prettier' -Environment @{} } | Should -Throw $expected
+                }
+                else {
+                    $result = Invoke-WebPrettierQuoteProbe -Node 'node' -Project $directory -Prettier 'prettier' -Environment @{}
+                    $result.singleQuoteApplied | Should -BeTrue
+                    $result.changedSettingApplied | Should -BeTrue
+                }
+                [Convert]::ToBase64String([IO.File]::ReadAllBytes($configPath)) | Should -Be $before
+                (Test-Path (Join-Path $directory 'src/prettier-quote-probe.js')) | Should -BeFalse
+            }
+            finally { Remove-Variable -Name prettierScenario,prettierConfig -Scope Script -ErrorAction SilentlyContinue }
+        }
+    }
+}
+
+Describe 'TypeScript format script probe' {
+    It 'TS-FORMAT-01 <scenario> enforces settings and removes the isolated consumer' -ForEach @(
+        @{ scenario='success'; expected='' }
+        @{ scenario='positive-exit'; expected='*did not apply single quotes*' }
+        @{ scenario='positive-quotes'; expected='*did not apply single quotes*' }
+        @{ scenario='positive-width'; expected='*did not apply single quotes*' }
+        @{ scenario='negative-exit'; expected='*did not apply the changed quote and width*' }
+        @{ scenario='negative-content'; expected='*did not apply the changed quote and width*' }
+    ) {
+        $directory = Join-Path $TestDrive ('ts-format-' + $scenario)
+        $null = New-Item -ItemType Directory -Path $directory -Force
+        [IO.File]::WriteAllText((Join-Path $directory 'package.json'), '{}')
+        InModuleScope WebTemplateVerification -Parameters @{ directory=$directory; scenario=$scenario; expected=$expected } {
+            param($directory,$scenario,$expected)
+            $script:formatScenario = $scenario
+            Mock Invoke-WebToolProcess {
+                $source = Join-Path $WorkingDirectory 'probe.ts'
+                if ($Arguments -contains '--no-single-quote') {
+                    if ($script:formatScenario -eq 'negative-exit') { return [pscustomobject]@{ exitCode=1 } }
+                    if ($script:formatScenario -ne 'negative-content') {
+                        [IO.File]::WriteAllText($source, "call(`n    `"value`"`n);")
+                    }
+                }
+                else {
+                    if ($script:formatScenario -eq 'positive-exit') { return [pscustomobject]@{ exitCode=1 } }
+                    if ($script:formatScenario -eq 'positive-quotes') { [IO.File]::WriteAllText($source, ('"' * 90)) }
+                    elseif ($script:formatScenario -eq 'positive-width') { [IO.File]::WriteAllText($source, "'short'") }
+                    else { [IO.File]::WriteAllText($source, ("call('" + ('x' * 90) + "');")) }
+                }
+                return [pscustomobject]@{ exitCode=0 }
+            }
+            try {
+                if ($expected) {
+                    { Invoke-WebTypeScriptFormatProbe -Node 'node' -NpmCli 'npm' -Project $directory -Environment @{} } | Should -Throw $expected
+                }
+                else {
+                    $result = Invoke-WebTypeScriptFormatProbe -Node 'node' -NpmCli 'npm' -Project $directory -Environment @{}
+                    $result.changedSettingsApplied | Should -BeTrue
+                }
+                (Test-Path (Join-Path $directory 'format-probe')) | Should -BeFalse
+            }
+            finally { Remove-Variable -Name formatScenario -Scope Script -ErrorAction SilentlyContinue }
         }
     }
 }

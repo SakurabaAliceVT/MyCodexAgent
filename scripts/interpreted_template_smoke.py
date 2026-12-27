@@ -111,12 +111,36 @@ def record_configuration(root, language, name, command_arguments):
     })
 
 
+def probe_ruff_quotes(root):
+    """Verify the configured quote style and its valid opposite with Ruff."""
+    config = root / "pyproject.toml"
+    probe = root / "quote_probe.py"
+    original = config.read_bytes()
+    try:
+        probe.write_bytes(b'pattern = "hello"\r\n')
+        run(root, sys.executable, "-m", "ruff", "format", "--config", "pyproject.toml", probe.name)
+        if probe.read_text(encoding="utf-8").strip() != "pattern = 'hello'":
+            raise RuntimeError("Ruff did not apply single quotes")
+        old = b'quote-style = "single"'
+        if original.count(old) != 1:
+            raise RuntimeError("Ruff quote setting is missing or duplicated")
+        config.write_bytes(original.replace(old, b'quote-style = "double"'))
+        probe.write_bytes(b"pattern = 'hello'\r\n")
+        run(root, sys.executable, "-m", "ruff", "format", "--config", "pyproject.toml", probe.name)
+        if probe.read_text(encoding="utf-8").strip() != 'pattern = "hello"':
+            raise RuntimeError("Ruff did not apply the changed quote setting")
+    finally:
+        config.write_bytes(original)
+        probe.unlink(missing_ok=True)
+
+
 def python_sample(root):
     apply(root, "python", "pyproject.toml")
     write(root, "src/sample.py", "def add(left: int, right: int) -> int:\n    if left == 0:\n        return right\n    return left + right\n")
     write(root, "tests/test_sample.py", "from sample import add\n\n\ndef test_add() -> None:\n    assert add(20, 22) == 42\n    assert add(0, 22) == 22\n")
     for source in (root / "src/sample.py", root / "tests/test_sample.py"):
         source.write_bytes(source.read_bytes().replace(b"\n", b"\r\n"))
+    probe_ruff_quotes(root)
     check = (sys.executable, "-m", "ruff", "check", "--config", "pyproject.toml", "src", "tests")
     run(root, *check)
     run(root, sys.executable, "-m", "ruff", "format", "--config", "pyproject.toml", "--check", "src", "tests")
@@ -187,11 +211,10 @@ def go_sample(root):
         raise RuntimeError("Go formatting differs")
     run(root, "go", "vet", "./...")
     run(root, "go", "test", "-coverprofile=coverage.out", "./...")
-    summary = run(root, "go", "tool", "cover", "-func=coverage.out")
-    if not re.search(r"total:\s+\(statements\)\s+100\.0%", summary):
-        raise RuntimeError("Incomplete Go statement coverage")
-    REPORT["metrics"]["statementPercent"] = 100
+    run(root, "go", "tool", "cover", "-func=coverage.out")
+    # The template checks the unrounded blocks. Record the metric only after it succeeds.
     run(root, "pwsh", "-NoProfile", "-File", "coverage.ps1")
+    REPORT["metrics"]["statementPercent"] = 100
     measure_coverage_script(root, "go")
 
 

@@ -27,6 +27,7 @@ Application evidence report validation.rejects invalid NUnit reports for missing
 Application evidence report validation.rejects invalid NUnit reports for root
 Application evidence report validation.rejects invalid NUnit reports for unrun mismatch
 Application evidence report validation.rejects unsafe evidence destinations and invalid identifiers
+C++ configuration consumer boundaries.checks effective clang options and rejects ineffective consumer results
 C++ configuration consumer boundaries.checks vcpkg dry-run and rejects failed or accepted invalid manifests
 C++ configuration consumer boundaries.finds clang through the Visual Studio locator when it is absent from PATH
 C++ configuration consumer boundaries.resolves vcpkg from PATH when the installation root is unset
@@ -453,6 +454,7 @@ Web executable configuration evidence.restores configuration bytes after negativ
 Web repository and process boundaries.passes environment values to the child process
 Web repository and process boundaries.rejects a missing npm CLI and malformed artifact identity
 Web repository and process boundaries.rejects invalid identity and changes made while checking
+TypeScript effective configuration contract.rejects every relaxed required option and incompatible module setting
 Web template verification.binds reports to a clean repository and records consumer failures
 Web template verification.executes a child process and captures failure output
 Web template verification.resolves known manifest variables and rejects unknown variables
@@ -469,3 +471,32 @@ Web tool failure boundaries.rejects version before reporting a pass
 Web verification artifact adapter.validates actual template hashes and rejects incomplete or altered reports
 Reviewer read-only policy contract.explicitly prohibits filesystem mutations, write commands, and delegation
 Reviewer read-only policy contract.connects every existing read-only agent and review skill to the shared policy
+Prettier quote probe boundaries.WEB-PRETTIER-01 success restores configuration and removes its probe
+Prettier quote probe boundaries.WEB-PRETTIER-01 positive-exit restores configuration and removes its probe
+Prettier quote probe boundaries.WEB-PRETTIER-01 positive-content restores configuration and removes its probe
+Prettier quote probe boundaries.WEB-PRETTIER-01 negative-exit restores configuration and removes its probe
+Prettier quote probe boundaries.WEB-PRETTIER-01 negative-content restores configuration and removes its probe
+Prettier quote probe boundaries.WEB-PRETTIER-01 invalid-json restores configuration and removes its probe
+TypeScript execution probe boundaries.TS-EXEC-01 success restores inputs and enforces the consumer result
+TypeScript execution probe boundaries.TS-EXEC-01 show-fail restores inputs and enforces the consumer result
+TypeScript execution probe boundaries.TS-EXEC-01 invalid-config restores inputs and enforces the consumer result
+TypeScript execution probe boundaries.TS-EXEC-01 package-type restores inputs and enforces the consumer result
+TypeScript execution probe boundaries.TS-EXEC-01 emit-fail restores inputs and enforces the consumer result
+TypeScript execution probe boundaries.TS-EXEC-01 runtime-fail restores inputs and enforces the consumer result
+TypeScript execution probe boundaries.TS-EXEC-01 negative-pass restores inputs and enforces the consumer result
+TypeScript execution probe boundaries.TS-EXEC-01 negative-unrelated restores inputs and enforces the consumer result
+TypeScript execution probe boundaries.TS-EXEC-01 relaxed-show-fail restores inputs and enforces the consumer result
+TypeScript execution probe boundaries.TS-EXEC-01 relaxed-accepted restores inputs and enforces the consumer result
+TypeScript execution probe boundaries.TS-EXEC-01 relaxed-unexpected restores inputs and enforces the consumer result
+TypeScript format script probe.TS-FORMAT-01 success enforces settings and removes the isolated consumer
+TypeScript format script probe.TS-FORMAT-01 positive-exit enforces settings and removes the isolated consumer
+TypeScript format script probe.TS-FORMAT-01 positive-quotes enforces settings and removes the isolated consumer
+TypeScript format script probe.TS-FORMAT-01 positive-width enforces settings and removes the isolated consumer
+TypeScript format script probe.TS-FORMAT-01 negative-exit enforces settings and removes the isolated consumer
+TypeScript format script probe.TS-FORMAT-01 negative-content enforces settings and removes the isolated consumer
+Compiled template artifact import.requires the cmake-warning-options.json artifact before promoting compiled results
+Compiled template artifact import.rejects invalid generated warning options even when the report hash matches
+Compiled template artifact import.requires and validates JVM rejection evidence even after its hash is updated
+Compiled template artifact import.rejects JVM negative evidence attached to a sample rather than a template
+Compiled template artifact import.requires mixed source compilation evidence and rejects invalid details
+Compiled template artifact import.accepts mixed source evidence using the same Maven retry mirror

@@ -7,6 +7,10 @@
       "purpose": "Project-specific artifact id value; resolve for the selected project and compatible toolchain."
     },
     {
+      "name": "buildHelperPluginVersion",
+      "purpose": "Build Helper Maven plugin version verified for registering Kotlin source roots."
+    },
+    {
       "name": "checkstylePluginVersion",
       "purpose": "Project-specific checkstyle plugin version value; resolve for the selected project and compatible toolchain."
     },
@@ -25,6 +29,10 @@
     {
       "name": "coverletVersion",
       "purpose": "Coverlet.MSBuild package version verified for the selected .NET SDK and test runner."
+    },
+    {
+      "name": "detektMavenPluginVersion",
+      "purpose": "Detekt Maven wrapper version verified against the selected Kotlin compiler."
     },
     {
       "name": "detektVersion",
@@ -67,6 +75,10 @@
       "purpose": "Project-specific kotlin version value; resolve for the selected project and compatible toolchain."
     },
     {
+      "name": "ktlintMavenPluginVersion",
+      "purpose": "Ktlint Maven plugin version verified for the selected Kotlin and JDK."
+    },
+    {
       "name": "ktlintPluginVersion",
       "purpose": "Project-specific ktlint plugin version value; resolve for the selected project and compatible toolchain."
     },
@@ -75,8 +87,16 @@
       "purpose": "Project-specific ktlint version value; resolve for the selected project and compatible toolchain."
     },
     {
+      "name": "mavenAntrunVersion",
+      "purpose": "Maven AntRun plugin version verified for the selected Maven and JDK; guards missing JaCoCo execution data."
+    },
+    {
       "name": "mockitoVersion",
       "purpose": "Project-specific mockito version value; resolve for the selected project and compatible toolchain."
+    },
+    {
+      "name": "nodeVersion",
+      "purpose": "Node.js engines version or semver range for the selected installed LTS; preserve an existing project version."
     },
     {
       "name": "packageName",

@@ -44,7 +44,7 @@ class CompiledConsumerPathsTests(unittest.TestCase):
             return ""
 
         with patch.object(smoke, "os", SimpleNamespace(name="posix")), \
-                patch.object(smoke, "run", side_effect=consumer):
+                patch.object(smoke, "run", side_effect=consumer), patch.object(smoke, "cmake_warning_options"):
             smoke.cmake_sample("c", self.root)
         self.assertNotIn("add_executable(sample_test", (self.root / "CMakeLists.txt").read_text(encoding="utf-8"))
         self.assertEqual(smoke.REPORT["metrics"]["testsExecuted"], 1)

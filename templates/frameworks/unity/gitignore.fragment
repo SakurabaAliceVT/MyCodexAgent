@@ -5,5 +5,7 @@
 /[Uu]ser[Ss]ettings/
 /[Bb]uild/
 /[Bb]uilds/
-*.csproj
-*.sln
+
+# Unity-generated default project files at the project root
+/Assembly-CSharp.csproj
+/Assembly-CSharp-Editor.csproj

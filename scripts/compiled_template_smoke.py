@@ -24,9 +24,10 @@ VALUES = dict(projectName="sample", groupId="org.mycodexagent", artifactId="samp
               compilerPluginVersion="3.13.0", surefireVersion="3.5.2",
               checkstylePluginVersion="3.6.0", checkstyleVersion="10.21.1",
               pmdVersion="7.8.0", spotbugsPluginVersion="6.0.26", spotbugsVersion="4.8.6",
-              kotlinVersion="2.0.21", detektVersion="1.23.7",
+              kotlinVersion="2.0.21", detektVersion="1.23.7", detektMavenPluginVersion="1.23.8",
               ktlintPluginVersion="12.1.2", ktlintVersion="1.3.1", coroutinesTestVersion="1.9.0",
-              vcpkgBaseline="0" * 40)
+              mavenAntrunVersion="3.1.0", ktlintMavenPluginVersion="3.7.1",
+              buildHelperPluginVersion="3.6.1", vcpkgBaseline="0" * 40)
 
 INVALID_CHECKSTYLE = (b'<?xml version="1.0"?>\n'
                       b'<!DOCTYPE module PUBLIC "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN" '
@@ -306,7 +307,7 @@ def cmake_source_coverage(language, directory):
     for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        match = re.fullmatch(r"\s*(cmake_minimum_required|project|set)\([^()]*\)\s*", line, re.IGNORECASE)
+        match = re.fullmatch(r"\s*(cmake_minimum_required|project|set|add_library|target_compile_options)\([^()]*\)\s*", line, re.IGNORECASE)
         if not match:
             raise RuntimeError("CMake source contains commands outside the measured inventory")
         inventory[number] = match[1].lower()
@@ -326,6 +327,49 @@ def cmake_source_coverage(language, directory):
         "statementsCovered": len(inventory), "statementsTotal": len(inventory)}
 
 
+def cmake_warning_query(directory, build):
+    query = directory / build / ".cmake/api/v1/query"
+    query.mkdir(parents=True, exist_ok=True)
+    for name in ("codemodel-v2", "toolchains-v1"):
+        (query / name).touch()
+
+
+def cmake_warning_options(directory, build, target, language):
+    """Check the compiler options generated for the actual consuming target."""
+    reply = directory / build / ".cmake/api/v1/reply"
+    indexes = list(reply.glob("index-*.json"))
+    if len(indexes) != 1:
+        raise RuntimeError("Missing or ambiguous CMake File API index")
+
+    def read(name):
+        return json.loads((reply / name).read_text(encoding="utf-8"))
+
+    index = read(indexes[0].name)["reply"]
+    model = read(index["codemodel-v2"]["jsonFile"])
+    toolchains = read(index["toolchains-v1"]["jsonFile"])["toolchains"]
+    compiler_language = "C" if language == "c" else "CXX"
+    compilers = [item["compiler"] for item in toolchains if item["language"] == compiler_language]
+    configurations = [item for item in model["configurations"] if item["name"] == "Debug"]
+    if len(compilers) != 1 or len(configurations) != 1:
+        raise RuntimeError("Missing or ambiguous CMake compiler or Debug configuration")
+    targets = [item for item in configurations[0]["targets"] if item["name"] == target]
+    if len(targets) != 1:
+        raise RuntimeError("Missing or ambiguous CMake warning target")
+    groups = read(targets[0]["jsonFile"])["compileGroups"]
+    fragments = [fragment["fragment"] for group in groups if group["language"] == compiler_language
+                 for fragment in group.get("compileCommandFragments", [])]
+    compiler = compilers[0]
+    compiler_id = compiler["id"]
+    msvc = compiler_id == "MSVC" or Path(compiler["path"]).stem.lower() == "clang-cl"
+    required = ["/W4"] if msvc else ["-Wall", "-Wextra", "-Wpedantic"]
+    if compiler_id not in ("MSVC", "GNU", "Clang", "AppleClang") or not all(
+            flag in " ".join(fragments).split() for flag in required):
+        raise RuntimeError("CMake target warning options are incomplete or compiler is unsupported")
+    evidence = {"target": target, "language": compiler_language, "compilerId": compiler_id,
+                "compilerPath": compiler["path"], "fragments": fragments}
+    (directory / "cmake-warning-options.json").write_text(json.dumps(evidence, indent=2), encoding="utf-8")
+
+
 def cmake_sample(language, directory):
     for name in ("CMakeLists.txt", "CMakePresets.json"):
         render(configuration(language, name), directory / name)
@@ -337,8 +381,11 @@ def cmake_sample(language, directory):
         with (directory / "CMakeLists.txt").open("a", encoding="utf-8") as stream:
             stream.write("\ninclude(CTest)\nif(BUILD_TESTING)\n"
                          f"  add_executable(sample_test tests/test.{extension})\n"
+                         "  target_link_libraries(sample_test PRIVATE ${PROJECT_NAME}_warnings)\n"
                          "  add_test(NAME sample_assertion COMMAND sample_test)\nendif()\n")
     run(directory, "cmake", "--list-presets")
+    build = "out/build/windows-msvc-x64" if os.name == "nt" else "build"
+    cmake_warning_query(directory, build)
     if os.name == "nt":
         run(directory, "cmake", "--preset", "windows-msvc-x64", "-DCMAKE_EXE_LINKER_FLAGS=/PROFILE")
         record_cmake_preset(directory, language, configuration(language, "CMakePresets.json"))
@@ -350,6 +397,8 @@ def cmake_sample(language, directory):
         run(directory, "cmake", "--build", "build", "--config", "Debug")
         run(directory, "ctest", "--test-dir", "build", "-C", "Debug", "--output-on-failure",
             "--no-tests=error", "--output-junit", "Test.xml")
+    target = "sample_test" if SOURCE == "template" else f"{language}_template_test"
+    cmake_warning_options(directory, build, target, language)
     root = ET.parse(directory / "Test.xml").getroot()
     count = len(root.findall(".//testcase"))
     if count < 1 or int(root.get("failures", "0")) or int(root.get("errors", "0")):
@@ -470,6 +519,108 @@ public sealed class SampleTests
                              totalMethods=len(methods))
 
 
+def jvm_negative_controls(language, tool, directory):
+    """Run rejection probes away from the positive test and coverage reports."""
+    with tempfile.TemporaryDirectory(prefix="mycodexagent-jvm-negative-") as temp:
+        isolated = Path(temp) / "consumer"
+        shutil.copytree(directory, isolated)
+        run_jvm_negative_controls(language, tool, isolated)
+        shutil.copyfile(isolated / "compiled-jvm-negative-controls.json",
+                        directory / "compiled-jvm-negative-controls.json")
+        if language == "kotlin" and tool == "maven":
+            shutil.copyfile(isolated / "compiled-jvm-mixed-sources.json",
+                            directory / "compiled-jvm-mixed-sources.json")
+
+
+def run_jvm_negative_controls(language, tool, directory):
+    """Require real consumers to reject stale or missing coverage and Kotlin lint violations."""
+    if tool == "maven":
+        base = ["mvn", "-B"]
+        if (directory / "isolated-maven-settings.xml").is_file():
+            base += ["-s", "isolated-maven-settings.xml"]
+        data = directory / "target/jacoco.exec"
+        skip = ["-DskipTests", "verify"]
+        agent = ["-Djacoco.skip=true", "verify"]
+        detekt = ["verify"]
+        ktlint = ["generate-sources", "generate-test-sources",
+                  "com.github.gantsign.maven:ktlint-maven-plugin:check"]
+    else:
+        base = ["gradle", "--no-daemon"]
+        if (directory / "isolated-gradle-mirror.init.gradle").is_file():
+            base += ["--init-script", "isolated-gradle-mirror.init.gradle"]
+        data = directory / "build/jacoco/test.exec"
+        skip = ["-x", "test", "jacocoTestCoverageVerification"]
+        agent = ["jacocoTestCoverageVerification"]
+        detekt = ["detekt"]
+        ktlint = ["ktlintMainSourceSetCheck"]
+    if not data.is_file() or not data.stat().st_size:
+        raise RuntimeError("Missing positive JaCoCo data before negative controls")
+    previous = data.read_bytes()
+    checks = []
+
+    def reject(name, arguments, diagnostic, seeded=False):
+        result = run(directory, *base, *arguments, expect_failure=True, record=False)
+        line = next((line.strip() for line in result.stdout.splitlines() if diagnostic in line), None)
+        if not line or result.returncode == 0:
+            raise RuntimeError(f"Unexpected JVM negative control failure: {name}")
+        checks.append({"name": name, "arguments": base + arguments, "exitCode": result.returncode,
+                       "diagnostic": line, "staleDataSeeded": seeded})
+
+    data.write_bytes(previous)
+    reject("skipped-tests-with-stale-data", skip, "JaCoCo execution data is missing or empty.", True)
+    if data.exists():
+        raise RuntimeError("Stale JaCoCo data survived the skipped-test control")
+    if tool == "gradle":
+        build = directory / "build.gradle.kts"
+        original = build.read_bytes()
+        try:
+            build.write_bytes(original + b"\n tasks.test { extensions.configure<JacocoTaskExtension> { isEnabled = false } }\n")
+            reject("agent-disabled", agent, "JaCoCo execution data is missing or empty.")
+        finally:
+            build.write_bytes(original)
+    else:
+        reject("agent-disabled", agent, "JaCoCo execution data is missing or empty.")
+    if language == "kotlin":
+        source = directory / "src/main/kotlin/org/mycodexagent/verification/VerificationSample.kt"
+        original = source.read_bytes()
+        try:
+            source.write_bytes(original + b"\nfun BadName(): Int = 1\n")
+            reject("detekt-violation", detekt, "FunctionNaming")
+            source.write_bytes(original + b"\nval badlyFormatted=1\n")
+            reject("ktlint-violation", ktlint, "Missing spacing around")
+        finally:
+            source.write_bytes(original)
+    (directory / "compiled-jvm-negative-controls.json").write_text(
+        json.dumps(checks, indent=2), encoding="utf-8")
+    if language == "kotlin" and tool == "maven":
+        package = "org/mycodexagent/verification"
+        kotlin = "package org.mycodexagent.verification\nclass MixedKotlin { fun value(): Int = MixedJava.value() }\n"
+        java = ("package org.mycodexagent.verification; public class MixedJava { "
+                "public static int value() { return 7; } "
+                "public static int useKotlin() { return new MixedKotlin().value(); } }\n")
+        test_kotlin = "package org.mycodexagent.verification\nclass MixedKotlinTest { fun value(): Int = MixedJavaTest.value() }\n"
+        test_java = ("package org.mycodexagent.verification; public class MixedJavaTest { "
+                     "public static int value() { return 7; } "
+                     "public static int useKotlin() { return new MixedKotlinTest().value(); } }\n")
+        for scope, suffix, content in (("main/kotlin", "MixedKotlin.kt", kotlin),
+                                       ("main/java", "MixedJava.java", java),
+                                       ("test/kotlin", "MixedKotlinTest.kt", test_kotlin),
+                                       ("test/java", "MixedJavaTest.java", test_java)):
+            path = directory / "src" / scope / package / suffix
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        command = base + ["test-compile"]
+        result = run(directory, *command, record=False)
+        classes = [f"target/{folder}/{package}/{name}.class" for folder, name in (
+            ("classes", "MixedKotlin"), ("classes", "MixedJava"),
+            ("test-classes", "MixedKotlinTest"), ("test-classes", "MixedJavaTest"))]
+        if result.returncode != 0 or not all((directory / path).is_file() for path in classes):
+            raise RuntimeError("Mixed Java/Kotlin source compilation is incomplete")
+        (directory / "compiled-jvm-mixed-sources.json").write_text(
+            json.dumps({"arguments": command, "exitCode": result.returncode, "classes": classes}, indent=2),
+            encoding="utf-8")
+
+
 def jvm_sample(language, tool, directory):
     if language not in ("java", "kotlin") or tool not in ("gradle", "maven"):
         raise ValueError("JVM sample requires java or kotlin and gradle or maven")
@@ -494,13 +645,6 @@ def jvm_sample(language, tool, directory):
             raise RuntimeError("Staged JVM fixture differs from its source")
         REPORT["fixtureSources"] = [{"path": fixture.relative_to(ROOT).as_posix(),
                                    "sha256": hashlib.sha256(content).hexdigest()}]
-    if language == "kotlin" and tool == "maven":
-        # Maven's Kotlin extension uses the Java source roots in this template.
-        for scope in ("main", "test"):
-            (directory / "src" / scope / "kotlin").rename(directory / "src" / scope / "java")
-        test = next((directory / "src/test/java").rglob("*.kt"))
-        test.write_text(test.read_text(encoding="utf-8").replace("import kotlin.test.Test",
-                        "import org.junit.jupiter.api.Test"), encoding="utf-8")
     if tool == "gradle":
         gradle_check(directory)
         require_junit_reports(directory / "build/test-results/test")
@@ -516,6 +660,8 @@ def jvm_sample(language, tool, directory):
         kind = counter.get("type", "").lower()
         REPORT["metrics"][kind + "Covered"] = int(counter.get("covered", "0"))
         REPORT["metrics"][kind + "Total"] = int(counter.get("covered", "0")) + int(counter.get("missed", "0"))
+    if SOURCE == "template":
+        jvm_negative_controls(language, tool, directory)
     source = next((SAMPLES / language / "src/main").rglob("VerificationSample.*"))
     # Text source identity uses UTF-8 bytes with CRLF normalized to LF.
     REPORT["coveredSources"] = [{"path": source.relative_to(ROOT).as_posix(),
@@ -566,8 +712,8 @@ def main():
                                     "**/reports/spotbugs/*.xml",
                                     "**/*.dump", "**/*.dumpstream",
                                     "**/jacoco.xml", "**/jacocoTestReport.xml", "**/Test.xml",
-                                    "**/cmake-cache-selection.json", "**/native-coverage.cobertura.xml",
-                                    "**/compiled-configuration-probes.json", "**/cmake-config-trace.jsonl", "**/csharp-fixture-control.json",
+                                    "**/cmake-cache-selection.json", "**/cmake-warning-options.json", "**/native-coverage.cobertura.xml",
+                                    "**/compiled-configuration-probes.json", "**/compiled-jvm-negative-controls.json", "**/compiled-jvm-mixed-sources.json", "**/cmake-config-trace.jsonl", "**/csharp-fixture-control.json",
                                     "**/isolated-gradle-mirror.init.gradle"):
                         for source in directory.glob(pattern):
                             relative = source.relative_to(directory)

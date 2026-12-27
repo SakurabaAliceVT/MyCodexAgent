@@ -15,9 +15,13 @@
 ## テンプレートの補足
 
 - C/C++: cppのclang-format/clang-tidyはCでも該当する規程を確認して利用可。CMake最低4.0.0。WindowsはMSVC x64、vcpkgは承認済み環境のVCPKG_ROOT（指定済み配置はE:\lib\vcpkg）を確認し、共有ファイルに端末固有絶対パスを埋め込まない。CMakeListsは対象ソースや依存を追加する雛形。C23は対応環境・要件がある場合に選択する。
+  自作の各実行ファイル・ライブラリ・テストターゲットの作成後に、例えば target_link_libraries(my_target PRIVATE ${PROJECT_NAME}_warnings) を追加する。警告用の INTERFACE ターゲットは MSVC 系に /W4、GCC/Clang 系に -Wall -Wextra -Wpedantic を適用する。外部依存へ無条件に適用せず、対象ターゲットの実際のコンパイル設定を確認する。
 - Java: pom.xmlはSpring Bootを使わない新規Maven案件のベース（Java 21）。@...@の版を正式対応版で確定する。Spring Boot/Minecraft MOD等の基盤が別のJDKやビルド構成を要求する場合は個別規程に従う。Gradleの自動JDK取得は無効とする。Checkstyleの外部必須命名等は理由付き局所調整。
 - Kotlin: detekt.ymlとEditorConfig断片を対象detekt/ktlint版で確認し、JVM版・ビルド方式・JaCoCo等は案件別に設定する。
+- Java/Kotlinのcoverage雛形は同一実行の測定を要求する。Mavenはinitializeで古いtarget/jacoco.execを削除し、verifyで非空の新しいexecと製品classを確認する。Gradleはcheck/report/coverageでテストを再実行し、古いbuild/jacoco/test.execを破棄して測定と対象classを確認する。直接goal単独では全ゲートを保証しない。実行環境と保存したい生成物を確認する。
+- Kotlin Mavenは標準のsrc/main/kotlin・src/test/kotlinを登録し、Java 21相当のJVM設定、detektとktlintのverifyを含む。build-helper、Maven用detekt/ktlintおよびAntRun等の版・対応するKotlin/JDK・detekt.yml/.editorconfigを対象環境で確定する。Kaptの自動実行を維持し、Javaのソースルートは実在するときのみ登録する。Maven用ktlint pluginの版はGradle用ktlint本体の版とは別である。既存案件や他の基盤との統合時は設定を比較して保全する。
 - JavaScript/TypeScript: ESLint Flat Configは対象Node.js・ESLint・typescript-eslintの対応版で利用する。Node/browser/test環境のglobalsは対象別に設定。混在案件では設定を統合する。JestのcollectCoverageFromは全自作製品ソースを網羅するよう調整し、未importのファイルを見落とさない。Prettier設定は該当Web技術で共用可。ただしHTML void要素等の確定書式に反する自動整形は適用しない。
+- TypeScriptのNode.js向け雛形はpackage.jsonのtype=moduleとtsconfig.jsonのNodeNextを組み合わせる。@nodeVersion@は対象環境で確認したNode.js LTSに対応するengines.node値に置換する。相対importには実行時の.js拡張子を記載し、対象依存・Node版でtscの型検査と出力後のNode実行を確認する。Jest/ts-jestのESM実行にはVM modulesオプションを使用するため、対象版の対応・制約を確認し、ブラウザーやフレームワーク向けに適用する場合は当該実行環境のモジュール設定と依存構成に合わせて統合する。
 - Python: pyproject.tomlはツール設定のベース。既存のproject/build-system/依存設定と統合する。Ruff/mypy/pytest/coverageの対象版を確認。coverageのsourceは全自作製品コードの実際の配置に合わせる。pytest-cov等を用いbranch計測と100%閾値を明示。
 - C#: Directory.Build.propsとEditorConfig断片は通常.NET新規案件用。Unityや既存案件へ無条件適用しない。SDKの版・TargetFramework・arch・外部API名の例外は個別規程に従う。テストとカバレッジは選定したテスト基盤で設定。
 - C#: Directory.Build.targetsはIsTestProject=trueのプロジェクトにCoverlet.MSBuildを追加し、line/branch/method各100%を要求する断片。@coverletVersion@を対象SDK・テスト基盤で検証して解決する。MSTest等Microsoft Testing Platform v2採用時はCoverlet.MSBuild方式との互換性を確認し、未対応構成へ無条件適用しない。
@@ -29,6 +33,7 @@
 - Shell: .shellcheckrc、EditorConfig断片を利用。shfmtは対象dialectと4スペース・LFを確認。Windows上では要件に応じてWSL等の実行環境を明示する。
 - Lua: StyLua/Luacheckは対象Lua/ホストAPIで調整。OBSやCC等のホスト固有globalは必要分のみ宣言。Busted/LuaCov等の対象版と計測範囲を確定。
 - Unity/Minecraft MOD: 除外設定の断片は生成物だけに適用し、既存追跡ファイルを勝手に外さない。Unity Editor版は毎回ユーザー指定、.meta/ProjectSettings/Packages manifest・lockを追跡。
+  Unity の既定のルート Assembly-CSharp と Assembly-CSharp-Editor の生成ファイルのみを対象とする。その他の Unity 生成 sln/csproj は案件ごとに自作ファイルと区別できる対象を確認し、限定して統合する。
 - Playwright: 実際の対象browser/project、baseURL、server起動条件、必要な環境を案件ごとに指定し、ブラウザーの無断導入は禁止。OBS実機検証はユーザー担当。
 - Docker: .dockerignoreはベース。Build Context、生成物、依存実体、秘密の配置に合わせて調整する。
 - state: .codex/state/に必要な状態テンプレートを配置する。Git追跡対象外、秘密禁止。承認・検証・レビューを対象commitに結び付ける。

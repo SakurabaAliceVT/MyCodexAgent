@@ -149,14 +149,14 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
             trace = root / "cmake-config-trace.jsonl"
             records = [{"version": {"major": 1}}]
             for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
-                match = smoke.re.match(r"\s*(cmake_minimum_required|project|set)\(", line)
+                match = smoke.re.match(r"\s*(cmake_minimum_required|project|set|add_library|target_compile_options)\(", line)
                 if match:
                     records.append({"file": str(source), "line": number, "cmd": match[1]})
             trace.write_text("\n".join(json.dumps(record) for record in records), encoding="utf-8")
 
         with patch.object(smoke, "run", side_effect=consumer):
             smoke.cmake_source_coverage("c", self.directory)
-        self.assertEqual(smoke.REPORT["cmakeSourceCoverage"]["statementsCovered"], 5)
+        self.assertEqual(smoke.REPORT["cmakeSourceCoverage"]["statementsCovered"], 10)
         with patch.object(smoke, "run"):
             (self.directory / "cmake-config-trace.jsonl").write_text('{"version":{}}', encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "did not execute"):
@@ -227,6 +227,53 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "differs"):
                     smoke.native_coverage(language, directory)
 
+    def test_cmake_warning_options_check_generated_target_and_compiler(self):
+        for language, cmake_language, compiler_id, compiler_path, flags in (
+                ("c", "C", "MSVC", "cl.exe", ["/W4"]),
+                ("cpp", "CXX", "Clang", "clang-cl.exe", ["/W4"]),
+                ("cpp", "CXX", "GNU", "g++", ["-Wall", "-Wextra", "-Wpedantic"]),
+                ("c", "C", "AppleClang", "clang", ["-Wall", "-Wextra", "-Wpedantic"])):
+            with self.subTest(language=language, compiler=compiler_id):
+                root = self.directory / compiler_id
+                smoke.cmake_warning_query(root, "build")
+                query = root / "build/.cmake/api/v1/query"
+                self.assertTrue((query / "codemodel-v2").is_file())
+                self.assertTrue((query / "toolchains-v1").is_file())
+                reply = root / "build/.cmake/api/v1/reply"
+                reply.mkdir(parents=True)
+
+                def write(name, value):
+                    (reply / name).write_text(json.dumps(value), encoding="utf-8")
+
+                index = {"reply": {"codemodel-v2": {"jsonFile": "model.json"},
+                                   "toolchains-v1": {"jsonFile": "tools.json"}}}
+                model = {"configurations": [{"name": "Debug", "targets": [
+                    {"name": "sample_test", "jsonFile": "target.json"}]}]}
+                tools = {"toolchains": [{"language": cmake_language, "compiler": {
+                    "id": compiler_id, "path": compiler_path}}]}
+                target = {"compileGroups": [{"language": cmake_language, "compileCommandFragments": [
+                    {"fragment": flag} for flag in flags]}]}
+                write("index-test.json", index)
+                write("model.json", model)
+                write("tools.json", tools)
+                write("target.json", target)
+                smoke.cmake_warning_options(root, "build", "sample_test", language)
+                evidence = json.loads((root / "cmake-warning-options.json").read_text(encoding="utf-8"))
+                self.assertEqual(evidence["fragments"], flags)
+                with self.assertRaisesRegex(RuntimeError, "warning target"):
+                    smoke.cmake_warning_options(root, "build", "missing", language)
+                target["compileGroups"][0]["compileCommandFragments"] = []
+                write("target.json", target)
+                with self.assertRaisesRegex(RuntimeError, "incomplete"):
+                    smoke.cmake_warning_options(root, "build", "sample_test", language)
+                model["configurations"] = []
+                write("model.json", model)
+                with self.assertRaisesRegex(RuntimeError, "compiler or Debug"):
+                    smoke.cmake_warning_options(root, "build", "sample_test", language)
+                (reply / "index-test.json").unlink()
+                with self.assertRaisesRegex(RuntimeError, "File API index"):
+                    smoke.cmake_warning_options(root, "build", "sample_test", language)
+
     def test_cmake_executes_native_coverage_only_on_windows(self):
         for platform, source in (("nt", "template"), ("nt", "sample"), ("posix", "sample")):
             directory = self.directory / (platform + source)
@@ -239,7 +286,8 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
             with patch.object(smoke, "os", SimpleNamespace(name=platform)), \
                     patch.object(smoke, "SOURCE", source), \
                     patch.object(smoke, "run", side_effect=consumer), patch.object(smoke, "record_cmake_preset"), \
-                    patch.object(smoke, "cmake_source_coverage"), patch.object(smoke, "native_coverage") as native:
+                    patch.object(smoke, "cmake_source_coverage"), patch.object(smoke, "native_coverage") as native, \
+                    patch.object(smoke, "cmake_warning_query"), patch.object(smoke, "cmake_warning_options"):
                 smoke.cmake_sample("c", directory)
                 self.assertEqual(native.call_count, int(platform == "nt"))
 
@@ -260,7 +308,8 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
             coverage.parent.mkdir(parents=True)
             coverage.write_text("<report/>", encoding="utf-8")
             with patch.object(smoke, "ROOT", self.directory), patch.object(smoke, "SAMPLES", samples), \
-                    patch.object(smoke, "render"), patch.object(smoke, "run"), patch.object(smoke, "require_junit_reports"):
+                    patch.object(smoke, "render"), patch.object(smoke, "run"), \
+                    patch.object(smoke, "jvm_negative_controls"), patch.object(smoke, "require_junit_reports"):
                 smoke.jvm_sample("java", "gradle", destination)
             hashes.append(smoke.REPORT["coveredSources"][0]["sha256"])
             self.assertEqual(smoke.REPORT["fixtureSources"][0]["sha256"],
@@ -486,15 +535,24 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
                     self.assertNotRegex(destination.read_text(encoding="utf-8"), r"@[A-Za-z][A-Za-z0-9]*@")
 
     def test_jvm_staging_uses_shipped_configuration(self):
-        def inspect(directory, *command):
-            self.assertTrue((directory / "pom.xml").is_file())
-            self.assertEqual(command, ("mvn", "-B", "verify"))
-            raise RuntimeError("stop before invoking Maven")
+        for source in ("template", "sample"):
+            destination = self.directory / source
+            destination.mkdir()
 
-        with patch.object(smoke, "run", side_effect=inspect):
-            with self.assertRaisesRegex(RuntimeError, "stop before"):
-                smoke.jvm_sample("kotlin", "maven", self.directory)
-        self.assertTrue(list((self.directory / "src/main/java").rglob("*.kt")))
+            def inspect(directory, *command):
+                self.assertTrue((directory / "pom.xml").is_file())
+                self.assertEqual(command, ("mvn", "-B", "verify"))
+                for scope in ("main", "test"):
+                    relative = Path("src") / scope / "kotlin/org/mycodexagent/verification"
+                    filename = "VerificationSample" + ("Test" if scope == "test" else "") + ".kt"
+                    self.assertEqual((directory / relative / filename).read_bytes(),
+                                     (smoke.SAMPLES / "kotlin" / relative / filename).read_bytes())
+                    self.assertFalse((directory / "src" / scope / "java").exists())
+                raise RuntimeError("stop before invoking Maven")
+
+            with patch.object(smoke, "SOURCE", source), patch.object(smoke, "run", side_effect=inspect):
+                with self.assertRaisesRegex(RuntimeError, "stop before"):
+                    smoke.jvm_sample("kotlin", "maven", destination)
 
 
 if __name__ == "__main__":

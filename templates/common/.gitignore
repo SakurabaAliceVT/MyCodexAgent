@@ -7,6 +7,9 @@ Desktop.ini
 .idea/workspace.xml
 .codex/state/
 
+# Dependency installations
+node_modules/
+
 # Secrets
 .env
 .env.*

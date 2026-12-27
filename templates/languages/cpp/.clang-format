@@ -1,6 +1,12 @@
 BasedOnStyle: LLVM
 IndentWidth: 4
+TabWidth: 4
 UseTab: Never
+PointerAlignment: Left
+ReferenceAlignment: Left
+DerivePointerAlignment: false
+NamespaceIndentation: All
+IndentCaseLabels: true
 ColumnLimit: 120
 BreakBeforeBraces: Attach
 InsertBraces: true

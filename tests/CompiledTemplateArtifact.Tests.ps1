@@ -61,7 +61,7 @@ Describe 'Compiled template artifact import' {
                         $lineNumber = 0
                         foreach ($line in (Get-Content $cmakeFile)) {
                             $lineNumber++
-                            if ($line -match '^\s*(cmake_minimum_required|project|set)\(') {
+                            if ($line -match '^\s*(cmake_minimum_required|project|set|add_library|target_compile_options)\(') {
                                 $trace += ConvertTo-Json -Compress -InputObject @{ file='C:/fixture/CMakeLists.txt'; line=$lineNumber; cmd=$Matches[1] }
                             }
                         }
@@ -71,6 +71,11 @@ Describe 'Compiled template artifact import' {
                             statementsCovered=$trace.Count-1; statementsTotal=$trace.Count-1 }
                         $data.rawReports += @{ path='cmake-config-trace.jsonl'; sha256=(Get-FileHash $tracePath -Algorithm SHA256).Hash.ToLowerInvariant() }
                     }
+                    $warningPath = Join-Path $dir 'cmake-warning-options.json'
+                    $warningTarget = if ($source -eq 'template') { 'sample_test' } else { "$($language)_template_test" }
+                    $warningLanguage = if ($language -eq 'c') { 'C' } else { 'CXX' }
+                    [IO.File]::WriteAllText($warningPath, (@{target=$warningTarget; language=$warningLanguage; compilerId='MSVC'; compilerPath='cl.exe'; fragments=@('/W4')} | ConvertTo-Json))
+                    $data.rawReports += @{ path='cmake-warning-options.json'; sha256=(Get-FileHash $warningPath -Algorithm SHA256).Hash.ToLowerInvariant() }
                 }
                 elseif ($tool -eq 'dotnet') {
                     [IO.File]::WriteAllText((Join-Path $dir 'results.trx'), '<TestRun><Counters total="1" passed="1" failed="0"/></TestRun>')
@@ -134,6 +139,34 @@ Describe 'Compiled template artifact import' {
                 $probeFile = Join-Path $dir 'compiled-configuration-probes.json'
                 [IO.File]::WriteAllText($probeFile, (ConvertTo-Json -InputObject @($probes) -Depth 8))
                 $data.rawReports += @{ path='compiled-configuration-probes.json'; sha256=(Get-FileHash $probeFile -Algorithm SHA256).Hash.ToLowerInvariant() }
+                if ($language -in @('java','kotlin') -and $source -eq 'template') {
+                    $base = if ($tool -eq 'maven') { @('mvn','-B') } else { @('gradle','--no-daemon') }
+                    $skip = if ($tool -eq 'maven') { @('-DskipTests','verify') } else { @('-x','test','jacocoTestCoverageVerification') }
+                    $agent = if ($tool -eq 'maven') { @('-Djacoco.skip=true','verify') } else { @('jacocoTestCoverageVerification') }
+                    $controls = @(
+                        @{ name='skipped-tests-with-stale-data'; arguments=@($base + $skip); exitCode=1; staleDataSeeded=$true; diagnostic='JaCoCo execution data is missing or empty.' }
+                        @{ name='agent-disabled'; arguments=@($base + $agent); exitCode=1; staleDataSeeded=$false; diagnostic='JaCoCo execution data is missing or empty.' }
+                    )
+                    if ($language -eq 'kotlin') {
+                        $detekt = if ($tool -eq 'maven') { @('verify') } else { @('detekt') }
+                        $ktlint = if ($tool -eq 'maven') { @('generate-sources','generate-test-sources','com.github.gantsign.maven:ktlint-maven-plugin:check') } else { @('ktlintMainSourceSetCheck') }
+                        $controls += @{ name='detekt-violation'; arguments=@($base + $detekt); exitCode=1; staleDataSeeded=$false; diagnostic='FunctionNaming' }
+                        $controls += @{ name='ktlint-violation'; arguments=@($base + $ktlint); exitCode=1; staleDataSeeded=$false; diagnostic='Missing spacing around' }
+                    }
+                    $negativeFile = Join-Path $dir 'compiled-jvm-negative-controls.json'
+                    [IO.File]::WriteAllText($negativeFile, (ConvertTo-Json -InputObject $controls -Depth 8))
+                    $data.rawReports += @{ path='compiled-jvm-negative-controls.json'; sha256=(Get-FileHash $negativeFile -Algorithm SHA256).Hash.ToLowerInvariant() }
+                    if ($language -eq 'kotlin' -and $tool -eq 'maven') {
+                        $mixed = @{ arguments=@('mvn','-B','test-compile'); exitCode=0; classes=@(
+                            'target/classes/org/mycodexagent/verification/MixedKotlin.class',
+                            'target/classes/org/mycodexagent/verification/MixedJava.class',
+                            'target/test-classes/org/mycodexagent/verification/MixedKotlinTest.class',
+                            'target/test-classes/org/mycodexagent/verification/MixedJavaTest.class') }
+                        $mixedFile = Join-Path $dir 'compiled-jvm-mixed-sources.json'
+                        [IO.File]::WriteAllText($mixedFile, (ConvertTo-Json -InputObject $mixed -Depth 8))
+                        $data.rawReports += @{ path='compiled-jvm-mixed-sources.json'; sha256=(Get-FileHash $mixedFile -Algorithm SHA256).Hash.ToLowerInvariant() }
+                    }
+                }
                 $data | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $dir 'report.json') -Encoding utf8
             }
         }
@@ -212,6 +245,7 @@ Describe 'Compiled template artifact import' {
     It 'requires the <missing> artifact before promoting compiled results' -ForEach @(
         @{ missing='compiled-configuration-probes.json'; expected='*Missing compiled configuration probes*' }
         @{ missing='cmake-config-trace.jsonl'; expected='*Missing CMake source trace*' }
+        @{ missing='cmake-warning-options.json'; expected='*Missing CMake warning options*' }
     ) {
         $file = Join-Path $root 'compiled-template-12345-2-c-cmake-template/report.json'
         $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
@@ -247,6 +281,21 @@ Describe 'Compiled template artifact import' {
         $data.rawReports[-1].sha256 = (Get-FileHash $cacheFile -Algorithm SHA256).Hash.ToLowerInvariant()
         $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
         { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*cache does not match*'
+    }
+    It 'rejects invalid generated warning options even when the report hash matches' {
+        $dir = Join-Path $root 'compiled-template-12345-2-c-cmake-template'
+        $file = Join-Path $dir 'report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $warningFile = Join-Path $dir 'cmake-warning-options.json'
+        $warning = Get-Content $warningFile -Raw | ConvertFrom-Json -AsHashtable
+        foreach ($field in @('target','language','compilerId','fragments')) {
+            $invalid = @{} + $warning
+            $invalid[$field] = 'invalid'
+            $invalid | ConvertTo-Json | Set-Content $warningFile -Encoding utf8
+            ($data.rawReports | Where-Object path -CEQ 'cmake-warning-options.json').sha256 = (Get-FileHash $warningFile -Algorithm SHA256).Hash.ToLowerInvariant()
+            $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+            { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Incomplete CMake warning options*'
+        }
     }
     It 'rejects duplicate promoted targets when a sample preset falls back to the template' {
         foreach ($source in @('template','sample')) {
@@ -325,6 +374,96 @@ Describe 'Compiled template artifact import' {
     It 'rejects modified raw evidence' {
         Add-Content (Join-Path $root 'compiled-template-12345-2-c-cmake-template/Test.xml') 'tamper'
         { Merge-CompiledTemplateEvidence @parameters } | Should -Throw
+    }
+
+    It 'requires and validates JVM rejection evidence even after its hash is updated' {
+        $dir = Join-Path $root 'compiled-template-12345-2-kotlin-maven-template'
+        $file = Join-Path $dir 'report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $negativeFile = Join-Path $dir 'compiled-jvm-negative-controls.json'
+        $original = Get-Content $negativeFile -Raw
+        foreach ($mutation in @('missing','duplicate','success','wrongCommand','wrongDiagnostic','wrongSeed')) {
+            $controls = @($original | ConvertFrom-Json -AsHashtable)
+            switch ($mutation) {
+                missing { $controls = @($controls | Select-Object -Skip 1) }
+                duplicate { $controls[1].name = $controls[0].name }
+                success { $controls[0].exitCode = 0 }
+                wrongCommand { $controls[0].arguments = @('mvn','-B','verify') }
+                wrongDiagnostic { $controls[0].diagnostic = 'Unrelated failure' }
+                wrongSeed { $controls[0].staleDataSeeded = $false }
+            }
+            [IO.File]::WriteAllText($negativeFile, (ConvertTo-Json -InputObject $controls -Depth 8))
+            ($data.rawReports | Where-Object path -CEQ 'compiled-jvm-negative-controls.json').sha256 = (Get-FileHash $negativeFile -Algorithm SHA256).Hash.ToLowerInvariant()
+            $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+            { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*JVM negative control*'
+        }
+        $data.rawReports = @($data.rawReports | Where-Object path -CNE 'compiled-jvm-negative-controls.json')
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Missing JVM negative controls*'
+    }
+
+    It 'rejects JVM negative evidence attached to a sample rather than a template' {
+        $dir = Join-Path $root 'compiled-template-12345-2-java-maven-sample'
+        $file = Join-Path $dir 'report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $negativeFile = Join-Path $dir 'compiled-jvm-negative-controls.json'
+        [IO.File]::WriteAllText($negativeFile, '[]')
+        $data.rawReports += @{ path='compiled-jvm-negative-controls.json'; sha256=(Get-FileHash $negativeFile -Algorithm SHA256).Hash.ToLowerInvariant() }
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Unexpected JVM negative controls*'
+        $data.rawReports = @($data.rawReports | Where-Object path -CNE 'compiled-jvm-negative-controls.json')
+        $mixedFile = Join-Path $dir 'compiled-jvm-mixed-sources.json'
+        [IO.File]::WriteAllText($mixedFile, '{}')
+        $data.rawReports += @{ path='compiled-jvm-mixed-sources.json'; sha256=(Get-FileHash $mixedFile -Algorithm SHA256).Hash.ToLowerInvariant() }
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Unexpected mixed JVM source control*'
+    }
+
+    It 'requires mixed source compilation evidence and rejects invalid details' {
+        $dir = Join-Path $root 'compiled-template-12345-2-kotlin-maven-template'
+        $file = Join-Path $dir 'report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $mixedFile = Join-Path $dir 'compiled-jvm-mixed-sources.json'
+        $original = Get-Content $mixedFile -Raw
+        foreach ($mutation in @('exit','command','class')) {
+            $mixed = $original | ConvertFrom-Json -AsHashtable
+            switch ($mutation) {
+                exit { $mixed.exitCode = 1 }
+                command { $mixed.arguments = @('mvn','-B','compile') }
+                class { $mixed.classes = @($mixed.classes | Select-Object -Skip 1) }
+            }
+            [IO.File]::WriteAllText($mixedFile, (ConvertTo-Json -InputObject $mixed -Depth 8))
+            ($data.rawReports | Where-Object path -CEQ 'compiled-jvm-mixed-sources.json').sha256 = (Get-FileHash $mixedFile -Algorithm SHA256).Hash.ToLowerInvariant()
+            $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+            { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Invalid mixed JVM source control*'
+        }
+        $data.rawReports = @($data.rawReports | Where-Object path -CNE 'compiled-jvm-mixed-sources.json')
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*Missing mixed JVM source control*'
+    }
+
+    It 'accepts mixed source evidence using the same Maven retry mirror' {
+        $dir = Join-Path $root 'compiled-template-12345-2-kotlin-maven-template'
+        $file = Join-Path $dir 'report.json'
+        $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $data.commands = @(
+            @{ exitCode=1; arguments=@('mvn','-B','verify'); failureReason='maven-central-http-429'; failureDiagnostic='Central status code: 429' },
+            @{ exitCode=0; arguments=@('mvn','-B','-s','isolated-maven-settings.xml','verify') }
+        )
+        foreach ($name in @('compiled-configuration-probes.json','compiled-jvm-negative-controls.json')) {
+            $path = Join-Path $dir $name
+            $rows = @(Get-Content $path -Raw | ConvertFrom-Json -AsHashtable)
+            foreach ($row in $rows) { $row.arguments = @('mvn','-B','-s','isolated-maven-settings.xml') + @($row.arguments | Select-Object -Skip 2) }
+            [IO.File]::WriteAllText($path, (ConvertTo-Json -InputObject $rows -Depth 8))
+            ($data.rawReports | Where-Object path -CEQ $name).sha256 = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+        $path = Join-Path $dir 'compiled-jvm-mixed-sources.json'
+        $mixed = Get-Content $path -Raw | ConvertFrom-Json -AsHashtable
+        $mixed.arguments = @('mvn','-B','-s','isolated-maven-settings.xml','test-compile')
+        [IO.File]::WriteAllText($path, (ConvertTo-Json -InputObject $mixed -Depth 8))
+        ($data.rawReports | Where-Object path -CEQ 'compiled-jvm-mixed-sources.json').sha256 = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-CompiledTemplateEvidence @parameters } | Should -Not -Throw
     }
     It 'rejects a mismatched attempt' {
         $script:parameters.RunAttempt = 3
@@ -539,6 +678,11 @@ allprojects {
         foreach ($probe in $probes) { $probe.arguments = @('gradle','--no-daemon','--init-script','isolated-gradle-mirror.init.gradle') + @($probe.arguments | Select-Object -Skip 2) }
         [IO.File]::WriteAllText($probeFile, (ConvertTo-Json -InputObject $probes -Depth 8))
         ($data.rawReports | Where-Object path -EQ 'compiled-configuration-probes.json').sha256 = (Get-FileHash $probeFile -Algorithm SHA256).Hash.ToLowerInvariant()
+        $negativeFile = Join-Path $dir 'compiled-jvm-negative-controls.json'
+        $controls = @(Get-Content $negativeFile -Raw | ConvertFrom-Json -AsHashtable)
+        foreach ($control in $controls) { $control.arguments = @('gradle','--no-daemon','--init-script','isolated-gradle-mirror.init.gradle') + @($control.arguments | Select-Object -Skip 2) }
+        [IO.File]::WriteAllText($negativeFile, (ConvertTo-Json -InputObject $controls -Depth 8))
+        ($data.rawReports | Where-Object path -EQ 'compiled-jvm-negative-controls.json').sha256 = (Get-FileHash $negativeFile -Algorithm SHA256).Hash.ToLowerInvariant()
         $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
         { Merge-CompiledTemplateEvidence @parameters } | Should -Not -Throw
         $initReport = @($data.rawReports | Where-Object path -CEQ 'isolated-gradle-mirror.init.gradle')[0]
@@ -561,6 +705,11 @@ allprojects {
         foreach ($probe in $probes) { $probe.arguments = @('mvn','-B','-s','isolated-maven-settings.xml') + @($probe.arguments | Select-Object -Skip 2) }
         [IO.File]::WriteAllText($probeFile, (ConvertTo-Json -InputObject $probes -Depth 8))
         ($data.rawReports | Where-Object path -EQ 'compiled-configuration-probes.json').sha256 = (Get-FileHash $probeFile -Algorithm SHA256).Hash.ToLowerInvariant()
+        $negativeFile = Join-Path (Split-Path $file) 'compiled-jvm-negative-controls.json'
+        $controls = @(Get-Content $negativeFile -Raw | ConvertFrom-Json -AsHashtable)
+        foreach ($control in $controls) { $control.arguments = @('mvn','-B','-s','isolated-maven-settings.xml') + @($control.arguments | Select-Object -Skip 2) }
+        [IO.File]::WriteAllText($negativeFile, (ConvertTo-Json -InputObject $controls -Depth 8))
+        ($data.rawReports | Where-Object path -EQ 'compiled-jvm-negative-controls.json').sha256 = (Get-FileHash $negativeFile -Algorithm SHA256).Hash.ToLowerInvariant()
         $data.commands = @(
             @{ exitCode=1; arguments=@('mvn','-B','verify'); failureReason='maven-central-http-429'; failureDiagnostic='Central status code: 429' },
             @{ exitCode=0; arguments=@('mvn','-B','-s','isolated-maven-settings.xml','verify') }
@@ -779,7 +928,7 @@ Describe 'Compiled configuration consumer selection' {
         $number = 0
         foreach ($line in (Get-Content $sourceFile)) {
             $number++
-            if ($line -match '^\s*(cmake_minimum_required|project|set)\(') {
+            if ($line -match '^\s*(cmake_minimum_required|project|set|add_library|target_compile_options)\(') {
                 $trace += ConvertTo-Json -Compress -InputObject @{ file='C:/fixture/CMakeLists.txt'; line=$number; cmd=$Matches[1] }
             }
         }

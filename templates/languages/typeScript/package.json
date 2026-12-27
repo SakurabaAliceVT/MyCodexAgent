@@ -1,12 +1,16 @@
 {
     "name": "@packageName@",
     "private": true,
+    "type": "module",
+    "engines": {
+        "node": "@nodeVersion@"
+    },
     "scripts": {
         "build": "tsc --noEmit",
-        "test": "jest --coverage --runInBand",
+        "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --coverage --runInBand",
         "lint": "eslint .",
-        "format:check": "prettier --check . --tab-width 4 --end-of-line crlf",
-        "format": "prettier --write . --tab-width 4 --end-of-line crlf"
+        "format:check": "prettier --check . --tab-width 4 --end-of-line crlf --print-width 120 --single-quote --trailing-comma all",
+        "format": "prettier --write . --tab-width 4 --end-of-line crlf --print-width 120 --single-quote --trailing-comma all"
     },
     "devDependencies": {
         "@eslint/js": "@eslintJsVersion@",

@@ -52,7 +52,8 @@ class CompiledStagingTests(unittest.TestCase):
                 return ""
 
             with patch.object(smoke, "run", side_effect=consumer), patch.object(smoke, "record_cmake_preset"), \
-                    patch.object(smoke, "native_coverage"), patch.object(smoke, "cmake_source_coverage"):
+                    patch.object(smoke, "native_coverage"), patch.object(smoke, "cmake_source_coverage"), \
+                    patch.object(smoke, "cmake_warning_options"):
                 smoke.cmake_sample(language, directory)
             self.assertTrue((directory / "CMakePresets.json").is_file())
             self.assertIn("add_test", (directory / "CMakeLists.txt").read_text(encoding="utf-8"))
@@ -68,7 +69,8 @@ class CompiledStagingTests(unittest.TestCase):
                     (path / "Test.xml").write_text(xml)
                 return ""
 
-            with patch.object(smoke, "run", side_effect=consumer), patch.object(smoke, "record_cmake_preset"):
+            with patch.object(smoke, "run", side_effect=consumer), patch.object(smoke, "record_cmake_preset"), \
+                    patch.object(smoke, "cmake_warning_options"):
                 with self.assertRaisesRegex(RuntimeError, "CTest"):
                     smoke.cmake_sample("c", directory)
 
@@ -132,10 +134,17 @@ class CompiledStagingTests(unittest.TestCase):
                     coverage.write_text('<report><counter type="LINE" covered="4" missed="1"/></report>')
                     return ""
 
-                with patch.object(smoke, "run", side_effect=consumer):
+                with patch.object(smoke, "run", side_effect=consumer), \
+                        patch.object(smoke, "jvm_negative_controls"):
                     smoke.jvm_sample(language, tool, directory)
                 self.assertEqual(smoke.REPORT["metrics"]["lineCovered"], 4)
                 self.assertEqual(smoke.REPORT["metrics"]["lineTotal"], 5)
+        directory = self.root / "java-maven-sample"
+        directory.mkdir()
+        with patch.object(smoke, "SOURCE", "sample"), patch.object(smoke, "run", side_effect=consumer), \
+                patch.object(smoke, "jvm_negative_controls") as controls:
+            smoke.jvm_sample("java", "maven", directory)
+        controls.assert_not_called()
 
     def test_jvm_rejects_invalid_coverage(self):
         def consumer(path, *command):
@@ -150,6 +159,98 @@ class CompiledStagingTests(unittest.TestCase):
         with patch.object(smoke, "run", side_effect=consumer):
             with self.assertRaisesRegex(RuntimeError, "Missing JaCoCo"):
                 smoke.jvm_sample("java", "gradle", self.root)
+
+    def test_jvm_negative_controls_detect_failures_and_preserve_positive_reports(self):
+        for tool in ("maven", "gradle"):
+            for language in ("java", "kotlin"):
+                for mirror in (False, True):
+                    with self.subTest(tool=tool, language=language, mirror=mirror):
+                        directory = self.root / f"{tool}-{language}-{mirror}"
+                        directory.mkdir()
+                        data = directory / ("target/jacoco.exec" if tool == "maven" else "build/jacoco/test.exec")
+                        data.parent.mkdir(parents=True)
+                        data.write_bytes(b"positive execution data")
+                        report = directory / "positive-report.xml"
+                        report.write_text("positive", encoding="utf-8")
+                        (directory / "build.gradle.kts").write_text("original build", encoding="utf-8")
+                        source = directory / "src/main/kotlin/org/mycodexagent/verification/VerificationSample.kt"
+                        source.parent.mkdir(parents=True)
+                        source.write_text("original source", encoding="utf-8")
+                        if mirror:
+                            name = "isolated-maven-settings.xml" if tool == "maven" else "isolated-gradle-mirror.init.gradle"
+                            (directory / name).write_text("mirror", encoding="utf-8")
+
+                        def reject(path, *command, **kwargs):
+                            self.assertNotEqual(path, directory)
+                            self.assertFalse(kwargs["record"])
+                            if command[-1] == "test-compile":
+                                for folder, name in (("classes", "MixedKotlin"), ("classes", "MixedJava"),
+                                                     ("test-classes", "MixedKotlinTest"), ("test-classes", "MixedJavaTest")):
+                                    output = path / "target" / folder / "org/mycodexagent/verification" / (name + ".class")
+                                    output.parent.mkdir(parents=True, exist_ok=True)
+                                    output.touch()
+                                return subprocess.CompletedProcess(command, 0, "compiled")
+                            self.assertTrue(kwargs["expect_failure"])
+                            scratch_data = path / data.relative_to(directory)
+                            if "-DskipTests" in command or "-x" in command:
+                                scratch_data.unlink()
+                            diagnostic = "JaCoCo execution data is missing or empty."
+                            if "detekt" in command or (path / source.relative_to(directory)).read_text().endswith("fun BadName(): Int = 1\n"):
+                                diagnostic = "FunctionNaming"
+                            if "ktlintMainSourceSetCheck" in command or "com.github.gantsign.maven:ktlint-maven-plugin:check" in command:
+                                diagnostic = "Missing spacing around"
+                            return subprocess.CompletedProcess(command, 1, diagnostic)
+
+                        with patch.object(smoke, "run", side_effect=reject):
+                            smoke.jvm_negative_controls(language, tool, directory)
+                        self.assertEqual(data.read_bytes(), b"positive execution data")
+                        self.assertEqual(report.read_text(encoding="utf-8"), "positive")
+                        self.assertEqual((directory / "build.gradle.kts").read_text(), "original build")
+                        self.assertEqual(source.read_text(), "original source")
+                        controls = json.loads((directory / "compiled-jvm-negative-controls.json").read_text())
+                        self.assertEqual(len(controls), 4 if language == "kotlin" else 2)
+                        self.assertTrue(controls[0]["staleDataSeeded"])
+                        mixed = directory / "compiled-jvm-mixed-sources.json"
+                        self.assertEqual(mixed.is_file(), tool == "maven" and language == "kotlin")
+
+    def test_jvm_negative_controls_fail_closed_on_unreliable_results(self):
+        directory = self.root / "negative"
+        directory.mkdir()
+        with self.assertRaisesRegex(RuntimeError, "Missing positive JaCoCo"):
+            smoke.run_jvm_negative_controls("java", "maven", directory)
+        data = directory / "target/jacoco.exec"
+        data.parent.mkdir()
+        for output, code, delete, expected in (
+                ("unrelated", 1, True, "Unexpected JVM"),
+                ("JaCoCo execution data is missing or empty.", 0, True, "Unexpected JVM"),
+                ("JaCoCo execution data is missing or empty.", 1, False, "Stale JaCoCo")):
+            data.write_bytes(b"old")
+            def result(path, *command, **kwargs):
+                if delete:
+                    data.unlink()
+                return subprocess.CompletedProcess(command, code, output)
+            with patch.object(smoke, "run", side_effect=result):
+                with self.assertRaisesRegex(RuntimeError, expected):
+                    smoke.run_jvm_negative_controls("java", "maven", directory)
+
+        source = directory / "src/main/kotlin/org/mycodexagent/verification/VerificationSample.kt"
+        source.parent.mkdir(parents=True)
+        source.write_text("original", encoding="utf-8")
+        data.write_bytes(b"old")
+        def incomplete(path, *command, **kwargs):
+            if command[-1] == "test-compile":
+                return subprocess.CompletedProcess(command, 0, "no class files")
+            if "-DskipTests" in command:
+                data.unlink()
+            diagnostic = "JaCoCo execution data is missing or empty."
+            if source.read_text().endswith("fun BadName(): Int = 1\n"):
+                diagnostic = "FunctionNaming"
+            if "com.github.gantsign.maven:ktlint-maven-plugin:check" in command:
+                diagnostic = "Missing spacing around"
+            return subprocess.CompletedProcess(command, 1, diagnostic)
+        with patch.object(smoke, "run", side_effect=incomplete):
+            with self.assertRaisesRegex(RuntimeError, "Mixed Java/Kotlin source compilation is incomplete"):
+                smoke.run_jvm_negative_controls("kotlin", "maven", directory)
 
     def test_main_records_version_and_copies_raw_reports(self):
         evidence = self.root / "evidence"

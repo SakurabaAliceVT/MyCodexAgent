@@ -184,6 +184,60 @@ Describe 'Template configuration consumer evidence' {
     }}
 
 Describe 'C++ configuration consumer boundaries' {
+    It 'checks effective clang options and rejects ineffective consumer results' {
+        InModuleScope TemplateConfigurationEvidence -Parameters @{ root=(Split-Path -Parent $PSScriptRoot); scratch=$TestDrive; tool=(Get-Process -Id $PID).Path } {
+            param($root,$scratch,$tool)
+            $paths = @{ RepositoryRoot=$root; ScratchRoot=$scratch }
+            $script:clangTool = $tool
+            Mock Get-Command { [pscustomobject]@{ Source=$script:clangTool } } -ParameterFilter { $Name -in @('clang-format','clang-tidy') }
+            Mock Invoke-ConfigurationConsumerProcess {
+                $scenario = $script:clangScenario
+                if ($Arguments -contains '--dump-config') {
+                    $style = [IO.File]::ReadAllText((Join-Path $WorkingDirectory '.clang-format'))
+                    if ($scenario -eq 'mapping') {
+                        $style = $style.Replace('AllowShortFunctionsOnASingleLine: None', "AllowShortFunctionsOnASingleLine:`n  Empty: false`n  Inline: false`n  Other: false")
+                    }
+                    if ($scenario -eq 'style') { $style = $style.Replace('TabWidth: 4', 'TabWidth: 2') }
+                    return [pscustomobject]@{ ExitCode=0; Output=$style; Error='' }
+                }
+                if ($Arguments -contains '--style=file') {
+                    $output = switch ($scenario) {
+                        'formatIf' { '    if (false) {' }
+                        'formatIndent' { 'if (true) {' }
+                        default { "if (true) {`n    if" }
+                    }
+                    return [pscustomobject]@{ ExitCode=0; Output=$output; Error='' }
+                }
+                if ($Arguments -contains '--list-checks') {
+                    return [pscustomobject]@{ ExitCode=0; Output='    concurrency-mt-unsafe'; Error='' }
+                }
+                if ($Arguments -contains '--verify-config') {
+                    return [pscustomobject]@{ ExitCode=($scenario -eq 'verify' ? 1 : 0); Output=''; Error='' }
+                }
+                if ($Arguments -contains 'probe.cpp') {
+                    return [pscustomobject]@{
+                        ExitCode=($scenario -eq 'tidyExit' ? 1 : 0)
+                        Output=($scenario -eq 'tidyNaming' ? '' : 'readability-identifier-naming'); Error=''
+                    }
+                }
+                [pscustomobject]@{ ExitCode=0; Output='fixture'; Error='' }
+            }
+            try {
+                $script:clangScenario = 'mapping'
+                (Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/.clang-format').metrics.consumerAssertionsPassed | Should -Be 2
+                foreach ($scenario in @('style','formatIf','formatIndent')) {
+                    $script:clangScenario = $scenario
+                    { Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/.clang-format' } | Should -Throw
+                }
+                foreach ($scenario in @('verify','tidyExit','tidyNaming')) {
+                    $script:clangScenario = $scenario
+                    { Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/.clang-tidy' } | Should -Throw '*clang-tidy did not apply the naming rule*'
+                }
+            }
+            finally { Remove-Variable -Name clangScenario -Scope Script -ErrorAction SilentlyContinue }
+        }
+    }
+
     It 'resolves vcpkg from PATH when the installation root is unset' {
         InModuleScope TemplateConfigurationEvidence -Parameters @{ root=(Split-Path -Parent $PSScriptRoot); scratch=$TestDrive } {
             param($root,$scratch)
@@ -211,6 +265,12 @@ Describe 'C++ configuration consumer boundaries' {
             $script:clangTool = $tool
             Mock Get-Command { [pscustomobject]@{ Source=$script:clangTool } } -ParameterFilter { $Name -in @('clang-format','clang-tidy') }
             Mock Invoke-ConfigurationConsumerProcess {
+                if ($Arguments -contains '--dump-config') {
+                    return [pscustomobject]@{ ExitCode=0; Output=[IO.File]::ReadAllText((Join-Path $WorkingDirectory '.clang-format')); Error='' }
+                }
+                if ($Arguments -contains '--list-checks') {
+                    return [pscustomobject]@{ ExitCode=0; Output='    concurrency-mt-unsafe'; Error='' }
+                }
                 if ($Arguments -contains '--style=file') { return [pscustomobject]@{ ExitCode=0; Output="if (true) {`n    if"; Error='' } }
                 if ($Arguments -contains 'probe.cpp') { return [pscustomobject]@{ ExitCode=0; Output='readability-identifier-naming'; Error='' } }
                 return [pscustomobject]@{ ExitCode=0; Output='clang version fixture'; Error='' }
@@ -218,8 +278,8 @@ Describe 'C++ configuration consumer boundaries' {
             (Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/.clang-format').metrics.consumerAssertionsPassed | Should -Be 2
             (Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/.clang-tidy').metrics.consumerAssertionsPassed | Should -Be 2
             Mock Invoke-ConfigurationConsumerProcess { [pscustomobject]@{ ExitCode=1; Output=''; Error='fixture failure' } }
-            { Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/.clang-format' } | Should -Throw '*clang-format did not apply*'
-            { Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/.clang-tidy' } | Should -Throw '*clang-tidy did not apply*'
+            { Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/.clang-format' } | Should -Throw '*clang-format did not load*'
+            { Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/.clang-tidy' } | Should -Throw '*clang-tidy did not apply the concurrency*'
             @(Get-ChildItem -LiteralPath $scratch -Directory -Filter 'clang-*').Count | Should -Be 0
         }
     }
@@ -241,10 +301,15 @@ Describe 'C++ configuration consumer boundaries' {
                 Mock Get-Command { $null } -ParameterFilter { $Name -eq 'clang-format' }
                 Mock Join-Path { Microsoft.PowerShell.Management\Join-Path -Path $Path -ChildPath $ChildPath }
                 Mock Join-Path { $script:clangLocator } -ParameterFilter { $ChildPath -eq 'Microsoft Visual Studio/Installer/vswhere.exe' }
-                Mock Invoke-ConfigurationConsumerProcess { [pscustomobject]@{ ExitCode=0; Output="if (true) {`n    if"; Error='' } }
+                Mock Invoke-ConfigurationConsumerProcess {
+                    if ($Arguments -contains '--dump-config') {
+                        return [pscustomobject]@{ ExitCode=0; Output=[IO.File]::ReadAllText((Join-Path $WorkingDirectory '.clang-format')); Error='' }
+                    }
+                    [pscustomobject]@{ ExitCode=0; Output="if (true) {`n    if"; Error='' }
+                }
                 $result = Get-TemplateConfigurationEvidence @paths -RelativePath 'templates/languages/cpp/.clang-format'
                 $result.tool | Should -Be 'clang-format configuration consumer'
-                Should -Invoke Invoke-ConfigurationConsumerProcess -Times 2 -Exactly -ParameterFilter { $Command -like '*clang-format.exe' }
+                Should -Invoke Invoke-ConfigurationConsumerProcess -Times 3 -Exactly -ParameterFilter { $Command -like '*clang-format.exe' }
             }
             finally { ${env:ProgramFiles(x86)} = $previous }
         }

@@ -84,7 +84,7 @@ process.on("exit", () => {
     $runEnvironment.WEB_CONFIG_SOURCE = $source
     $runEnvironment.WEB_CONFIG_COVERAGE_PATH = $coveragePath
     $jest = Join-Path (Split-Path -Parent $Project) 'node_modules/jest/bin/jest.js'
-    $run = Invoke-WebToolProcess -Command $Node -Arguments @('--require',$hook,$jest,'--config',$instrumented,'--runInBand','--json','--outputFile',$testPath) -WorkingDirectory $Project -Environment $runEnvironment
+    $run = Invoke-WebToolProcess -Command $Node -Arguments @('--experimental-vm-modules','--require',$hook,$jest,'--config',$instrumented,'--runInBand','--json','--outputFile',$testPath) -WorkingDirectory $Project -Environment $runEnvironment
     if ($run.exitCode -ne 0 -or -not (Test-Path -LiteralPath $coveragePath) -or -not (Test-Path -LiteralPath $testPath)) {
         throw "Instrumented Jest configuration consumer failed: $($run.error) $($run.output)"
     }
@@ -103,6 +103,152 @@ process.on("exit", () => {
         coverageStatementsCovered=@($counts | Where-Object { $_ -gt 0 }).Count; coverageStatementsTotal=$counts.Count
         coverage=$coverage; testSuccess=$tests.success
         unmeasurableDimensions=@('branches','functions')
+    }
+}
+
+function Invoke-WebTypeScriptFormatProbe {
+    param([string]$Node, [string]$NpmCli, [string]$Project, [hashtable]$Environment)
+
+    $directory = Join-Path $Project 'format-probe'
+    $null = New-Item -ItemType Directory -Path $directory
+    $source = Join-Path $directory 'probe.ts'
+    $package = Join-Path $directory 'package.json'
+    try {
+        Copy-Item (Join-Path $Project 'package.json') $package
+        $sample = 'call("123456789012345678901234567890", "123456789012345678901234567890", "12345678901234567890");'
+        [IO.File]::WriteAllText($source, $sample, [Text.UTF8Encoding]::new($false))
+        $positive = Invoke-WebToolProcess -Command $Node -Arguments @($NpmCli,'run','format') -WorkingDirectory $directory -Environment $Environment
+        $formatted = [IO.File]::ReadAllText($source).Trim()
+        if ($positive.exitCode -ne 0 -or $formatted.Contains('"') -or $formatted.Contains("`n") -or $formatted.Length -le 80) {
+            throw 'TypeScript format did not apply single quotes and width 120.'
+        }
+        [IO.File]::WriteAllText($source, $sample, [Text.UTF8Encoding]::new($false))
+        $negative = Invoke-WebToolProcess -Command $Node -Arguments @($NpmCli,'run','format','--','--no-single-quote','--print-width','80') -WorkingDirectory $directory -Environment $Environment
+        $changed = [IO.File]::ReadAllText($source).Trim()
+        if ($negative.exitCode -ne 0 -or -not $changed.Contains('"') -or -not $changed.Contains("`n")) {
+            throw 'TypeScript format did not apply the changed quote and width settings.'
+        }
+        return @{ singleQuoteApplied=$true; widthApplied=$true; changedSettingsApplied=$true }
+    }
+    finally {
+        foreach ($file in @(Get-ChildItem -LiteralPath $directory -File)) { [IO.File]::Delete($file.FullName) }
+        [IO.Directory]::Delete($directory, $true)
+    }
+}
+
+function Invoke-WebPrettierQuoteProbe {
+    param([string]$Node, [string]$Project, [string]$Prettier, [hashtable]$Environment)
+
+    $configPath = Join-Path $Project '.prettierrc.json'
+    $probePath = Join-Path $Project 'src/prettier-quote-probe.js'
+    $original = [IO.File]::ReadAllBytes($configPath)
+    $utf8 = [Text.UTF8Encoding]::new($false)
+    try {
+        [IO.File]::WriteAllText($probePath, 'const value = "hello";', $utf8)
+        $positive = Invoke-WebToolProcess -Command $Node -Arguments @($Prettier,'--write',$probePath) -WorkingDirectory $Project -Environment $Environment
+        if ($positive.exitCode -ne 0 -or [IO.File]::ReadAllText($probePath).Trim() -cne "const value = 'hello';") {
+            throw 'Prettier did not apply single quotes.'
+        }
+        $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+        $config.singleQuote = $false
+        [IO.File]::WriteAllText($configPath, (ConvertTo-Json -InputObject $config -Depth 20), $utf8)
+        [IO.File]::WriteAllText($probePath, "const value = 'hello';", $utf8)
+        $negative = Invoke-WebToolProcess -Command $Node -Arguments @($Prettier,'--write',$probePath) -WorkingDirectory $Project -Environment $Environment
+        if ($negative.exitCode -ne 0 -or [IO.File]::ReadAllText($probePath).Trim() -cne 'const value = "hello";') {
+            throw 'Prettier did not apply the changed quote setting.'
+        }
+        return @{ singleQuoteApplied=$true; changedSettingApplied=$true }
+    }
+    finally {
+        [IO.File]::WriteAllBytes($configPath, $original)
+        if (Test-Path -LiteralPath $probePath) { Remove-Item -LiteralPath $probePath -Force }
+    }
+}
+
+function Assert-WebTypeScriptConfiguration {
+    param([hashtable]$Configuration)
+
+    $options = $Configuration.compilerOptions
+    $enabled = @(
+        'strict','noImplicitAny','strictNullChecks','strictFunctionTypes','strictPropertyInitialization',
+        'useUnknownInCatchVariables','noUncheckedIndexedAccess','exactOptionalPropertyTypes','noImplicitReturns',
+        'noFallthroughCasesInSwitch','noUnusedLocals','noUnusedParameters','noImplicitOverride',
+        'forceConsistentCasingInFileNames','noEmitOnError','isolatedModules','verbatimModuleSyntax','sourceMap',
+        'noImplicitThis','strictBindCallApply','strictBuiltinIteratorReturn','alwaysStrict'
+    )
+    foreach ($name in $enabled) {
+        if ($options[$name] -isnot [bool] -or -not $options[$name]) {
+            throw "TypeScript effective option must be true: $name"
+        }
+    }
+    foreach ($name in @('allowJs','skipLibCheck')) {
+        if ($options[$name] -isnot [bool] -or $options[$name]) {
+            throw "TypeScript effective option must be false: $name"
+        }
+    }
+    foreach ($name in @('module','moduleResolution')) {
+        if ([string]$options[$name] -ine 'nodenext') {
+            throw "TypeScript effective option must be NodeNext: $name"
+        }
+    }
+    if ([string]$options.target -ine 'es2022') { throw 'TypeScript effective target must be ES2022.' }
+}
+
+function Invoke-WebTypeScriptExecutionProbe {
+    param([string]$Node, [string]$Project, [hashtable]$Environment)
+
+    $tsc = Join-Path (Split-Path -Parent $Project) 'node_modules/typescript/bin/tsc'
+    $shown = Invoke-WebToolProcess -Command $Node -Arguments @($tsc,'--showConfig') -WorkingDirectory $Project -Environment $Environment
+    if ($shown.exitCode -ne 0) { throw "TypeScript effective configuration failed: $($shown.error) $($shown.output)" }
+    $configuration = $shown.output | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+    Assert-WebTypeScriptConfiguration -Configuration $configuration
+    $packagePath = Join-Path $Project 'package.json'
+    $package = Get-Content -LiteralPath $packagePath -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+    if ($package.type -cne 'module') { throw 'TypeScript package must declare type module.' }
+
+    $emit = Invoke-WebToolProcess -Command $Node -Arguments @($tsc,'--outDir','dist','--noEmit','false') -WorkingDirectory $Project -Environment $Environment
+    if ($emit.exitCode -ne 0) { throw "TypeScript ESM emit failed: $($emit.error) $($emit.output)" }
+    $expression = 'import { add } from "./dist/src/add.js"; import assert from "node:assert/strict"; assert.equal(add(2, 3), 5);'
+    $runtime = Invoke-WebToolProcess -Command $Node -Arguments @('--input-type=module','--eval',$expression) -WorkingDirectory $Project -Environment $Environment
+    if ($runtime.exitCode -ne 0) { throw "TypeScript Node ESM execution failed: $($runtime.error) $($runtime.output)" }
+
+    # A valid but incorrect package setting must fail in the actual Node consumer.
+    $original = [IO.File]::ReadAllBytes($packagePath)
+    try {
+        $package.type = 'commonjs'
+        [IO.File]::WriteAllText($packagePath, (ConvertTo-Json -InputObject $package -Depth 20), [Text.UTF8Encoding]::new($false))
+        $negative = Invoke-WebToolProcess -Command $Node -Arguments @('--input-type=module','--eval',$expression) -WorkingDirectory $Project -Environment $Environment
+        $diagnostic = $negative.output + $negative.error
+        if ($negative.exitCode -eq 0 -or $diagnostic -notmatch "Named export 'add' not found|Unexpected token 'export'|Cannot use import statement outside a module") {
+            throw 'Node did not reject the incorrect TypeScript package module type.'
+        }
+    }
+    finally { [IO.File]::WriteAllBytes($packagePath, $original) }
+
+    # A syntactically valid relaxation must be detected using the compiler's effective values.
+    $configPath = Join-Path $Project 'tsconfig.json'
+    $originalConfig = [IO.File]::ReadAllBytes($configPath)
+    try {
+        $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+        $config.compilerOptions.noUnusedLocals = $false
+        [IO.File]::WriteAllText($configPath, (ConvertTo-Json -InputObject $config -Depth 20), [Text.UTF8Encoding]::new($false))
+        $relaxed = Invoke-WebToolProcess -Command $Node -Arguments @($tsc,'--showConfig') -WorkingDirectory $Project -Environment $Environment
+        if ($relaxed.exitCode -ne 0) { throw 'TypeScript could not read the relaxed configuration.' }
+        $relaxedConfig = $relaxed.output | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+        $rejected = $false
+        try { Assert-WebTypeScriptConfiguration -Configuration $relaxedConfig }
+        catch {
+            if ($_.Exception.Message -ne 'TypeScript effective option must be true: noUnusedLocals') { throw }
+            $rejected = $true
+        }
+        if (-not $rejected) { throw 'TypeScript accepted the relaxed configuration.' }
+    }
+    finally { [IO.File]::WriteAllBytes($configPath, $originalConfig) }
+
+    return @{
+        compilerOptions=$configuration.compilerOptions; packageType='module'; emitExitCode=$emit.exitCode
+        runtimeExitCode=$runtime.exitCode; packageNegativeExitCode=$negative.exitCode
+        packageNegativeDiagnostic=$diagnostic; relaxedOption='noUnusedLocals'; relaxedRejected=$rejected
     }
 }
 
@@ -191,7 +337,8 @@ function Invoke-WebTemplateCheck {
     if ($nodeVersion.exitCode -ne 0 -or $npmVersion.exitCode -ne 0) { throw 'Node or npm version could not be determined.' }
     $toolVersion = "Node $($nodeVersion.output.Trim()); npm $($npmVersion.output.Trim())"
     $versions = @{
-        packageName='mycodexagent-web-fixture'; eslintJsVersion='9.39.1'; eslintVersion='9.39.1'
+        packageName='mycodexagent-web-fixture'; nodeVersion=$nodeVersion.output.Trim().TrimStart('v')
+        eslintJsVersion='9.39.1'; eslintVersion='9.39.1'
         jestVersion='29.7.0'; prettierVersion='3.6.2'; typesJestVersion='29.5.14'
         tsJestVersion='29.4.5'; typescriptVersion='5.9.3'; typescriptEslintVersion='8.46.4'
         htmlValidateVersion='10.4.0'; stylelintVersion='16.25.0'; stylelintConfigStandardVersion='39.0.1'
@@ -234,8 +381,10 @@ function Invoke-WebTemplateCheck {
             Write-WebFixtureFile -Path (Join-Path $project 'tests/add.test.js') -Content '/* global require, test, expect */ const { add } = require("../src/add"); test("adds values", () => { expect(add(2, 3)).toBe(5); });'
         }
         elseif ($language -eq 'typeScript') {
+            # npm scripts use the project-local dependency path, as in a real installation.
+            $null = New-Item -ItemType Junction -Path (Join-Path $project 'node_modules') -Target (Join-Path $shared 'node_modules')
             Write-WebFixtureFile -Path (Join-Path $project 'src/add.ts') -Content 'export const add = (left: number, right: number): number => left + right;'
-            Write-WebFixtureFile -Path (Join-Path $project 'tests/add.test.ts') -Content 'import { test, expect } from "@jest/globals"; import { add } from "../src/add"; test("adds values", () => { expect(add(2, 3)).toBe(5); });'
+            Write-WebFixtureFile -Path (Join-Path $project 'tests/add.test.ts') -Content 'import { test, expect } from "@jest/globals"; import { add } from "../src/add.js"; test("adds values in ESM", () => { expect(import.meta.url).toMatch(/^file:/); expect(add(2, 3)).toBe(5); });'
         }
         elseif ($language -eq 'html') {
             Write-WebFixtureFile -Path (Join-Path $project 'index.html') -Content "<!DOCTYPE html>`n<html lang=`"en`">`n<head><title>Fixture</title></head>`n<body><main><h1>Fixture</h1></main></body>`n</html>`n"
@@ -250,7 +399,7 @@ function Invoke-WebTemplateCheck {
             'css' { @('index.css') }
         }
         $prettier = Join-Path $shared 'node_modules/prettier/bin/prettier.cjs'
-        $formatArguments = @($prettier,'--write','--tab-width','4','--end-of-line','crlf') + $fixtureFiles
+        $formatArguments = @($prettier,'--write','--tab-width','4','--end-of-line','crlf') + @(if ($language -eq 'typeScript') { @('--print-width','120','--single-quote','--trailing-comma','all') }) + $fixtureFiles
         $formatFixture = Invoke-WebToolProcess -Command $node -Arguments $formatArguments -WorkingDirectory $project -Environment $environment
         if ($formatFixture.exitCode -ne 0) { throw "Unable to format $language fixture: $($formatFixture.error)" }
         $commands = if ($language -in @('javaScript','typeScript')) { @('format:check','lint','test') } else { @('format:check','lint') }
@@ -270,6 +419,15 @@ function Invoke-WebTemplateCheck {
             $checkFiles = @($templateFiles | Where-Object { [IO.Path]::GetFileName($_.path) -in $names })
             $result = Invoke-WebToolProcess -Command $node -Arguments @($npmCli,'run',$command) -WorkingDirectory $project -Environment $environment
             $checkResult = [ordered]@{ target=$language; check=$command; exitCode=$result.exitCode; passed=($result.exitCode -eq 0); templateFiles=$checkFiles; toolVersion=$toolVersion; output=$result.output; error=$result.error }
+            if ($command -eq 'format:check' -and $language -eq 'javaScript' -and $result.exitCode -eq 0) {
+                $checkResult.prettierQuoteProbe = Invoke-WebPrettierQuoteProbe -Node $node -Project $project -Prettier $prettier -Environment $environment
+            }
+            if ($command -eq 'format:check' -and $language -eq 'typeScript' -and $result.exitCode -eq 0) {
+                $checkResult.typeScriptFormatProbe = Invoke-WebTypeScriptFormatProbe -Node $node -NpmCli $npmCli -Project $project -Environment $environment
+            }
+            if ($command -eq 'build' -and $language -eq 'typeScript' -and $result.exitCode -eq 0) {
+                $checkResult.typeScriptExecution = Invoke-WebTypeScriptExecutionProbe -Node $node -Project $project -Environment $environment
+            }
             if ($command -eq 'lint' -and $language -in @('javaScript','typeScript')) {
                 $checkResult.eslintProbe = Invoke-WebEslintConfigurationProbe -Node $node -Project $project -Language $language -Environment $environment
             }
@@ -433,11 +591,34 @@ function Test-WebTemplateVerificationReport {
                 }
                 $null = $coveredFiles.Add([string]$file.path)
             }
+            if ($key -eq 'typeScript/format:check' -and
+                ($check.typeScriptFormatProbe.singleQuoteApplied -isnot [bool] -or -not $check.typeScriptFormatProbe.singleQuoteApplied -or
+                $check.typeScriptFormatProbe.widthApplied -isnot [bool] -or -not $check.typeScriptFormatProbe.widthApplied -or
+                $check.typeScriptFormatProbe.changedSettingsApplied -isnot [bool] -or -not $check.typeScriptFormatProbe.changedSettingsApplied)) {
+                throw 'Invalid TypeScript format evidence.'
+            }
+            if ($key -eq 'typeScript/build') {
+                $execution = $check.typeScriptExecution
+                if ($null -eq $execution -or $execution.packageType -cne 'module' -or
+                    $execution.emitExitCode -ne 0 -or $execution.runtimeExitCode -ne 0 -or
+                    $execution.packageNegativeExitCode -eq 0 -or
+                    [string]$execution.packageNegativeDiagnostic -notmatch "Named export 'add' not found|Unexpected token 'export'|Cannot use import statement outside a module" -or
+                    $execution.relaxedOption -cne 'noUnusedLocals' -or
+                    $execution.relaxedRejected -isnot [bool] -or -not $execution.relaxedRejected) {
+                    throw 'Invalid TypeScript execution evidence.'
+                }
+                Assert-WebTypeScriptConfiguration -Configuration @{ compilerOptions=$execution.compilerOptions }
+            }
             if ($key -in @('javaScript/lint','typeScript/lint')) {
                 $expectedRule = if ($check.target -eq 'typeScript') { '@typescript-eslint/no-explicit-any' } else { 'no-var' }
                 if ($check.eslintProbe.ruleId -cne $expectedRule -or $check.eslintProbe.violations -lt 1 -or $check.eslintProbe.exitCode -ne 1) {
                     throw "Invalid ESLint configuration probe: $key"
                 }
+            }
+            if ($key -eq 'javaScript/format:check' -and
+                ($check.prettierQuoteProbe.singleQuoteApplied -isnot [bool] -or -not $check.prettierQuoteProbe.singleQuoteApplied -or
+                $check.prettierQuoteProbe.changedSettingApplied -isnot [bool] -or -not $check.prettierQuoteProbe.changedSettingApplied)) {
+                throw 'Invalid Prettier quote configuration evidence.'
             }
             $negativeKey = switch ($key) {
                 'html/lint' { '.htmlvalidate.json' }

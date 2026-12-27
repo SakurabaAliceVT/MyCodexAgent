@@ -60,14 +60,14 @@ class InterpretedSmokeTests(unittest.TestCase):
             with self.subTest(language=language):
                 target = self.root / language
                 target.mkdir()
-                with patch.object(smoke, "run", side_effect=RuntimeError("stop")):
+                with patch.object(smoke, "run", side_effect=RuntimeError("stop")), patch.object(smoke, "probe_ruff_quotes"):
                     with self.assertRaisesRegex(RuntimeError, "stop"):
                         sample(target)
                 self.assertTrue(smoke.REPORT["appliedTemplates"][-1].startswith(
                     f"templates/languages/{language}/"))
 
     def test_python_source_matches_template_line_endings(self):
-        with patch.object(smoke, "run", side_effect=RuntimeError("stop")):
+        with patch.object(smoke, "run", side_effect=RuntimeError("stop")), patch.object(smoke, "probe_ruff_quotes"):
             with self.assertRaises(RuntimeError):
                 smoke.python_sample(self.root)
         self.assertIn(b"\r\n", (self.root / "src/sample.py").read_bytes())
@@ -93,7 +93,8 @@ class InterpretedSmokeTests(unittest.TestCase):
                 }}), encoding="utf-8")
                 (root / "results.xml").write_text('<testsuites><testsuite tests="2" skipped="0"/></testsuites>', encoding="utf-8")
             return ""
-        with patch.object(smoke, "run", side_effect=consumer), patch.object(smoke, "record_configuration"):
+        with patch.object(smoke, "run", side_effect=consumer), patch.object(smoke, "record_configuration"), \
+                patch.object(smoke, "probe_ruff_quotes"):
             smoke.python_sample(self.root)
         self.assertEqual(smoke.REPORT["metrics"]["coveredBranches"], 2)
         self.assertEqual(smoke.REPORT["metrics"]["testsExecuted"], 2)
@@ -104,7 +105,8 @@ class InterpretedSmokeTests(unittest.TestCase):
                 data["totals"]["missing_branches"] = 1
                 (root / "coverage.json").write_text(json.dumps(data), encoding="utf-8")
             return ""
-        with patch.object(smoke, "run", side_effect=incomplete), patch.object(smoke, "record_configuration"):
+        with patch.object(smoke, "run", side_effect=incomplete), patch.object(smoke, "record_configuration"), \
+                patch.object(smoke, "probe_ruff_quotes"):
             with self.assertRaisesRegex(RuntimeError, "Incomplete Python"):
                 smoke.python_sample(self.root)
         def no_tests(root, *args):
@@ -112,9 +114,36 @@ class InterpretedSmokeTests(unittest.TestCase):
             if "pytest" in args:
                 (root / "results.xml").write_text('<testsuites><testsuite tests="1" skipped="1"/></testsuites>', encoding="utf-8")
             return ""
-        with patch.object(smoke, "run", side_effect=no_tests), patch.object(smoke, "record_configuration"):
+        with patch.object(smoke, "run", side_effect=no_tests), patch.object(smoke, "record_configuration"), \
+                patch.object(smoke, "probe_ruff_quotes"):
             with self.assertRaisesRegex(RuntimeError, "No executed Python tests"):
                 smoke.python_sample(self.root)
+
+    def test_ruff_quotes_restore_configuration_on_success_and_failure(self):
+        config = self.root / "pyproject.toml"
+        probe = self.root / "quote_probe.py"
+        original = b'quote-style = "single"\n'
+        for scenario in ("success", "first-output", "second-output", "first-command", "second-command", "invalid-config"):
+            with self.subTest(scenario=scenario):
+                content = b'quote-style = "other"\n' if scenario == "invalid-config" else original
+                config.write_bytes(content)
+                def format_probe(root, *arguments):
+                    self.assertEqual(arguments[-1], probe.name)
+                    single = b'quote-style = "single"' in config.read_bytes() or scenario == "invalid-config"
+                    stage = "first" if single else "second"
+                    if scenario == stage + "-command":
+                        raise RuntimeError("command failed")
+                    if scenario != stage + "-output":
+                        probe.write_text("pattern = 'hello'" if single else 'pattern = "hello"', encoding="utf-8")
+                    return ""
+                with patch.object(smoke, "run", side_effect=format_probe):
+                    if scenario == "success":
+                        smoke.probe_ruff_quotes(self.root)
+                    else:
+                        with self.assertRaises(RuntimeError):
+                            smoke.probe_ruff_quotes(self.root)
+                self.assertEqual(config.read_bytes(), content)
+                self.assertFalse(probe.exists())
 
     def test_go_checks_coverage_and_format(self):
         def consumer(root, *args):
@@ -125,9 +154,15 @@ class InterpretedSmokeTests(unittest.TestCase):
         with patch.object(smoke, "run", return_value="unformatted.go"):
             with self.assertRaisesRegex(RuntimeError, "formatting"):
                 smoke.go_sample(self.root)
-        with patch.object(smoke, "run", return_value=""):
+        def failed_gate(root, *args):
+            if args[:4] == ("pwsh", "-NoProfile", "-File", "coverage.ps1"):
+                raise RuntimeError("Incomplete Go statement coverage")
+            return "total: (statements) 100.0%" if args[:3] == ("go", "tool", "cover") else ""
+        smoke.REPORT["metrics"].pop("statementPercent")
+        with patch.object(smoke, "run", side_effect=failed_gate):
             with self.assertRaisesRegex(RuntimeError, "Incomplete Go"):
                 smoke.go_sample(self.root)
+        self.assertNotIn("statementPercent", smoke.REPORT["metrics"])
 
     def test_other_consumers_stage_and_run_required_commands(self):
         for language in ("lua", "shellScript", "sql"):

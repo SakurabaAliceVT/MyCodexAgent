@@ -1,8 +1,15 @@
 module.exports = {
-    preset: "ts-jest",
-    testEnvironment: "node",
+    extensionsToTreatAsEsm: ['.ts', '.tsx'],
+    transform: {
+        '^.+\\.tsx?$': ['ts-jest', { useESM: true }],
+    },
+    moduleNameMapper: {
+        '^(\\.{1,2}/.*)\\.js$': '$1',
+    },
+    testEnvironment: 'node',
+    testPathIgnorePatterns: ['/node_modules/', '<rootDir>/dist/'],
     collectCoverage: true,
-    collectCoverageFrom: ["src/**/*.{ts,tsx}", "!src/**/*.d.ts"],
+    collectCoverageFrom: ['src/**/*.{ts,tsx}', '!src/**/*.d.ts'],
     coverageThreshold: {
         global: {
             branches: 100,

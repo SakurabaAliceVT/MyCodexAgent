@@ -38,7 +38,7 @@ function New-FixtureRepository {
 
 try {
     $null = New-Item -Path $temporaryRoot -ItemType Directory -Force
-    $null = New-FixtureRepository -Name 'unity' -FragmentPath (Join-Path $repositoryRoot 'templates/frameworks/unity/gitignore.fragment') -IgnoredPaths @('Library/Editor.log', 'Temp/UnityLockfile', 'Obj/Assembly-CSharp.dll', 'Builds/sample.exe', 'Logs/editor.log', 'UserSettings/EditorUserSettings.asset') -TrackedPaths @('Assets/Sample.cs.meta', 'Packages/manifest.json', 'ProjectSettings/ProjectSettings.asset')
+    $null = New-FixtureRepository -Name 'unity' -FragmentPath (Join-Path $repositoryRoot 'templates/frameworks/unity/gitignore.fragment') -IgnoredPaths @('Library/Editor.log', 'Temp/UnityLockfile', 'Obj/Assembly-CSharp.dll', 'Builds/sample.exe', 'Logs/editor.log', 'UserSettings/EditorUserSettings.asset', 'Assembly-CSharp.csproj', 'Assembly-CSharp-Editor.csproj') -TrackedPaths @('Assets/Sample.cs.meta', 'Packages/manifest.json', 'ProjectSettings/ProjectSettings.asset', 'Example.csproj', 'Example.sln', 'Tools/Assembly-CSharp.csproj', 'Tools/Custom.sln')
     $null = New-FixtureRepository -Name 'minecraft' -FragmentPath (Join-Path $repositoryRoot 'templates/frameworks/minecraftMod/gitignore.fragment') -IgnoredPaths @('.gradle/caches/sample.bin', 'build/libs/sample.jar', 'run/config/sample.json', 'runs/client/options.txt') -TrackedPaths @('gradlew', 'gradle/wrapper/gradle-wrapper.jar', 'gradle/wrapper/gradle-wrapper.properties', 'src/main/java/example/Mod.java')
     Write-Output 'Unity and Minecraft MOD ignore fragments passed positive and preservation checks.'
 }

@@ -1,4 +1,4 @@
-Checks: '-*,bugprone-*,clang-analyzer-*,performance-*,portability-*,readability-identifier-naming'
+Checks: '-*,bugprone-*,clang-analyzer-*,performance-*,concurrency-*,portability-*,readability-identifier-naming'
 CheckOptions:
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.StructCase: CamelCase

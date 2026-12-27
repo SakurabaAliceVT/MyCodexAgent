@@ -99,6 +99,24 @@ function Get-TemplateConfigurationEvidence {
             $probe = Join-Path $project 'probe.cpp'
             $utf8 = [Text.UTF8Encoding]::new($false)
             if ($format) {
+                $style = Invoke-ConfigurationConsumerProcess -Command $executable -Arguments @('--style=file','--dump-config','--assume-filename=probe.cpp') -WorkingDirectory $project
+                $requiredStyle = @{
+                    IndentWidth='4'; TabWidth='4'; UseTab='Never'; BreakBeforeBraces='Attach'
+                    ColumnLimit='120'; PointerAlignment='Left'; ReferenceAlignment='Left'
+                    DerivePointerAlignment='false'; NamespaceIndentation='All'; IndentCaseLabels='true'
+                    AllowShortIfStatementsOnASingleLine='Never'; AllowShortLoopsOnASingleLine='false'
+                    AllowShortBlocksOnASingleLine='Never'; AllowShortFunctionsOnASingleLine='None'; LineEnding='CRLF'
+                }
+                if ($style.ExitCode -ne 0) { throw "clang-format did not load the supplied style: $($style.Error)" }
+                foreach ($key in $requiredStyle.Keys) {
+                    $pattern = '(?m)^' + [regex]::Escape($key) + ':\s*' + [regex]::Escape($requiredStyle[$key]) + '\s*\r?$'
+                    if ($style.Output -notmatch $pattern) {
+                        # LLVM 23 represents this option as a mapping.
+                        if ($key -eq 'AllowShortFunctionsOnASingleLine' -and
+                            $style.Output -match '(?m)^AllowShortFunctionsOnASingleLine:\s*\r?\n  Empty:\s*false\s*\r?\n  Inline:\s*false\s*\r?\n  Other:\s*false\s*\r?$') { continue }
+                        throw "clang-format effective style differs for $key."
+                    }
+                }
                 [IO.File]::WriteAllText($probe, "int main(){if(true)return 0;return 1;}`n", $utf8)
                 $run = Invoke-ConfigurationConsumerProcess -Command $executable -Arguments @('--style=file','probe.cpp') -WorkingDirectory $project
                 if ($run.ExitCode -ne 0 -or $run.Output -notmatch 'if \(true\) \{' -or $run.Output -notmatch '    if') { throw "clang-format did not apply the supplied style: $($run.Error) $($run.Output)" }
@@ -107,6 +125,10 @@ function Get-TemplateConfigurationEvidence {
             else {
                 [IO.File]::WriteAllText($probe, "class bad_name {};`n", $utf8)
                 $verify = Invoke-ConfigurationConsumerProcess -Command $executable -Arguments @('--config-file=.clang-tidy','--verify-config') -WorkingDirectory $project
+                $checks = Invoke-ConfigurationConsumerProcess -Command $executable -Arguments @('--config-file=.clang-tidy','--list-checks') -WorkingDirectory $project
+                if ($checks.ExitCode -ne 0 -or $checks.Output -notmatch '(?m)^\s*concurrency-[a-z]') {
+                    throw 'clang-tidy did not apply the concurrency checks.'
+                }
                 $run = Invoke-ConfigurationConsumerProcess -Command $executable -Arguments @('--config-file=.clang-tidy','probe.cpp','--','-std=c++20') -WorkingDirectory $project
                 if ($verify.ExitCode -ne 0 -or $run.ExitCode -ne 0 -or ($run.Output + $run.Error) -notmatch 'readability-identifier-naming') { throw "clang-tidy did not apply the naming rule: $($verify.Error) $($run.Error) $($run.Output)" }
                 $consumerAssertions = 2
