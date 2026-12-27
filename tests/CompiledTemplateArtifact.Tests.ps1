@@ -1128,6 +1128,12 @@ Describe 'Compiled configuration consumer selection' {
             }
         }
         [IO.File]::WriteAllLines($tracePath, $trace)
+        $report.statementsTotal = '5'
+        & (Get-Module CompiledTemplateArtifact) {
+            param($Source, $Trace, $CoverageReport)
+            $context = @{ Source=$Source; Trace=$Trace; Report=$CoverageReport }
+            { Get-CMakeSourceCoverage -SourcePath $context.Source -TracePath $context.Trace -Report $context.Report } | Should -Throw '*Invalid CMake source coverage counter*'
+        } $sourcePath $tracePath $report
         $report.statementsTotal = 999
         & (Get-Module CompiledTemplateArtifact) {
             param($Source, $Trace, $CoverageReport)

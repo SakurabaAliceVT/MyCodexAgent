@@ -40,6 +40,13 @@ Describe 'Dockerfile consumer artifact' {
         $data | ConvertTo-Json -Depth 5 | Set-Content $resultFile
         { Import-DockerfileArtifact @argsForImport } | Should -Throw
         $data.schemaVersion = 1
+        foreach ($field in @('path','commit','runId','sourceSha256','toolVersion','runAttempt')) {
+            $original = $data[$field]
+            $data[$field] = if ($field -eq 'runAttempt') { '1' } else { $true }
+            $data | ConvertTo-Json -Depth 5 | Set-Content $resultFile
+            { Import-DockerfileArtifact @argsForImport } | Should -Throw
+            $data[$field] = $original
+        }
         $data.sourceSha256 = 'b' * 64
         $data | ConvertTo-Json -Depth 5 | Set-Content $resultFile
         { Import-DockerfileArtifact @argsForImport } | Should -Throw '*identity or build mismatch*'
@@ -141,6 +148,12 @@ Describe 'Linux ignore artifact import' {
     It 'rejects ignore sample identity and failed test results' {
         $identityFile = Join-Path $artifact 'ignore-sample.json'
         $original = Get-Content $identityFile -Raw
+        foreach ($field in @('path','commit','runId','sourceSha256','toolVersion','runAttempt')) {
+            $item = $original | ConvertFrom-Json -AsHashtable
+            $item[$field] = if ($field -eq 'runAttempt') { '2' } else { $true }
+            $item | ConvertTo-Json -Depth 10 | Set-Content $identityFile
+            { Import-IgnoreSampleArtifact @parameters } | Should -Throw
+        }
         $original.Replace($commit, 'b' * 40) | Set-Content $identityFile
         { Import-IgnoreSampleArtifact @parameters } | Should -Throw '*identity mismatch*'
         $original | Set-Content $identityFile
@@ -240,6 +253,20 @@ Describe 'Linux ignore artifact import' {
             $meta | ConvertTo-Json | Set-Content (Join-Path $artifact 'run.json') -Encoding utf8
             $report | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $artifact 'ignore-evidence.json') -Encoding utf8
         }
+        foreach ($which in @('metadata','report','row','raw')) {
+            $m = $meta | ConvertTo-Json -Depth 10 | ConvertFrom-Json -AsHashtable
+            $r = $report | ConvertTo-Json -Depth 10 | ConvertFrom-Json -AsHashtable
+            switch ($which) {
+                metadata { $m.job = $true }
+                report { $r.status = $true }
+                row { $r.results[0].toolVersion = $true }
+                raw { $r.results[0].rawReport.sha256 = $true }
+            }
+            $m | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $artifact 'run.json') -Encoding utf8
+            $r | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $artifact 'ignore-evidence.json') -Encoding utf8
+            { Import-TemplateIgnoreArtifact @parameters } | Should -Throw
+        }
+        $meta | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $artifact 'run.json') -Encoding utf8
         $report.results[0].metrics.ignoredPathsObserved = 0
         $report | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $artifact 'ignore-evidence.json') -Encoding utf8
         { Import-TemplateIgnoreArtifact @parameters } | Should -Throw
