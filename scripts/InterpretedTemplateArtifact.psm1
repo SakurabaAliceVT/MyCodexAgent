@@ -84,12 +84,14 @@ function Merge-InterpretedTemplateEvidence {
                 if ($argv[0] -ceq 'flyway' -and -not ($argv.Count -eq 2 -and $argv[1] -ceq '-v') -and
                     ($argv.Count -ne 6 -or $argv[-1] -cnotin @('migrate','validate','info') -or $argv[1] -cne '-configFiles=flyway.conf' -or $argv[3] -cne '-user=sa' -or $argv[4] -cne '-password=')) { throw 'Invalid Flyway command.' }
             }
+            $operations = @($commands | Where-Object { $_.arguments.Count -eq 6 -and $_.arguments[0] -ceq 'flyway' } | ForEach-Object { $_.arguments[5] })
+            if (($operations -join ',') -cne 'migrate,validate,info') { throw 'Invalid Flyway operation order.' }
             $dbUrl = $null
             foreach ($operation in @('migrate','validate','info')) {
                 $matchingCommands = @($commands | Where-Object { $_.arguments.Count -eq 6 -and $_.arguments[0] -ceq 'flyway' -and $_.arguments[1] -ceq '-configFiles=flyway.conf' -and $_.arguments[3] -ceq '-user=sa' -and $_.arguments[4] -ceq '-password=' -and $_.arguments[5] -ceq $operation })
                 if ($matchingCommands.Count -ne 1) { throw "Missing Flyway operation: $operation" }
                 $url = $matchingCommands[0].arguments[2]
-                if ($url -cnotmatch '^-url=jdbc:h2:file:/tmp/mycodexagent-consumer-[A-Za-z0-9_-]+/database$' -or @($url -split '/' | Where-Object { $_ -in @('.','..') }).Count -gt 0 -or ($null -ne $dbUrl -and $url -cne $dbUrl)) { throw 'Invalid Flyway database identity.' }
+                if ($url -cnotmatch '^-url=jdbc:h2:file:/tmp/mycodexagent-consumer-[A-Za-z0-9_-]+/database\z' -or @($url -split '/' | Where-Object { $_ -in @('.','..') }).Count -gt 0 -or ($null -ne $dbUrl -and $url -cne $dbUrl)) { throw 'Invalid Flyway database identity.' }
                 $dbUrl = $url
                 if ($operation -ceq 'migrate') { $verifiedConfiguration['flyway.conf'] = $matchingCommands[0].arguments -join [char]0 }
             }

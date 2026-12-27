@@ -424,6 +424,22 @@ Describe 'Interpreted template artifact import' {
         }
     }
 
+    It 'rejects reordered Flyway operations and a trailing LF in the database URL' {
+        $file = Join-Path $root 'interpreted-template-12345-2-sql/report.json'
+        $original = Get-Content $file -Raw
+        foreach ($order in @(@(0,2,1), @(1,0,2), @(1,2,0), @(2,0,1), @(2,1,0))) {
+            $data = $original | ConvertFrom-Json -AsHashtable
+            $commands = $data.commands
+            $data.commands = @($commands[$order[0]], $commands[$order[1]], $commands[$order[2]])
+            $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+            { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw '*Invalid Flyway operation order*'
+        }
+        $data = $original | ConvertFrom-Json -AsHashtable
+        foreach ($command in $data.commands) { $command.arguments[2] += "`n" }
+        $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+        { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw '*Invalid Flyway database identity*'
+    }
+
     It 'rejects a missing Flyway validation and duplicate contracts' {
         $file = Join-Path $root 'interpreted-template-12345-2-sql/report.json'
         $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
