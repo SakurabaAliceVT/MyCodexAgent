@@ -145,6 +145,24 @@ Describe 'Web verification artifact adapter' {
             $rejected.IsValid | Should -BeFalse
             $rejected.Errors -join ' ' | Should -Match 'Invalid (ESLint|Jest|configuration negative control|TypeScript execution|TypeScript format|Prettier quote)'
         }
+        foreach ($case in @('missing','null','boolean','string','float','zero','negative','positive')) {
+            $candidate = $report | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+            $execution = ($candidate.checks | Where-Object { $_.target -eq 'typeScript' -and $_.check -eq 'build' }).typeScriptExecution
+            switch ($case) {
+                missing { $execution.Remove('packageNegativeExitCode') }
+                null { $execution.packageNegativeExitCode = $null }
+                boolean { $execution.packageNegativeExitCode = $true }
+                string { $execution.packageNegativeExitCode = '1' }
+                float { $execution.packageNegativeExitCode = 1.5 }
+                zero { $execution.packageNegativeExitCode = 0 }
+                negative { $execution.packageNegativeExitCode = -1 }
+                positive { $execution.packageNegativeExitCode = 1 }
+            }
+            [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $candidate -Depth 20))
+            $checked = Test-WebTemplateVerificationReport -ReportPath $reportPath -RepositoryRoot $root -ExpectedCommit $commit -ExpectedRunId 'fixture'
+            if ($case -in @('negative','positive')) { $checked.IsValid | Should -BeTrue -Because $case }
+            else { $checked.IsValid | Should -BeFalse -Because $case; $checked.Errors -join ' ' | Should -Match 'Invalid TypeScript execution' }
+        }
         [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $report -Depth 20))
         $allContracts = @(Import-Csv (Join-Path $root 'docs/verification/templateVerificationContracts.csv'))
         $prior = @($allContracts | ForEach-Object { @{ path=$_.path } })

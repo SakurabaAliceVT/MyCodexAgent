@@ -601,7 +601,8 @@ function Test-WebTemplateVerificationReport {
                 $execution = $check.typeScriptExecution
                 if ($null -eq $execution -or $execution.packageType -cne 'module' -or
                     $execution.emitExitCode -ne 0 -or $execution.runtimeExitCode -ne 0 -or
-                    $execution.packageNegativeExitCode -eq 0 -or
+                    ($execution['packageNegativeExitCode'] -isnot [int] -and $execution['packageNegativeExitCode'] -isnot [long]) -or
+                    $execution['packageNegativeExitCode'] -eq 0 -or
                     [string]$execution.packageNegativeDiagnostic -notmatch "Named export 'add' not found|Unexpected token 'export'|Cannot use import statement outside a module" -or
                     $execution.relaxedOption -cne 'noUnusedLocals' -or
                     $execution.relaxedRejected -isnot [bool] -or -not $execution.relaxedRejected) {
