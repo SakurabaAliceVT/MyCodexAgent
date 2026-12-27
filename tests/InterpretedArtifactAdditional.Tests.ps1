@@ -13,12 +13,12 @@ Describe 'Interpreted template artifact import' {
             sql=@('flyway.conf'); powerShell=@('PSScriptAnalyzerSettings.psd1')
         }
         $commands = @{
-            python=@('python -m ruff check --config pyproject.toml src tests','python -m ruff format --config pyproject.toml --check src tests','python -m mypy --config-file pyproject.toml src tests','python -m pytest -c pyproject.toml --cov-config=pyproject.toml --cov=src')
+            python=@('/usr/bin/python -m ruff check --config pyproject.toml src tests','/usr/bin/python -m ruff format --config pyproject.toml --check src tests','/usr/bin/python -m mypy --config-file pyproject.toml src tests','/usr/bin/python -m pytest -c pyproject.toml --cov-config=pyproject.toml --cov=src --cov-report=json:coverage.json --cov-report=term --junitxml=results.xml -o pythonpath=src')
             go=@('gofmt -l sample.go sample_test.go','go vet ./...','go test -coverprofile=coverage.out ./...','go tool cover -func=coverage.out','pwsh -NoProfile -File coverage.ps1')
             rust=@('cargo fmt --check -- --config-path rustfmt.toml','cargo clippy --all-targets --all-features -- -D warnings','pwsh -NoProfile -File coverage.ps1','cargo llvm-cov --json --output-path coverage.json')
             lua=@('stylua --config-path stylua.toml --check sample.lua test.lua','luacheck --config .luacheckrc sample.lua test.lua','lua test.lua')
             shellScript=@('bash -n sample.sh','bash -n test.sh','shellcheck -x sample.sh test.sh','bash test.sh')
-            sql=@('flyway -configFiles=flyway.conf -url=test migrate','flyway -configFiles=flyway.conf -url=test validate','flyway -configFiles=flyway.conf -url=test info')
+            sql=@('flyway -configFiles=flyway.conf -url=jdbc:h2:file:/tmp/mycodexagent-consumer-fixture/database -user=sa -password= migrate','flyway -configFiles=flyway.conf -url=jdbc:h2:file:/tmp/mycodexagent-consumer-fixture/database -user=sa -password= validate','flyway -configFiles=flyway.conf -url=jdbc:h2:file:/tmp/mycodexagent-consumer-fixture/database -user=sa -password= info')
             powerShell=@('pwsh -NoProfile -File verify.ps1 -SettingsPath PSScriptAnalyzerSettings.psd1')
         }
         foreach ($language in $targets.Keys) {
