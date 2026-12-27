@@ -713,10 +713,15 @@ Describe 'Compiled template artifact import' {
     It 'rejects invalid report identity, empty raw data and unsafe references' {
         $file = Join-Path $root 'compiled-template-12345-2-c-cmake-template/report.json'
         $original = Get-Content $file -Raw
-        foreach ($mutation in @('identity','empty','duplicate','unsafe','failedCommand','nullExit','boolExit','stringExit','floatExit','missingExit','emptyApplied')) {
+        foreach ($mutation in @('identity','empty','duplicate','unsafe','failedCommand','nullExit','boolExit','stringExit','floatExit','missingExit','emptyApplied','numericAttempt','booleanAttempt','nullAttempt','missingAttempt','invalidVersion')) {
             $data = $original | ConvertFrom-Json -AsHashtable
             switch ($mutation) {
                 identity { $data.runAttempt = '3' }
+                numericAttempt { $data.runAttempt = 2 }
+                booleanAttempt { $data.runAttempt = $true }
+                nullAttempt { $data.runAttempt = $null }
+                missingAttempt { $data.Remove('runAttempt') }
+                invalidVersion { $data.toolVersion = 1 }
                 empty { $data.rawReports = @() }
                 duplicate { $data.rawReports += $data.rawReports[0] }
                 unsafe { $data.rawReports[0].path = '../outside.xml' }

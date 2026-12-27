@@ -187,11 +187,11 @@ function Assert-WebTypeScriptConfiguration {
         }
     }
     foreach ($name in @('module','moduleResolution')) {
-        if ([string]$options[$name] -ine 'nodenext') {
+        if ($options[$name] -isnot [string] -or $options[$name] -ine 'nodenext') {
             throw "TypeScript effective option must be NodeNext: $name"
         }
     }
-    if ([string]$options.target -ine 'es2022') { throw 'TypeScript effective target must be ES2022.' }
+    if ($options['target'] -isnot [string] -or $options['target'] -ine 'es2022') { throw 'TypeScript effective target must be ES2022.' }
 }
 
 function Invoke-WebTypeScriptExecutionProbe {
@@ -560,7 +560,8 @@ function Test-WebTemplateVerificationReport {
             throw 'Expected commit or run identifier is invalid.'
         }
         $report = Get-Content -LiteralPath $ReportPath -Raw -Encoding utf8 -ErrorAction Stop | ConvertFrom-Json -AsHashtable -ErrorAction Stop
-        if (-not (Test-WebInteger $report['schemaVersion']) -or $report['schemaVersion'] -ne 1 -or $report.status -cne 'pass' -or
+        if (@(@('status','commit','runId') | Where-Object { $report[$_] -isnot [string] }).Count -gt 0 -or
+            -not (Test-WebInteger $report['schemaVersion']) -or $report['schemaVersion'] -ne 1 -or $report.status -cne 'pass' -or
             $report.commit -cne $ExpectedCommit -or $report.runId -cne $ExpectedRunId -or $null -ne $report.error) {
             throw 'Web verification report identity or status is invalid.'
         }
@@ -573,6 +574,8 @@ function Test-WebTemplateVerificationReport {
         $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         $coveredFiles = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         foreach ($check in @($report.checks)) {
+            if ($check['target'] -isnot [string] -or $check['check'] -isnot [string]) { throw 'Invalid web check identity.' }
+            if ($check.ContainsKey('toolVersion') -and $check['toolVersion'] -isnot [string]) { throw 'Invalid web tool version.' }
             $key = "$($check.target)/$($check.check)"
             if ($key -cnotin $required -or -not $seen.Add($key)) { throw "Unknown or duplicate web check: $key" }
             if ($check.passed -isnot [bool] -or -not $check.passed -or
@@ -587,6 +590,7 @@ function Test-WebTemplateVerificationReport {
             if (@($check.templateFiles).Count -eq 0) { throw "Web check has no template files: $key" }
             $fileNames = @(Get-WebCheckFileName -Check $check.check)
             foreach ($file in $check.templateFiles) {
+                if ($file['path'] -isnot [string] -or $file['sha256'] -isnot [string]) { throw 'Invalid template identity.' }
                 if ([IO.Path]::GetFileName([string]$file.path) -cnotin $fileNames) { throw "Template does not belong to web check: $key" }
                 $allowedPrefix = if ($key -ceq 'playwright/package-consumer') { 'docs/verification/samples/frameworks/playwright/' }
                     elseif ($check.target -ceq 'playwright') { 'templates/frameworks/playwright/' }
@@ -610,7 +614,8 @@ function Test-WebTemplateVerificationReport {
             }
             if ($key -eq 'typeScript/build') {
                 $execution = $check.typeScriptExecution
-                if ($null -eq $execution -or $execution.packageType -cne 'module' -or
+                if ($null -eq $execution -or $execution['packageType'] -isnot [string] -or
+                    $execution['packageNegativeDiagnostic'] -isnot [string] -or $execution['relaxedOption'] -isnot [string] -or $execution.packageType -cne 'module' -or
                     ($execution['emitExitCode'] -isnot [int] -and $execution['emitExitCode'] -isnot [long]) -or $execution['emitExitCode'] -ne 0 -or
                     ($execution['runtimeExitCode'] -isnot [int] -and $execution['runtimeExitCode'] -isnot [long]) -or $execution['runtimeExitCode'] -ne 0 -or
                     ($execution['packageNegativeExitCode'] -isnot [int] -and $execution['packageNegativeExitCode'] -isnot [long]) -or
@@ -624,7 +629,7 @@ function Test-WebTemplateVerificationReport {
             }
             if ($key -in @('javaScript/lint','typeScript/lint')) {
                 $expectedRule = if ($check.target -eq 'typeScript') { '@typescript-eslint/no-explicit-any' } else { 'no-var' }
-                if ($check.eslintProbe.ruleId -cne $expectedRule -or -not (Test-WebInteger $check.eslintProbe['violations']) -or $check.eslintProbe['violations'] -lt 1 -or
+                if ($check.eslintProbe['ruleId'] -isnot [string] -or $check.eslintProbe.ruleId -cne $expectedRule -or -not (Test-WebInteger $check.eslintProbe['violations']) -or $check.eslintProbe['violations'] -lt 1 -or
                     ($check.eslintProbe['exitCode'] -isnot [int] -and $check.eslintProbe['exitCode'] -isnot [long]) -or $check.eslintProbe['exitCode'] -ne 1) {
                     throw "Invalid ESLint configuration probe: $key"
                 }
@@ -643,7 +648,8 @@ function Test-WebTemplateVerificationReport {
             if ($negativeKey) {
                 $negative = $check.configurationNegativeControl
                 $expectedDiagnostic = if ($negativeKey -eq '.htmlvalidate.json') { 'mycodexagent-invalid-rule' } else { $negativeKey }
-                if ($negative.name -cne $negativeKey -or $negative.check -cne $check.check -or
+                if (@(@('name','check','expectedDiagnostic','diagnostic') | Where-Object { $negative[$_] -isnot [string] }).Count -gt 0 -or
+                    $negative.name -cne $negativeKey -or $negative.check -cne $check.check -or
                     ($negative['exitCode'] -isnot [int] -and $negative['exitCode'] -isnot [long]) -or $negative['exitCode'] -eq 0 -or
                     $negative.expectedDiagnostic -cne $expectedDiagnostic -or
                     ([string]$negative.diagnostic).IndexOf($expectedDiagnostic, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
@@ -672,6 +678,7 @@ function Test-WebTemplateVerificationReport {
                 $stats = $check.report.stats
                 if (-not (Test-WebInteger $check['testsPassed']) -or
                     @(@('expected','unexpected','flaky','skipped') | Where-Object { -not (Test-WebInteger $stats[$_]) }).Count -gt 0 -or
+                    $check['version'] -isnot [string] -or $check.report.config['version'] -isnot [string] -or
                     $check.version -cne '1.66.0' -or $check.report.config.version -cne $check.version -or $check.testsPassed -le 0 -or
                     $check.report.stats.expected -ne $check.testsPassed -or $check.report.stats.unexpected -ne 0 -or
                     $check.report.stats.flaky -ne 0 -or $check.report.stats.skipped -ne 0) {
@@ -740,7 +747,7 @@ function Merge-WebTemplateEvidence {
         })
         if ($matching.Count -eq 0) { throw "No consumer check for web template: $path" }
         $check = $matching[0]
-        if ([string]::IsNullOrWhiteSpace([string]$check.toolVersion)) { throw "Web tool version is missing: $path" }
+        if ($check['toolVersion'] -isnot [string] -or [string]::IsNullOrWhiteSpace($check['toolVersion'])) { throw "Web tool version is missing: $path" }
         $time = [DateTime]::UtcNow.ToString('O')
         $method = [string]$contract.method_id
         if ($method -ceq 'application-quality') {

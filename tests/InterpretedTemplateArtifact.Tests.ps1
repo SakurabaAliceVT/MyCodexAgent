@@ -210,6 +210,28 @@ Describe 'Interpreted template artifact import' {
         { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw
     }
 
+    It 'rejects malformed Python and Rust coverage counter types' {
+        foreach ($language in @('python','rust')) {
+            $dir = Join-Path $root "interpreted-template-12345-2-$language"
+            $file = Join-Path $dir 'report.json'
+            $raw = Join-Path $dir 'coverage.json'
+            $originalRaw = Get-Content $raw -Raw
+            $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+            foreach ($value in @($null,$true,'1',1.5)) {
+                $coverage = $originalRaw | ConvertFrom-Json -AsHashtable
+                if ($language -eq 'python') { $coverage.totals.num_statements = $value }
+                else { $coverage.data[0].totals.lines.count = $value }
+                $coverage | ConvertTo-Json -Depth 20 | Set-Content $raw -Encoding utf8
+                ($data.rawReports | Where-Object path -CEQ 'coverage.json').sha256 = (Get-FileHash $raw -Algorithm SHA256).Hash.ToLowerInvariant()
+                $data | ConvertTo-Json -Depth 20 | Set-Content $file -Encoding utf8
+                { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw
+            }
+            [IO.File]::WriteAllText($raw, $originalRaw)
+            ($data.rawReports | Where-Object path -CEQ 'coverage.json').sha256 = (Get-FileHash $raw -Algorithm SHA256).Hash.ToLowerInvariant()
+            $data | ConvertTo-Json -Depth 20 | Set-Content $file -Encoding utf8
+        }
+    }
+
     It 'rejects tampered coverage reports' {
         Add-Content (Join-Path $root 'interpreted-template-12345-2-python/coverage.json') 'tamper'
         { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw
@@ -217,10 +239,15 @@ Describe 'Interpreted template artifact import' {
     It 'rejects identity, applied path and command mutations' {
         $file = Join-Path $root 'interpreted-template-12345-2-lua/report.json'
         $original = Get-Content $file -Raw
-        foreach ($mutation in @('identity','path','failed','nullExit','boolExit','stringExit','floatExit','missingExit','duplicateRaw','unsafeRaw','missingRaw')) {
+        foreach ($mutation in @('identity','path','failed','nullExit','boolExit','stringExit','floatExit','missingExit','duplicateRaw','unsafeRaw','missingRaw','numericAttempt','booleanAttempt','nullAttempt','missingAttempt','invalidVersion')) {
             $data = $original | ConvertFrom-Json -AsHashtable
             switch ($mutation) {
                 identity { $data.status = 'failed' }
+                numericAttempt { $data.runAttempt = 2 }
+                booleanAttempt { $data.runAttempt = $true }
+                nullAttempt { $data.runAttempt = $null }
+                missingAttempt { $data.Remove('runAttempt') }
+                invalidVersion { $data.toolVersion = 1 }
                 path { $data.appliedTemplates[0] = 'templates/languages/lua/other' }
                 failed { $data.commands[0].exitCode = 1 }
                 nullExit { $data.commands[0].exitCode = $null }

@@ -128,6 +128,7 @@ function Get-CMakeSourceCoverage {
         $key = [string]$entry.line
         if ($inventory.ContainsKey($key) -and $inventory[$key] -ceq ([string]$entry.cmd).ToLowerInvariant()) { $executed[$key] = $true }
     }
+    foreach ($field in @('statementsCovered','statementsTotal')) { if ($Report[$field] -isnot [int] -and $Report[$field] -isnot [long]) { throw 'Invalid CMake source coverage counter.' } }
     if ($Report.path -cne $SourcePath -or $Report.sha256 -cne $hash -or $inventory.Count -eq 0 -or
         $executed.Count -ne $inventory.Count -or $Report.statementsCovered -ne $executed.Count -or
         $Report.statementsTotal -ne $inventory.Count) { throw 'Incomplete CMake source command coverage.' }
@@ -276,6 +277,7 @@ function Merge-CompiledTemplateEvidence {
         $fileItem = Get-Item -LiteralPath $reportFile -Force -ErrorAction Stop
         if ($fileItem.PSIsContainer -or ($fileItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Compiled report must be a plain file.' }
         $consumer = Get-Content -LiteralPath $reportFile -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+        foreach ($field in @('commit','runId','runAttempt','language','tool','status','toolVersion','source')) { if ($consumer[$field] -isnot [string]) { throw "Invalid consumer identity type: $field" } }
         if ($consumer.commit -cne $ExpectedCommit -or $consumer.runId -cne $RunId -or [string]$consumer.runAttempt -cne [string]$RunAttempt -or $consumer.language -cne $language -or $consumer.tool -cne $tool -or $consumer.source -cne $source -or $consumer.status -cne 'passed' -or [string]::IsNullOrWhiteSpace([string]$consumer.toolVersion) -or @($consumer.commands).Count -lt 1) { throw "Compiled report identity or execution failed: $key" }
         $executions = @($consumer.commands)
         if (@($executions | Where-Object { $_['exitCode'] -isnot [int] -and $_['exitCode'] -isnot [long] }).Count -gt 0) { throw "Compiled report identity or execution failed: $key" }

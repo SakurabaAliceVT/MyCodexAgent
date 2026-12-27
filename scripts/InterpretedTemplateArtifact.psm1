@@ -51,6 +51,7 @@ function Merge-InterpretedTemplateEvidence {
         $reportItem = Get-Item -LiteralPath $reportPath -Force -ErrorAction Stop
         if ($reportItem.PSIsContainer -or ($reportItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid interpreted report.' }
         $consumer = Get-Content -LiteralPath $reportPath -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+        foreach ($field in @('commit','runId','runAttempt','language','tool','status','toolVersion')) { if ($consumer[$field] -isnot [string]) { throw "Invalid consumer identity type: $field" } }
         if ($consumer.commit -cne $ExpectedCommit -or $consumer.runId -cne $RunId -or [string]$consumer.runAttempt -cne [string]$RunAttempt -or $consumer.language -cne $language -or $consumer.tool -cne $language -or $consumer.status -cne 'passed' -or [string]::IsNullOrWhiteSpace([string]$consumer.toolVersion)) { throw "Interpreted report identity or execution failed: $language" }
         $applied = @($consumer.appliedTemplates)
         $expected = @($targets[$language] | ForEach-Object { "templates/languages/$language/$_" })
@@ -86,6 +87,7 @@ function Merge-InterpretedTemplateEvidence {
         }
         if ($language -eq 'python') {
             $totals = (Get-Content (Join-Path $directory 'coverage.json') -Raw | ConvertFrom-Json -AsHashtable).totals
+            foreach ($field in @('num_statements','missing_lines','missing_branches')) { if ($totals[$field] -isnot [int] -and $totals[$field] -isnot [long]) { throw 'Invalid Python coverage counter.' } }
             if ($totals.num_statements -lt 1 -or $totals.missing_lines -ne 0 -or $totals.missing_branches -ne 0) { throw 'Incomplete Python coverage.' }
             $tests = [xml](Get-Content (Join-Path $directory 'results.xml') -Raw)
             if ($tests.SelectNodes('//testcase').Count -lt 1 -or $tests.SelectNodes('//failure|//error|//skipped').Count -gt 0) { throw 'Invalid Python test results.' }
@@ -93,6 +95,7 @@ function Merge-InterpretedTemplateEvidence {
         elseif ($language -eq 'rust') {
             $totals = (Get-Content (Join-Path $directory 'coverage.json') -Raw | ConvertFrom-Json -AsHashtable).data[0].totals
             foreach ($metric in @('lines','regions','functions')) {
+                foreach ($field in @('count','covered')) { if ($totals[$metric][$field] -isnot [int] -and $totals[$metric][$field] -isnot [long]) { throw "Invalid Rust coverage counter: $metric" } }
                 if ($totals[$metric].count -lt 1 -or $totals[$metric].covered -ne $totals[$metric].count) { throw "Incomplete Rust coverage: $metric" }
             }
         }
@@ -172,7 +175,7 @@ function Merge-InterpretedTemplateEvidence {
             $normalizedBytes = [Text.Encoding]::UTF8.GetBytes([Text.Encoding]::UTF8.GetString($sourceBytes).Replace("`r`n", "`n"))
             $sourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($normalizedBytes)).ToLowerInvariant()
             if ($check.sha256 -cnotin @($sourceHash, (Get-FileHash -LiteralPath (Join-Path $repositoryRoot $path) -Algorithm SHA256).Hash.ToLowerInvariant()) -or $check.syntaxParsed -isnot [bool] -or -not $check.syntaxParsed -or
-                $check.assertionsPassed -ne 1 -or ($index -isnot [int] -and $index -isnot [long]) -or
+                (($check['assertionsPassed'] -isnot [int] -and $check['assertionsPassed'] -isnot [long]) -or $check['assertionsPassed'] -ne 1) -or ($index -isnot [int] -and $index -isnot [long]) -or
                 $index -lt 0 -or $index -ge $commands.Count -or $commands[$index].exitCode -ne 0 -or
                 ($language -cne 'shellScript' -and ($commands[$index].arguments -join ' ') -cnotlike "*$([IO.Path]::GetFileName($path))*") -or
                 ($language -ceq 'shellScript' -and ($path -cne 'templates/languages/shellScript/.shellcheckrc' -or

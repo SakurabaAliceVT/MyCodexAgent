@@ -24,8 +24,12 @@ function Import-TemplateIgnoreArtifact {
         if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Artifact files must be plain files.' }
     }
     $metadata = Get-Content -LiteralPath (Join-Path $artifact.FullName 'run.json') -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+    foreach ($field in @('targetCommit','runId','job','result','validationStep')) { if ($metadata[$field] -isnot [string]) { throw 'Invalid artifact identity type.' } }
+    if (($metadata['runAttempt'] -isnot [int] -and $metadata['runAttempt'] -isnot [long])) { throw 'Invalid artifact run attempt type.' }
     if ((($metadata.schemaVersion -isnot [int] -and $metadata.schemaVersion -isnot [long]) -or $metadata.schemaVersion -ne 1) -or $metadata.targetCommit -cne $ExpectedCommit -or $metadata.runId -cne $RunId -or $metadata.runAttempt -ne $RunAttempt -or $metadata.job -cne 'template-ignore-consumer' -or $metadata.result -cne 'success' -or $metadata.validationStep -cne 'success') { throw 'Ignore artifact run metadata does not match a successful workflow.' }
     $report = Get-Content -LiteralPath (Join-Path $artifact.FullName 'ignore-evidence.json') -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+    foreach ($field in @('status','commit','runId')) { if ($report[$field] -isnot [string]) { throw 'Invalid artifact identity type.' } }
+    if (($report['runAttempt'] -isnot [int] -and $report['runAttempt'] -isnot [long])) { throw 'Invalid artifact run attempt type.' }
     if ((($report.schemaVersion -isnot [int] -and $report.schemaVersion -isnot [long]) -or $report.schemaVersion -ne 1) -or $report.status -cne 'complete' -or $report.commit -cne $ExpectedCommit -or $report.runId -cne $RunId -or $report.runAttempt -ne $RunAttempt) { throw 'Ignore report identity mismatch.' }
     $tsvPath = Join-Path $artifact.FullName 'results.tsv'
     $hash = (Get-FileHash -LiteralPath $tsvPath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -43,6 +47,9 @@ function Import-TemplateIgnoreArtifact {
         $byPath[$fields[0]] = $fields
     }
     foreach ($row in $rows) {
+        foreach ($field in @('path','commit','runId','methodId','method','tool','toolVersion','result')) { if ($row[$field] -isnot [string]) { throw 'Invalid artifact identity type.' } }
+        if (($row['runAttempt'] -isnot [int] -and $row['runAttempt'] -isnot [long])) { throw 'Invalid artifact run attempt type.' }
+        if ($row.rawReport.path -isnot [string] -or $row.rawReport.sha256 -isnot [string]) { throw 'Invalid artifact identity type.' }
         if (-not $byPath.ContainsKey([string]$row.path) -or $row.path -cnotin $expected) { throw 'Unexpected ignore report target.' }
         $fields = $byPath[$row.path]
         $tool = if ($fields[1] -ceq 'git-check-ignore') { 'Git' } else { 'Docker Engine' }
@@ -89,6 +96,8 @@ function Import-DockerfileArtifact {
     $file = Get-Item -LiteralPath (Join-Path $ArtifactDirectory 'dockerfile-results.json') -Force -ErrorAction Stop
     if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Dockerfile evidence must be a plain file.' }
     $data = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+    foreach ($field in @('path','commit','runId','sourceSha256','toolVersion')) { if ($data[$field] -isnot [string]) { throw 'Invalid artifact identity type.' } }
+    if (($data['runAttempt'] -isnot [int] -and $data['runAttempt'] -isnot [long])) { throw 'Invalid artifact run attempt type.' }
     $repository = Split-Path (Split-Path (Split-Path $ContractPath -Parent) -Parent) -Parent
     $bytes = [IO.File]::ReadAllBytes((Join-Path $repository $sourcePath))
     # Normalize CRLF to LF for source identity across checkout platforms.
@@ -128,6 +137,8 @@ function Import-IgnoreSampleArtifact {
         if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Ignore sample evidence must be plain files.' }
     }
     $data = Get-Content -LiteralPath (Join-Path $ArtifactDirectory 'ignore-sample.json') -Raw | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+    foreach ($field in @('path','commit','runId','sourceSha256','toolVersion')) { if ($data[$field] -isnot [string]) { throw 'Invalid artifact identity type.' } }
+    if (($data['runAttempt'] -isnot [int] -and $data['runAttempt'] -isnot [long])) { throw 'Invalid artifact run attempt type.' }
     $repository = Split-Path (Split-Path (Split-Path $ContractPath -Parent) -Parent) -Parent
     $text = [IO.File]::ReadAllText((Join-Path $repository $sourcePath)).Replace("`r`n", "`n")
     $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()

@@ -227,6 +227,19 @@ Describe 'Linux ignore artifact import' {
             if ($which -eq 'metadata') { $meta.schemaVersion=1; $meta | ConvertTo-Json | Set-Content (Join-Path $artifact 'run.json') -Encoding utf8 }
             else { $report.schemaVersion=1; $report | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $artifact 'ignore-evidence.json') -Encoding utf8 }
         }
+        foreach ($which in @('metadata','report','row')) {
+            foreach ($value in @($null, $true, '2', 2.5)) {
+                switch ($which) {
+                    metadata { $meta.runAttempt=$value; $meta | ConvertTo-Json | Set-Content (Join-Path $artifact 'run.json') -Encoding utf8 }
+                    report { $report.runAttempt=$value; $report | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $artifact 'ignore-evidence.json') -Encoding utf8 }
+                    row { $report.results[0].runAttempt=$value; $report | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $artifact 'ignore-evidence.json') -Encoding utf8 }
+                }
+                { Import-TemplateIgnoreArtifact @parameters } | Should -Throw
+            }
+            $meta.runAttempt=2; $report.runAttempt=2; $report.results[0].runAttempt=2
+            $meta | ConvertTo-Json | Set-Content (Join-Path $artifact 'run.json') -Encoding utf8
+            $report | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $artifact 'ignore-evidence.json') -Encoding utf8
+        }
         $report.results[0].metrics.ignoredPathsObserved = 0
         $report | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $artifact 'ignore-evidence.json') -Encoding utf8
         { Import-TemplateIgnoreArtifact @parameters } | Should -Throw

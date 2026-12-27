@@ -176,6 +176,7 @@ Interpreted template artifact import.rejects missing or invalid script measureme
 Interpreted template artifact import.rejects missing or invalid script measurements for source
 Interpreted template artifact import.rejects missing raw reports, invalid test XML and missing contracts
 Interpreted template artifact import.rejects non-directory roots and non-file reports
+Interpreted template artifact import.rejects malformed Python and Rust coverage counter types
 Interpreted template artifact import.rejects tampered coverage reports
 Interpreted template artifact import.removes replaced failures and retains unrelated failures
 Interpreted template artifact import.replaces prior failures for verified paths while retaining unrelated failures
@@ -502,3 +503,10 @@ Compiled template artifact import.requires mixed source compilation evidence and
 Compiled template artifact import.accepts mixed source evidence using the same Maven retry mirror
 Compiled template artifact import.accepts Maven realm records from CI 52083979820 and rejects altered records
 Compiled template artifact import.requires Maven plugin realm evidence and rejects changed security versions
+Required checks inline artifact gate.accepts a complete artifact with the producer JSON types
+Required checks inline artifact gate.rejects missing and non-integer numeric fields throughout the artifacts
+Required checks inline artifact gate.rejects missing and non-string identity, status, path, and hash fields
+Required checks inline artifact gate.rejects malformed evidence lists and paths
+Required checks inline artifact gate.extracts and executes the gate with LF and CRLF workflow input
+Required checks inline artifact gate.accepts unambiguous nested relative evidence paths
+Required checks inline artifact gate.rejects traversal, absolute, and ambiguous evidence paths

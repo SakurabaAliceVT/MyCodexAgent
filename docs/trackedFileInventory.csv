@@ -479,6 +479,7 @@
 "tests/python/run_tests.py","Python","unittest, coverage.py statement/branch and parser application","assigned; assignment is not a semantic/runtime pass"
 "tests/python/test_parse_formats.py","Python","unittest, coverage.py statement/branch and parser application","assigned; assignment is not a semantic/runtime pass"
 "tests/QualityGate.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
+"tests/RequiredChecks.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
 "tests/StateHook.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
 "tests/TestRunner.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"
 "tests/StateStore.Tests.ps1","PowerShell","PowerShell AST, Pester, and PSScriptAnalyzer as applicable","assigned; assignment is not a semantic/runtime pass"

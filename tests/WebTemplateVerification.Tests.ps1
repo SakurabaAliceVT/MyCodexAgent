@@ -234,6 +234,39 @@ Describe 'Web verification artifact adapter' {
                 else { $checked.IsValid | Should -BeFalse -Because "$field $case" }
             }
         }
+        foreach ($field in @('status','commit','runId','target','check','path','sha256','packageType','packageNegativeDiagnostic','relaxedOption','ruleId','name','negativeCheck','expectedDiagnostic','diagnostic','version','reportVersion','module','moduleResolution','targetOption','toolVersion')) {
+            foreach ($case in @('missing','null','false','true','array','number','valid')) {
+                if ($field -eq 'toolVersion' -and $case -eq 'missing') { continue }
+                $candidate = $report | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+                $property = $field
+                $holder = switch ($field) {
+                    toolVersion { $candidate.checks[0] }
+                    { $_ -in @('status','commit','runId') } { $candidate }
+                    { $_ -in @('target','check') } { $candidate.checks[0] }
+                    { $_ -in @('path','sha256') } { $candidate.checks[0].templateFiles[0] }
+                    { $_ -in @('packageType','packageNegativeDiagnostic','relaxedOption') } { ($candidate.checks | Where-Object { $_.target -eq 'typeScript' -and $_.check -eq 'build' }).typeScriptExecution }
+                    ruleId { ($candidate.checks | Where-Object { $_.target -eq 'javaScript' -and $_.check -eq 'lint' }).eslintProbe }
+                    { $_ -in @('name','negativeCheck','expectedDiagnostic','diagnostic') } { if ($field -eq 'negativeCheck') { $property='check' }; ($candidate.checks | Where-Object { $_.target -eq 'html' -and $_.check -eq 'lint' }).configurationNegativeControl }
+                    version { $candidate.checks | Where-Object { $_.target -eq 'playwright' -and $_.check -eq 'chromium' } }
+                    reportVersion { $property='version'; ($candidate.checks | Where-Object { $_.target -eq 'playwright' -and $_.check -eq 'chromium' }).report.config }
+                    default { if ($field -eq 'targetOption') { $property='target' }; ($candidate.checks | Where-Object { $_.target -eq 'typeScript' -and $_.check -eq 'build' }).typeScriptExecution.compilerOptions }
+                }
+                $original = $holder[$property]
+                switch ($case) {
+                    missing { $holder.Remove($property) }
+                    null { $holder[$property]=$null }
+                    false { $holder[$property]=$false }
+                    true { $holder[$property]=$true }
+                    array { $holder[$property]=@() }
+                    number { $holder[$property]=1 }
+                    valid { $holder[$property]=$original }
+                }
+                [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $candidate -Depth 20))
+                $checked = Test-WebTemplateVerificationReport -ReportPath $reportPath -RepositoryRoot $root -ExpectedCommit $commit -ExpectedRunId 'fixture'
+                if ($case -eq 'valid') { $checked.IsValid | Should -BeTrue -Because "$field $case" }
+                else { $checked.IsValid | Should -BeFalse -Because "$field $case" }
+            }
+        }
         [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $report -Depth 20))
         $allContracts = @(Import-Csv (Join-Path $root 'docs/verification/templateVerificationContracts.csv'))
         $prior = @($allContracts | ForEach-Object { @{ path=$_.path } })
