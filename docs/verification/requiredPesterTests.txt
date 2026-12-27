@@ -178,6 +178,7 @@ Interpreted template artifact import.rejects missing or invalid script measureme
 Interpreted template artifact import.rejects missing raw reports, invalid test XML and missing contracts
 Interpreted template artifact import.rejects non-directory roots and non-file reports
 Interpreted template artifact import.rejects malformed Python and Rust coverage counter types
+Interpreted template artifact import.rejects altered Python PowerShell and Flyway consumer commands
 Interpreted template artifact import.rejects tampered coverage reports
 Interpreted template artifact import.removes replaced failures and retains unrelated failures
 Interpreted template artifact import.replaces prior failures for verified paths while retaining unrelated failures

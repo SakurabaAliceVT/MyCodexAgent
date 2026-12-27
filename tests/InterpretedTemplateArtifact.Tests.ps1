@@ -18,12 +18,12 @@ Describe 'Interpreted template artifact import' {
             sql=@('flyway.conf'); powerShell=@('PSScriptAnalyzerSettings.psd1')
         }
         $commands = @{
-            python=@('python -m ruff check --config pyproject.toml src tests','python -m ruff format --config pyproject.toml --check src tests','python -m mypy --config-file pyproject.toml src tests','python -m pytest -c pyproject.toml --cov-config=pyproject.toml --cov=src')
+            python=@('/usr/bin/python -m ruff check --config pyproject.toml src tests','/usr/bin/python -m ruff format --config pyproject.toml --check src tests','/usr/bin/python -m mypy --config-file pyproject.toml src tests','/usr/bin/python -m pytest -c pyproject.toml --cov-config=pyproject.toml --cov=src --cov-report=json:coverage.json --cov-report=term --junitxml=results.xml -o pythonpath=src')
             go=@('gofmt -l sample.go sample_test.go','go vet ./...','go test -coverprofile=coverage.out ./...','go tool cover -func=coverage.out','pwsh -NoProfile -File coverage.ps1')
             rust=@('cargo fmt --check -- --config-path rustfmt.toml','cargo clippy --all-targets --all-features -- -D warnings','pwsh -NoProfile -File coverage.ps1','cargo llvm-cov --json --output-path coverage.json')
             lua=@('stylua --config-path stylua.toml --check sample.lua test.lua','luacheck --config .luacheckrc sample.lua test.lua','lua test.lua')
             shellScript=@('bash -n sample.sh','bash -n test.sh','shellcheck -x sample.sh test.sh','bash test.sh')
-            sql=@('flyway -configFiles=flyway.conf -url=test migrate','flyway -configFiles=flyway.conf -url=test validate','flyway -configFiles=flyway.conf -url=test info')
+            sql=@('flyway -configFiles=flyway.conf -url=jdbc:h2:file:/tmp/mycodexagent-consumer-fixture/database -user=sa -password= migrate','flyway -configFiles=flyway.conf -url=jdbc:h2:file:/tmp/mycodexagent-consumer-fixture/database -user=sa -password= validate','flyway -configFiles=flyway.conf -url=jdbc:h2:file:/tmp/mycodexagent-consumer-fixture/database -user=sa -password= info')
             powerShell=@('pwsh -NoProfile -File verify.ps1 -SettingsPath PSScriptAnalyzerSettings.psd1')
         }
         foreach ($language in $targets.Keys) {
@@ -255,6 +255,58 @@ Describe 'Interpreted template artifact import' {
             [IO.File]::WriteAllText($raw, $originalRaw)
             ($data.rawReports | Where-Object path -CEQ 'coverage.json').sha256 = (Get-FileHash $raw -Algorithm SHA256).Hash.ToLowerInvariant()
             $data | ConvertTo-Json -Depth 20 | Set-Content $file -Encoding utf8
+        }
+    }
+
+    It 'rejects altered Python PowerShell and Flyway consumer commands' {
+        $pythonFile = Join-Path $root 'interpreted-template-12345-2-python/report.json'
+        $pythonOriginal = Get-Content $pythonFile -Raw
+        $python = $pythonOriginal | ConvertFrom-Json -AsHashtable
+        foreach ($command in $python.commands) { $command.arguments[0] = 'C:/Program Files/Python311/python.exe' }
+        $python.configurationChecks[0].invalidConfigProbe.arguments[0] = 'C:/Program Files/Python311/python.exe'
+        $python | ConvertTo-Json -Depth 15 | Set-Content $pythonFile -Encoding utf8
+        { Merge-InterpretedTemplateEvidence @parameters } | Should -Not -Throw
+        [IO.File]::WriteAllText($pythonFile, $pythonOriginal)
+        $sqlFile = Join-Path $root 'interpreted-template-12345-2-sql/report.json'
+        $sqlOriginal = Get-Content $sqlFile -Raw
+        $sql = $sqlOriginal | ConvertFrom-Json -AsHashtable
+        foreach ($command in $sql.commands) { $command.arguments[2] = '-url=jdbc:h2:file:C:/Users/SAKURA~1/AppData/Local/Temp/mycodexagent-consumer-alt_123/database' }
+        $sql.configurationChecks[0].invalidConfigProbe.arguments[2] = $sql.commands[0].arguments[2]
+        $sql | ConvertTo-Json -Depth 15 | Set-Content $sqlFile -Encoding utf8
+        { Merge-InterpretedTemplateEvidence @parameters } | Should -Not -Throw
+        [IO.File]::WriteAllText($sqlFile, $sqlOriginal)
+        foreach ($scenario in @('pythonExe','pythonPrefix','pythonSuffix','pythonCollect','pythonCoverage','pythonRelative','powershellSettings','sqlUrl','sqlConfig','sqlUser','sqlPassword','sqlExtra','sqlDifferentDb','sqlUnsafe','sqlSecondInvalid')) {
+            $language = if ($scenario.StartsWith('python')) { 'python' } elseif ($scenario.StartsWith('sql')) { 'sql' } else { 'powerShell' }
+            $file = Join-Path $root "interpreted-template-12345-2-$language/report.json"
+            $original = Get-Content $file -Raw
+            $data = $original | ConvertFrom-Json -AsHashtable
+            if ($language -eq 'python') {
+                $command = $data.commands | Where-Object { $_.arguments -contains 'pytest' } | Select-Object -First 1
+                switch ($scenario) {
+                    pythonExe { $command.arguments[0] = '/usr/bin/evil' }
+                    pythonPrefix { $command.arguments = @('evil') + $command.arguments }
+                    pythonSuffix { $command.arguments += '--unexpected' }
+                    pythonCollect { $command.arguments += '--collect-only' }
+                    pythonCoverage { $command.arguments[7] = '--cov-report=none' }
+                    pythonRelative { $command.arguments[0] = 'python' }
+                }
+            } elseif ($language -eq 'powerShell') { $data.commands[0].arguments[-1] = 'other.psd1' }
+            else {
+                $command = $data.commands[0]
+                switch ($scenario) {
+                    sqlUrl { $command.arguments[2] = '-url=jdbc:h2:mem:test' }
+                    sqlConfig { $command.arguments[1] = '-configFiles=other.conf' }
+                    sqlUser { $command.arguments[3] = '-user=other' }
+                    sqlPassword { $command.arguments[4] = '-password=secret' }
+                    sqlExtra { $command.arguments += '-x' }
+                    sqlDifferentDb { $data.commands[1].arguments[2] = '-url=jdbc:h2:file:/tmp/mycodexagent-consumer-other/database' }
+                    sqlUnsafe { $command.arguments[2] = '-url=jdbc:h2:file:/tmp/mycodexagent-consumer-a/database;INIT=evil' }
+                    sqlSecondInvalid { $data.commands += @{exitCode=0; arguments=@('flyway','-configFiles=other.conf','migrate')} }
+                }
+            }
+            $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+            { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw -Because $scenario
+            [IO.File]::WriteAllText($file, $original)
         }
     }
 

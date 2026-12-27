@@ -33,13 +33,13 @@ function Merge-InterpretedTemplateEvidence {
         sql=@('flyway.conf'); powerShell=@('PSScriptAnalyzerSettings.psd1')
     }
     $requiredCommands = @{
-        python=@('-m ruff check --config pyproject.toml src tests','-m ruff format --config pyproject.toml --check src tests','-m mypy --config-file pyproject.toml src tests','-m pytest -c pyproject.toml --cov-config=pyproject.toml --cov=src')
+        python=@('-m ruff check --config pyproject.toml src tests','-m ruff format --config pyproject.toml --check src tests','-m mypy --config-file pyproject.toml src tests','-m pytest -c pyproject.toml --cov-config=pyproject.toml --cov=src --cov-report=json:coverage.json --cov-report=term --junitxml=results.xml -o pythonpath=src')
         go=@('gofmt -l sample.go sample_test.go','go vet ./...','go test -coverprofile=coverage.out ./...','go tool cover -func=coverage.out','pwsh -NoProfile -File coverage.ps1')
         rust=@('cargo fmt --check -- --config-path rustfmt.toml','cargo clippy --all-targets --all-features -- -D warnings','pwsh -NoProfile -File coverage.ps1','cargo llvm-cov --json --output-path coverage.json')
         lua=@('stylua --config-path stylua.toml --check sample.lua test.lua','luacheck --config .luacheckrc sample.lua test.lua','lua test.lua')
         shellScript=@('bash -n sample.sh','bash -n test.sh','shellcheck -x sample.sh test.sh','bash test.sh')
         sql=@('flyway -configFiles=flyway.conf')
-        powerShell=@('pwsh -NoProfile -File verify.ps1')
+        powerShell=@('pwsh -NoProfile -File verify.ps1 -SettingsPath PSScriptAnalyzerSettings.psd1')
     }
     $newRows = @()
     $unverified = @()
@@ -64,18 +64,37 @@ function Merge-InterpretedTemplateEvidence {
             foreach ($argument in $command.arguments) { if ($argument -isnot [string] -or $argument.Contains([char]0)) { throw "Invalid interpreted command arguments: $language" } }
         }
         $commandStrings = @($commands | ForEach-Object { $_.arguments -join [char]0 })
-        foreach ($required in $requiredCommands[$language]) {
-            $requiredTokens = ($required -split ' ') -join [char]0
-            $matchingCommands = @(if ($language -in @('go','rust','lua','shellScript')) {
-                @($commandStrings | Where-Object { $_ -ceq $requiredTokens })
-            } else {
-                @($commandStrings | Where-Object { $_ -ceq $requiredTokens -or $_.EndsWith(([char]0 + $requiredTokens), [StringComparison]::Ordinal) -or $_.StartsWith(($requiredTokens + [char]0), [StringComparison]::Ordinal) -or $_.Contains(([char]0 + $requiredTokens + [char]0)) })
-            })
-            if ($matchingCommands.Count -lt 1) { throw "Required interpreted command missing: $language/$required" }
+        if ($language -eq 'python') {
+            foreach ($required in $requiredCommands.python) {
+                $tokens = @($required -split ' ')
+                $matchingCommands = @($commands | Where-Object {
+                    $argv = $_.arguments
+                    $exe = $argv[0].Replace('\','/')
+                    $validExe = $exe -match '^(?:/|[A-Za-z]:/)(?:[^/;:*?"<>|]+/)*python(?:3(?:\.[0-9]+)?)?(?:\.exe)?$' -and @($exe -split '/' | Where-Object { $_ -in @('.','..') }).Count -eq 0
+                    $validExe -and $argv.Count -eq ($tokens.Count + 1) -and (($argv[1..($argv.Count-1)] -join [char]0) -ceq ($tokens -join [char]0))
+                })
+                if ($matchingCommands.Count -ne 1) { throw "Required interpreted command missing: $language/$required" }
+            }
         }
-        if ($language -eq 'sql') {
+        elseif ($language -eq 'sql') {
+            foreach ($command in $commands) {
+                $argv = $command.arguments
+                if ($argv[0] -ceq 'flyway' -and -not ($argv.Count -eq 2 -and $argv[1] -ceq '-v') -and
+                    ($argv.Count -ne 6 -or $argv[-1] -cnotin @('migrate','validate','info') -or $argv[1] -cne '-configFiles=flyway.conf' -or $argv[3] -cne '-user=sa' -or $argv[4] -cne '-password=')) { throw 'Invalid Flyway command.' }
+            }
+            $dbUrl = $null
             foreach ($operation in @('migrate','validate','info')) {
-                if (@($commands | Where-Object { $_.arguments.Count -ge 2 -and $_.arguments[0] -ceq 'flyway' -and $_.arguments[-1] -ceq $operation }).Count -ne 1) { throw "Missing Flyway operation: $operation" }
+                $matchingCommands = @($commands | Where-Object { $_.arguments.Count -eq 6 -and $_.arguments[0] -ceq 'flyway' -and $_.arguments[1] -ceq '-configFiles=flyway.conf' -and $_.arguments[3] -ceq '-user=sa' -and $_.arguments[4] -ceq '-password=' -and $_.arguments[5] -ceq $operation })
+                if ($matchingCommands.Count -ne 1) { throw "Missing Flyway operation: $operation" }
+                $url = $matchingCommands[0].arguments[2]
+                if ($url -cnotmatch '^-url=jdbc:h2:file:(?:/|[A-Za-z]:/)(?:[A-Za-z0-9_.~ -]+/)*mycodexagent-consumer-[A-Za-z0-9_-]+/database$' -or @($url -split '/' | Where-Object { $_ -in @('.','..') }).Count -gt 0 -or ($null -ne $dbUrl -and $url -cne $dbUrl)) { throw 'Invalid Flyway database identity.' }
+                $dbUrl = $url
+            }
+        }
+        else {
+            foreach ($required in $requiredCommands[$language]) {
+                $requiredTokens = ($required -split ' ') -join [char]0
+                if (@($commandStrings | Where-Object { $_ -ceq $requiredTokens }).Count -lt 1) { throw "Required interpreted command missing: $language/$required" }
             }
         }
         $rawReports = @($consumer.rawReports)
