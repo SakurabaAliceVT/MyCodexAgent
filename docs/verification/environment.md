@@ -145,3 +145,7 @@ GitHub Actions Run 49214917365 (`ac60b6d935843fb57f3d84835607e4c6ad89d967`): `re
 ## 過去候補時点の未完了記録（履歴）
 
 この記述は初期調査時点の残件記録であり、現候補の完了判定ではない。現候補のT01〜T11は、本書冒頭の独立受入結果を根拠として完了報告を受領した。
+
+## interpreted SQL の CI 証拠契約（検証中）
+
+interpreter consumer の SQL は Ubuntu CI の対象ステップで `TMPDIR=/tmp` を指定し、`/tmp/mycodexagent-consumer-<id>/database` の H2 一時 DB を migrate・validate・info の３操作で共有する。検証器は各操作の設定と DB パスの一致を確認する。これは CI Artifact 取込の対象条件であり、Windows やその他の一時領域から生成した SQL Artifact の互換性は未確認・現検証器では未サポートである。文字列としてのパス照合と TMPDIR 設定は、symlink の実体や Artifact 全体の真正性を証明するものではない。変更後の CI と独立レビュー結果は対象 commit に結び付けて別途記録する。

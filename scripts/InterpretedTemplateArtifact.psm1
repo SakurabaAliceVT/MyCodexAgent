@@ -64,6 +64,7 @@ function Merge-InterpretedTemplateEvidence {
             foreach ($argument in $command.arguments) { if ($argument -isnot [string] -or $argument.Contains([char]0)) { throw "Invalid interpreted command arguments: $language" } }
         }
         $commandStrings = @($commands | ForEach-Object { $_.arguments -join [char]0 })
+        $verifiedConfiguration = @{}
         if ($language -eq 'python') {
             foreach ($required in $requiredCommands.python) {
                 $tokens = @($required -split ' ')
@@ -74,6 +75,7 @@ function Merge-InterpretedTemplateEvidence {
                     $validExe -and $argv.Count -eq ($tokens.Count + 1) -and (($argv[1..($argv.Count-1)] -join [char]0) -ceq ($tokens -join [char]0))
                 })
                 if ($matchingCommands.Count -ne 1) { throw "Required interpreted command missing: $language/$required" }
+                if ($required -ceq '-m ruff check --config pyproject.toml src tests') { $verifiedConfiguration['pyproject.toml'] = $matchingCommands[0].arguments -join [char]0 }
             }
         }
         elseif ($language -eq 'sql') {
@@ -87,8 +89,9 @@ function Merge-InterpretedTemplateEvidence {
                 $matchingCommands = @($commands | Where-Object { $_.arguments.Count -eq 6 -and $_.arguments[0] -ceq 'flyway' -and $_.arguments[1] -ceq '-configFiles=flyway.conf' -and $_.arguments[3] -ceq '-user=sa' -and $_.arguments[4] -ceq '-password=' -and $_.arguments[5] -ceq $operation })
                 if ($matchingCommands.Count -ne 1) { throw "Missing Flyway operation: $operation" }
                 $url = $matchingCommands[0].arguments[2]
-                if ($url -cnotmatch '^-url=jdbc:h2:file:(?:/|[A-Za-z]:/)(?:[A-Za-z0-9_.~ -]+/)*mycodexagent-consumer-[A-Za-z0-9_-]+/database$' -or @($url -split '/' | Where-Object { $_ -in @('.','..') }).Count -gt 0 -or ($null -ne $dbUrl -and $url -cne $dbUrl)) { throw 'Invalid Flyway database identity.' }
+                if ($url -cnotmatch '^-url=jdbc:h2:file:/tmp/mycodexagent-consumer-[A-Za-z0-9_-]+/database$' -or @($url -split '/' | Where-Object { $_ -in @('.','..') }).Count -gt 0 -or ($null -ne $dbUrl -and $url -cne $dbUrl)) { throw 'Invalid Flyway database identity.' }
                 $dbUrl = $url
+                if ($operation -ceq 'migrate') { $verifiedConfiguration['flyway.conf'] = $matchingCommands[0].arguments -join [char]0 }
             }
         }
         else {
@@ -96,6 +99,15 @@ function Merge-InterpretedTemplateEvidence {
                 $requiredTokens = ($required -split ' ') -join [char]0
                 if (@($commandStrings | Where-Object { $_ -ceq $requiredTokens }).Count -lt 1) { throw "Required interpreted command missing: $language/$required" }
             }
+        }
+        switch ($language) {
+            'rust' { $verifiedConfiguration['rustfmt.toml'] = @('cargo','fmt','--check','--','--config-path','rustfmt.toml') -join [char]0 }
+            'lua' {
+                $verifiedConfiguration['stylua.toml'] = @('stylua','--config-path','stylua.toml','--check','sample.lua','test.lua') -join [char]0
+                $verifiedConfiguration['.luacheckrc'] = @('luacheck','--config','.luacheckrc','sample.lua','test.lua') -join [char]0
+            }
+            'shellScript' { $verifiedConfiguration['.shellcheckrc'] = @('shellcheck','-x','sample.sh','test.sh') -join [char]0 }
+            'powerShell' { $verifiedConfiguration['PSScriptAnalyzerSettings.psd1'] = @('pwsh','-NoProfile','-File','verify.ps1','-SettingsPath','PSScriptAnalyzerSettings.psd1') -join [char]0 }
         }
         $rawReports = @($consumer.rawReports)
         if (@($rawReports | ForEach-Object path | Sort-Object -Unique).Count -ne $rawReports.Count) { throw "Duplicate interpreted raw report: $language" }
@@ -213,9 +225,8 @@ function Merge-InterpretedTemplateEvidence {
             if ($check.sha256 -cnotin @($sourceHash, (Get-FileHash -LiteralPath (Join-Path $repositoryRoot $path) -Algorithm SHA256).Hash.ToLowerInvariant()) -or $check.syntaxParsed -isnot [bool] -or -not $check.syntaxParsed -or
                 (($check['assertionsPassed'] -isnot [int] -and $check['assertionsPassed'] -isnot [long]) -or $check['assertionsPassed'] -ne 1) -or ($index -isnot [int] -and $index -isnot [long]) -or
                 $index -lt 0 -or $index -ge $commands.Count -or $commands[$index].exitCode -ne 0 -or
-                ($language -cne 'shellScript' -and @($commands[$index].arguments | Where-Object { $_ -ceq [IO.Path]::GetFileName($path) -or $_.EndsWith(('/' + [IO.Path]::GetFileName($path)), [StringComparison]::Ordinal) -or $_.EndsWith(('=' + [IO.Path]::GetFileName($path)), [StringComparison]::Ordinal) }).Count -eq 0) -or
-                ($language -ceq 'shellScript' -and ($path -cne 'templates/languages/shellScript/.shellcheckrc' -or
-                    ($commands[$index].arguments -join [char]0) -cne (@('shellcheck','-x','sample.sh','test.sh') -join [char]0)))) {
+                -not $verifiedConfiguration.ContainsKey([IO.Path]::GetFileName($path)) -or
+                ($commands[$index].arguments -join [char]0) -cne $verifiedConfiguration[[IO.Path]::GetFileName($path)]) {
                 throw "Interpreted configuration check does not match its source and consumer: $path"
             }
             $probe = $check.invalidConfigProbe

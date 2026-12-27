@@ -270,12 +270,12 @@ Describe 'Interpreted template artifact import' {
         $sqlFile = Join-Path $root 'interpreted-template-12345-2-sql/report.json'
         $sqlOriginal = Get-Content $sqlFile -Raw
         $sql = $sqlOriginal | ConvertFrom-Json -AsHashtable
-        foreach ($command in $sql.commands) { $command.arguments[2] = '-url=jdbc:h2:file:C:/Users/SAKURA~1/AppData/Local/Temp/mycodexagent-consumer-alt_123/database' }
+        foreach ($command in $sql.commands) { $command.arguments[2] = '-url=jdbc:h2:file:/tmp/mycodexagent-consumer-alt_123/database' }
         $sql.configurationChecks[0].invalidConfigProbe.arguments[2] = $sql.commands[0].arguments[2]
         $sql | ConvertTo-Json -Depth 15 | Set-Content $sqlFile -Encoding utf8
         { Merge-InterpretedTemplateEvidence @parameters } | Should -Not -Throw
         [IO.File]::WriteAllText($sqlFile, $sqlOriginal)
-        foreach ($scenario in @('pythonExe','pythonPrefix','pythonSuffix','pythonCollect','pythonCoverage','pythonRelative','powershellSettings','sqlUrl','sqlConfig','sqlUser','sqlPassword','sqlExtra','sqlDifferentDb','sqlUnsafe','sqlSecondInvalid')) {
+        foreach ($scenario in @('pythonExe','pythonPrefix','pythonSuffix','pythonCollect','pythonCoverage','pythonRelative','powershellSettings','sqlUrl','sqlConfig','sqlUser','sqlPassword','sqlExtra','sqlDifferentDb','sqlUnsafe','sqlSecondInvalid','sqlEtc','sqlTraversal','sqlLink','sqlWindows')) {
             $language = if ($scenario.StartsWith('python')) { 'python' } elseif ($scenario.StartsWith('sql')) { 'sql' } else { 'powerShell' }
             $file = Join-Path $root "interpreted-template-12345-2-$language/report.json"
             $original = Get-Content $file -Raw
@@ -302,10 +302,44 @@ Describe 'Interpreted template artifact import' {
                     sqlDifferentDb { $data.commands[1].arguments[2] = '-url=jdbc:h2:file:/tmp/mycodexagent-consumer-other/database' }
                     sqlUnsafe { $command.arguments[2] = '-url=jdbc:h2:file:/tmp/mycodexagent-consumer-a/database;INIT=evil' }
                     sqlSecondInvalid { $data.commands += @{exitCode=0; arguments=@('flyway','-configFiles=other.conf','migrate')} }
+                    sqlEtc { $command.arguments[2] = '-url=jdbc:h2:file:/etc/mycodexagent-consumer-x/database' }
+                    sqlTraversal { $command.arguments[2] = '-url=jdbc:h2:file:/tmp/../etc/mycodexagent-consumer-x/database' }
+                    sqlLink { $command.arguments[2] = '-url=jdbc:h2:file:/tmp/link/mycodexagent-consumer-x/database' }
+                    sqlWindows { $command.arguments[2] = '-url=jdbc:h2:file:C:/Temp/mycodexagent-consumer-x/database' }
                 }
             }
             $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
             { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw -Because $scenario
+            [IO.File]::WriteAllText($file, $original)
+        }
+    }
+
+    It 'binds each configuration to its actual verified consumer command' {
+        $workflow = Get-Content (Join-Path $PSScriptRoot '../.github/workflows/quality.yml') -Raw
+        $stepStart = $workflow.IndexOf('      - name: Run interpreted template consumer', [StringComparison]::Ordinal)
+        $stepEnd = $workflow.IndexOf('      - name: Upload consumer evidence', $stepStart, [StringComparison]::Ordinal)
+        $stepStart | Should -BeGreaterOrEqual 0
+        $stepEnd | Should -BeGreaterThan $stepStart
+        $step = $workflow.Substring($stepStart, $stepEnd - $stepStart)
+        $setting = $step.IndexOf('if ($env:LANGUAGE -ceq ''sql'') { $env:TMPDIR = ''/tmp'' }', [StringComparison]::Ordinal)
+        $setting | Should -BeGreaterOrEqual 0
+        $step.IndexOf('python scripts/interpreted_template_smoke.py', [StringComparison]::Ordinal) | Should -BeGreaterThan $setting
+        foreach ($target in @(
+            @{ language='python'; name='pyproject.toml' }, @{ language='rust'; name='rustfmt.toml' },
+            @{ language='lua'; name='stylua.toml' }, @{ language='lua'; name='.luacheckrc' },
+            @{ language='shellScript'; name='.shellcheckrc' }, @{ language='sql'; name='flyway.conf' },
+            @{ language='powerShell'; name='PSScriptAnalyzerSettings.psd1' }
+        )) {
+            $file = Join-Path $root "interpreted-template-12345-2-$($target.language)/report.json"
+            $original = Get-Content $file -Raw
+            $data = $original | ConvertFrom-Json -AsHashtable
+            $check = $data.configurationChecks | Where-Object { $_.path.EndsWith('/' + $target.name) }
+            $fake = @('other-tool', $target.name)
+            $data.commands += @{ exitCode=0; arguments=$fake }
+            $check.commandIndex = $data.commands.Count - 1
+            $check.invalidConfigProbe.arguments = $fake
+            $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+            { Merge-InterpretedTemplateEvidence @parameters } | Should -Throw '*configuration check does not match*'
             [IO.File]::WriteAllText($file, $original)
         }
     }

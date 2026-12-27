@@ -514,3 +514,4 @@ Required checks inline artifact gate.accepts unambiguous nested relative evidenc
 Required checks inline artifact gate.rejects traversal, absolute, and ambiguous evidence paths
 Quality report validation.rejects non-scalar and incorrectly typed template evidence identities
 Quality report validation.rejects Python coverage version and counters with incorrect JSON types
+Interpreted template artifact import.binds each configuration to its actual verified consumer command
