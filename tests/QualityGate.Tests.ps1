@@ -1065,4 +1065,62 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
         $Overflow = Get-CoverageReportValidation -ReportPath $CoveragePath -ExpectedFiles @('scripts/StateStore.psm1') -RepositoryRoot $TestDrive
         $Overflow.Errors -join ' ' | Should -Match 'exceeds the supported counter range'
     }
+    It 'rejects non-scalar and incorrectly typed template evidence identities' {
+        $Root = Join-Path $TestDrive 'typed-evidence'
+        $null = New-Item -ItemType Directory -Path $Root
+        $Commit = 'a' * 40; $RunId = 'run-1'; $Path = 'templates/config'
+        $ContractPath = Join-Path $Root 'contract.csv'; $ReportPath = Join-Path $Root 'report.json'; $RawPath = Join-Path $Root 'raw.json'
+        [pscustomobject]@{ path=$Path; method_id='consumer-configuration'; required_metrics='syntaxParsePassed;consumerLoadPassed;consumerAssertionsPassed;consumerAssertionsFailed' } | Export-Csv -LiteralPath $ContractPath
+        $Metrics = @{ syntaxParsePassed=1; consumerLoadPassed=1; consumerAssertionsPassed=1; consumerAssertionsFailed=0 }
+        $GoodRaw = @{ path=$Path; commit=$Commit; runId=$RunId; methodId='consumer-configuration'; tool='tool'; toolVersion='1'; result='pass'; metrics=$Metrics }
+        $GoodRow = $GoodRaw.Clone(); $GoodRow.rawReport = @{ path='raw.json'; sha256='' }
+        $GoodReport = @{ schemaVersion=1; status='complete'; commit=$Commit; runId=$RunId; results=@($GoodRow) }
+        foreach ($Level in @('root', 'row', 'raw', 'reference', 'metric', 'results')) {
+            $Fields = switch ($Level) {
+                'root' { @('status','commit','runId','schemaVersion') }
+                'row' { @('path','commit','runId','methodId','tool','toolVersion','result') }
+                'raw' { @('path','commit','runId','methodId','tool','toolVersion','result') }
+                'reference' { @('path','sha256') }
+                'metric' { @('syntaxParsePassed') }
+                'results' { @('results') }
+            }
+            foreach ($Field in $Fields) {
+                foreach ($Kind in @('null','true','false','emptyArray','singleArray','number')) {
+                    $Raw = $GoodRaw.Clone(); $Row = $GoodRow.Clone(); $Row.rawReport = $GoodRow.rawReport.Clone(); $Row.metrics = $Metrics.Clone()
+                    $Report = $GoodReport.Clone(); $Report.results = @($Row)
+                    $Target = switch ($Level) { 'root' { $Report } 'row' { $Row } 'raw' { $Raw } 'reference' { $Row.rawReport } 'metric' { $Row.metrics } 'results' { $Report } }
+                    $Original = $Target[$Field]
+                    $Value = switch ($Kind) { 'null' { $null } 'true' { $true } 'false' { $false } 'emptyArray' { ,@() } 'singleArray' { ,@($Original) } 'number' { 42 } }
+                    $Target[$Field] = $Value
+                    $Raw | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $RawPath -Encoding utf8
+                    if ($Level -ne 'reference' -or $Field -ne 'sha256') { $Row.rawReport.sha256 = (Get-FileHash $RawPath -Algorithm SHA256).Hash.ToLowerInvariant() }
+                    $Report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+                    $Result = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
+                    $Result.IsValid | Should -BeFalse -Because "$Level.$Field must reject $Kind"
+                }
+            }
+        }
+    }
+
+    It 'rejects Python coverage version and counters with incorrect JSON types' {
+        $Path = Join-Path $TestDrive 'coverage-types.json'
+        $Summary = @{ num_statements=2; covered_lines=2; missing_lines=0; num_branches=2; covered_branches=2; missing_branches=0 }
+        foreach ($Level in @('version','file','total')) {
+            $Fields = if ($Level -eq 'version') { @('version') } else { @($Summary.Keys) }
+            foreach ($Field in $Fields) {
+                foreach ($Kind in @('null','true','false','emptyArray','singleArray','string')) {
+                    $FileSummary = $Summary.Clone(); $Totals = $Summary.Clone(); $Meta = @{ version='7.18.0' }
+                    $Report = @{ meta=$Meta; files=@{ 'scripts/ParseFormats.py'=@{ summary=$FileSummary } }; totals=$Totals }
+                    $Target = switch ($Level) { 'version' { $Meta } 'file' { $FileSummary } 'total' { $Totals } }
+                    $Original = $Target[$Field]
+                    $Value = switch ($Kind) { 'null' { $null } 'true' { $true } 'false' { $false } 'emptyArray' { ,@() } 'singleArray' { ,@($Original) } 'string' { if ($Level -eq 'version') { 42 } else { [string]$Original } } }
+                    $Target[$Field] = $Value
+                    $Report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $Path -Encoding utf8
+                    $Result = Get-PythonCoverageReportValidation -ReportPath $Path -ExpectedFiles @('scripts/ParseFormats.py') -RepositoryRoot $TestDrive -RequiredVersion '7.18.0'
+                    $Result.IsValid | Should -BeFalse -Because "$Level.$Field must reject $Kind"
+                }
+            }
+        }
+    }
+
 }

@@ -328,7 +328,8 @@ def cmake_source_coverage(language, directory):
         raise RuntimeError("CMake trace did not execute every source command")
     REPORT["cmakeSourceCoverage"] = {"path": source.relative_to(ROOT).as_posix(),
         "sha256": hashlib.sha256(source.read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
-        "statementsCovered": len(inventory), "statementsTotal": len(inventory)}
+        "statementsCovered": len(inventory), "statementsTotal": len(inventory),
+        "stagedSource": staged.resolve().as_posix()}
 
 
 def cmake_warning_query(directory, build):

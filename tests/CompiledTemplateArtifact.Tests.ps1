@@ -68,7 +68,7 @@ Describe 'Compiled template artifact import' {
                         $tracePath = Join-Path $dir 'cmake-config-trace.jsonl'
                         [IO.File]::WriteAllLines($tracePath, $trace)
                         $data.cmakeSourceCoverage = @{ path=$cmakePath; sha256=Get-FixtureTextHash $cmakeFile
-                            statementsCovered=$trace.Count-1; statementsTotal=$trace.Count-1 }
+                            statementsCovered=$trace.Count-1; statementsTotal=$trace.Count-1; stagedSource='C:/fixture/CMakeLists.txt' }
                         $data.rawReports += @{ path='cmake-config-trace.jsonl'; sha256=(Get-FileHash $tracePath -Algorithm SHA256).Hash.ToLowerInvariant() }
                     }
                     $warningPath = Join-Path $dir 'cmake-warning-options.json'
@@ -302,6 +302,14 @@ Describe 'Compiled template artifact import' {
         $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
         $merged = Merge-CompiledTemplateEvidence @parameters
         @($merged.results | Where-Object path -CEQ $sourcePath).Count | Should -Be 1
+        foreach ($field in @('preset','cache','CMAKE_GENERATOR','CMAKE_GENERATOR_PLATFORM','BUILD_TESTING','CMAKE_C_STANDARD')) {
+            $bad = $cache | ConvertTo-Json -Depth 8 | ConvertFrom-Json -AsHashtable
+            if ($field -in @('preset','cache')) { $bad[$field] = @($bad[$field]) } else { $bad.cache[$field] = @($bad.cache[$field]) }
+            $bad | ConvertTo-Json -Depth 8 | Set-Content $cacheFile -Encoding utf8
+            $data.rawReports[-1].sha256 = (Get-FileHash $cacheFile -Algorithm SHA256).Hash.ToLowerInvariant()
+            $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
+            { Merge-CompiledTemplateEvidence @parameters } | Should -Throw '*CMake*'
+        }
         $cache.cache.BUILD_TESTING = 'OFF'
         $cache | ConvertTo-Json -Depth 5 | Set-Content $cacheFile -Encoding utf8
         $data.rawReports[-1].sha256 = (Get-FileHash $cacheFile -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -314,9 +322,9 @@ Describe 'Compiled template artifact import' {
         $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
         $warningFile = Join-Path $dir 'cmake-warning-options.json'
         $warning = Get-Content $warningFile -Raw | ConvertFrom-Json -AsHashtable
-        foreach ($field in @('target','language','compilerId','fragments')) {
+        foreach ($field in @('target','language','compilerId','compilerPath','fragments')) {
             $invalid = @{} + $warning
-            $invalid[$field] = 'invalid'
+            if ($field -eq 'compilerPath') { $invalid[$field] = @($invalid[$field]) } else { $invalid[$field] = 'invalid' }
             $invalid | ConvertTo-Json | Set-Content $warningFile -Encoding utf8
             ($data.rawReports | Where-Object path -CEQ 'cmake-warning-options.json').sha256 = (Get-FileHash $warningFile -Algorithm SHA256).Hash.ToLowerInvariant()
             $data | ConvertTo-Json -Depth 15 | Set-Content $file -Encoding utf8
@@ -605,7 +613,7 @@ Describe 'Compiled template artifact import' {
         $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
         $securityFile = Join-Path $dir 'maven-plugin-security.json'
         $original = Get-Content $securityFile -Raw
-        foreach ($mutation in @('exit','exitNull','exitBool','exitString','exitFloat','exitMissing','command','realms','missingRealm','version')) {
+        foreach ($mutation in @('exit','exitNull','exitBool','exitString','exitFloat','exitMissing','command','realms','missingRealm','version','versionArray')) {
             $security = $original | ConvertFrom-Json -AsHashtable
             switch ($mutation) {
                 exit { $security.exitCode = 1 }
@@ -618,6 +626,7 @@ Describe 'Compiled template artifact import' {
                 realms { $security.realms = 'invalid' }
                 missingRealm { $security.realms['com.github.ozsie:detekt-maven-plugin'] = @{} }
                 version { $security.realms['com.github.ozsie:detekt-maven-plugin']['org.codehaus.plexus:plexus-utils'] = '3.5.1' }
+                versionArray { $security.realms['com.github.ozsie:detekt-maven-plugin']['org.codehaus.plexus:plexus-utils'] = @('3.6.1') }
             }
             [IO.File]::WriteAllText($securityFile, (ConvertTo-Json -InputObject $security -Depth 8))
             ($data.rawReports | Where-Object path -CEQ 'maven-plugin-security.json').sha256 = (Get-FileHash $securityFile -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -1119,6 +1128,10 @@ Describe 'Compiled configuration consumer selection' {
         & (Get-Module CompiledTemplateArtifact) {
             param($Path, $Language, $Tool, $Probe)
             (Get-CompiledConfigurationMetric -Path $Path -Language $Language -Tool $Tool -Probes @($Probe)).consumerLoadPassed | Should -Be 1
+            $originalStaged = $Probe.stagedPath
+            $Probe.stagedPath = @($originalStaged)
+            { Get-CompiledConfigurationMetric -Path $Path -Language $Language -Tool $Tool -Probes @($Probe) } | Should -Throw '*Invalid compiled configuration probe*'
+            $Probe.stagedPath = $originalStaged
             foreach ($value in @($null, $false, '1', 1.5, 0)) {
                 $Probe.negativeExitCode = $value
                 { Get-CompiledConfigurationMetric -Path $Path -Language $Language -Tool $Tool -Probes @($Probe) } | Should -Throw '*Invalid compiled configuration probe*'
@@ -1143,7 +1156,7 @@ Describe 'Compiled configuration consumer selection' {
         $unsupportedSource = [IO.Path]::GetFullPath($badSource)
         [IO.File]::WriteAllText($tracePath, '{"version":{"major":1}}')
         $sourceFile = Join-Path (Split-Path -Parent $PSScriptRoot) $sourcePath
-        $report = @{ path=$sourcePath; sha256=Get-FixtureTextHash $sourceFile; statementsCovered=5; statementsTotal=5 }
+        $report = @{ path=$sourcePath; sha256=Get-FixtureTextHash $sourceFile; statementsCovered=5; statementsTotal=5; stagedSource='C:/fixture/CMakeLists.txt' }
         & (Get-Module CompiledTemplateArtifact) {
             param($Source, $Trace, $Unsupported, $CoverageReport)
             $context = @{ Source=$Source; Trace=$Trace; Unsupported=$Unsupported; Report=$CoverageReport }
@@ -1161,6 +1174,33 @@ Describe 'Compiled configuration consumer selection' {
             }
         }
         [IO.File]::WriteAllLines($tracePath, $trace)
+        [IO.File]::WriteAllText($tracePath, '{"file":true,"line":1,"cmd":"project"}')
+        & (Get-Module CompiledTemplateArtifact) {
+            param($Source, $Trace, $CoverageReport)
+            $context = @{ Source=$Source; Trace=$Trace; Report=$CoverageReport }
+            { Get-CMakeSourceCoverage -SourcePath $context.Source -TracePath $context.Trace -Report $context.Report } | Should -Throw '*Unexpected CMake trace source*'
+        } $sourcePath $tracePath $report
+        $posix = $report.Clone(); $posix.stagedSource = '/fixture/CMakeLists.txt'; $posix.statementsCovered = $trace.Count; $posix.statementsTotal = $trace.Count
+        [IO.File]::WriteAllLines($tracePath, @($trace | ForEach-Object { $_.Replace('C:/fixture/CMakeLists.txt','/fixture/CMakeLists.txt') }))
+        & (Get-Module CompiledTemplateArtifact) {
+            param($Source, $Trace, $CoverageReport)
+            $context = @{ Source=$Source; Trace=$Trace; Report=$CoverageReport }
+            { Get-CMakeSourceCoverage -SourcePath $context.Source -TracePath $context.Trace -Report $context.Report } | Should -Not -Throw
+        } $sourcePath $tracePath $posix
+        $foreign = $trace + '{"file":"C:/other/CMakeLists.txt","line":1,"cmd":"project"}'
+        [IO.File]::WriteAllLines($tracePath, $foreign)
+        & (Get-Module CompiledTemplateArtifact) {
+            param($Source, $Trace, $CoverageReport)
+            $context = @{ Source=$Source; Trace=$Trace; Report=$CoverageReport }
+            { Get-CMakeSourceCoverage -SourcePath $context.Source -TracePath $context.Trace -Report $context.Report } | Should -Throw '*Unexpected CMake trace source*'
+        } $sourcePath $tracePath $report
+        [IO.File]::WriteAllLines($tracePath, $trace)
+        $oldReport = $report.Clone(); $oldReport.Remove('stagedSource')
+        & (Get-Module CompiledTemplateArtifact) {
+            param($Source, $Trace, $CoverageReport)
+            $context = @{ Source=$Source; Trace=$Trace; Report=$CoverageReport }
+            { Get-CMakeSourceCoverage -SourcePath $context.Source -TracePath $context.Trace -Report $context.Report } | Should -Throw '*Invalid CMake staged source identity*'
+        } $sourcePath $tracePath $oldReport
         foreach ($field in @('path','sha256')) {
             foreach ($case in @('missing','null','bool','emptyArray','oneArray','number')) {
                 $bad = $report.Clone()
@@ -1210,6 +1250,10 @@ Describe 'Compiled fixture evidence' {
             $reports = @(@{path='csharp-fixture-control.json'})
             { Get-CompiledFixtureMetric -Path $targetPath -Language cSharp -RawReports $reports -Directory $Directory } | Should -Throw '*Invalid .NET fixture control*'
             $Control.negativeArguments = @('dotnet','run','--no-build','--project','SampleApp/VerificationSample.csproj')
+            $Control.positiveOutput = @('CSharp consumer assertion passed.')
+            [IO.File]::WriteAllText((Join-Path $Directory 'csharp-fixture-control.json'), ($Control | ConvertTo-Json))
+            { Get-CompiledFixtureMetric -Path $targetPath -Language cSharp -RawReports $reports -Directory $Directory } | Should -Throw '*Invalid .NET fixture control*'
+            $Control.positiveOutput = 'CSharp consumer assertion passed.'
             [IO.File]::WriteAllText((Join-Path $Directory 'csharp-fixture-control.json'), ($Control | ConvertTo-Json))
             { Get-CompiledFixtureMetric -Path $targetPath -Language cSharp -RawReports $reports -Directory $Directory } | Should -Throw '*Missing .NET fixture execution*'
         } $path $TestDrive $control

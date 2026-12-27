@@ -511,3 +511,5 @@ Required checks inline artifact gate.rejects malformed evidence lists and paths
 Required checks inline artifact gate.extracts and executes the gate with LF and CRLF workflow input
 Required checks inline artifact gate.accepts unambiguous nested relative evidence paths
 Required checks inline artifact gate.rejects traversal, absolute, and ambiguous evidence paths
+Quality report validation.rejects non-scalar and incorrectly typed template evidence identities
+Quality report validation.rejects Python coverage version and counters with incorrect JSON types

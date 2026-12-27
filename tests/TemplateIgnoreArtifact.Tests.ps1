@@ -165,7 +165,12 @@ Describe 'Linux ignore artifact import' {
     It 'rejects changed or missing ignore fragment identities' {
         $identityFile = Join-Path $artifact 'ignore-sample.json'
         $data = Get-Content $identityFile -Raw | ConvertFrom-Json -AsHashtable
-        $data.dependencySha256['templates/frameworks/unity/gitignore.fragment'] = 'b' * 64
+        $dependency = 'templates/frameworks/unity/gitignore.fragment'
+        $original = $data.dependencySha256[$dependency]
+        $data.dependencySha256[$dependency] = @($original)
+        $data | ConvertTo-Json -Depth 5 | Set-Content $identityFile
+        { Import-IgnoreSampleArtifact @parameters } | Should -Throw '*dependency identity mismatch*'
+        $data.dependencySha256[$dependency] = 'b' * 64
         $data | ConvertTo-Json -Depth 5 | Set-Content $identityFile
         { Import-IgnoreSampleArtifact @parameters } | Should -Throw '*dependency identity mismatch*'
         $data.dependencySha256.Remove('templates/frameworks/unity/gitignore.fragment')

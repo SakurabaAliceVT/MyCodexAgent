@@ -157,6 +157,7 @@ class CompiledTemplateSmokeTests(unittest.TestCase):
         with patch.object(smoke, "run", side_effect=consumer):
             smoke.cmake_source_coverage("c", self.directory)
         self.assertEqual(smoke.REPORT["cmakeSourceCoverage"]["statementsCovered"], 10)
+        self.assertEqual(smoke.REPORT["cmakeSourceCoverage"]["stagedSource"], source.resolve().as_posix())
         with patch.object(smoke, "run"):
             (self.directory / "cmake-config-trace.jsonl").write_text('{"version":{}}', encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "did not execute"):

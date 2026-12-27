@@ -183,7 +183,7 @@ function Get-PythonCoverageReportValidation {
         if ($Report -isnot [Collections.IDictionary] -or $Report.meta -isnot [Collections.IDictionary] -or $Report.files -isnot [Collections.IDictionary] -or $Report.totals -isnot [Collections.IDictionary]) {
             throw 'Python coverage JSON is missing required meta, files, or totals objects.'
         }
-        if ($Report.meta.version -cne $RequiredVersion) { throw "Python coverage version must be $RequiredVersion." }
+        if ($Report.meta.version -isnot [string] -or $Report.meta.version -cne $RequiredVersion) { throw "Python coverage version must be $RequiredVersion." }
 
         $RootPath = [IO.Path]::GetFullPath($RepositoryRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
         $ExpectedPaths = @($ExpectedFiles | ForEach-Object {
@@ -206,12 +206,11 @@ function Get-PythonCoverageReportValidation {
             $Values = @{}
             foreach ($Name in @('num_statements', 'covered_lines', 'missing_lines', 'num_branches', 'covered_branches', 'missing_branches')) {
                 $RawValue = $Summary[$Name]
-                if ($null -eq $RawValue -or $RawValue -is [bool] -or [string]$RawValue -notmatch '^(0|[1-9][0-9]*)$') {
+                if (($RawValue -isnot [int] -and $RawValue -isnot [long]) -or [string]$RawValue -notmatch '^(0|[1-9][0-9]*)$') {
                     $Errors.Add("Python coverage counter $Name is missing or invalid for $RelativePath.")
                     continue
                 }
-                try { $Values[$Name] = [long]::Parse([string]$RawValue, [Globalization.CultureInfo]::InvariantCulture) }
-                catch { $Errors.Add("Python coverage counter $Name exceeds range for $RelativePath.") }
+                $Values[$Name] = [long]$RawValue
             }
             if ($Values.Count -ne 6) { continue }
             if ($Values.num_statements -ne ($Values.covered_lines + $Values.missing_lines)) { $Errors.Add("Python statement totals are inconsistent for $RelativePath.") }
@@ -228,7 +227,7 @@ function Get-PythonCoverageReportValidation {
         foreach ($Path in $ActualPaths) { if ($Path -notin $ExpectedPaths) { $Errors.Add("Python coverage contains an unregistered source file: $Path") } }
         foreach ($Name in @('num_statements', 'covered_lines', 'missing_lines', 'num_branches', 'covered_branches', 'missing_branches')) {
             $RawValue = $Report.totals[$Name]
-            if ($null -eq $RawValue -or $RawValue -is [bool] -or [string]$RawValue -notmatch '^(0|[1-9][0-9]*)$') { $Errors.Add("Python aggregate coverage counter $Name is missing or invalid."); continue }
+            if (($RawValue -isnot [int] -and $RawValue -isnot [long]) -or [string]$RawValue -notmatch '^(0|[1-9][0-9]*)$') { $Errors.Add("Python aggregate coverage counter $Name is missing or invalid."); continue }
             $FileSum = [long]0
             foreach ($Source in $Report.files.Values) { if ($Source.summary -and $null -ne $Source.summary[$Name]) { $FileSum += [long]$Source.summary[$Name] } }
             if ([long]$RawValue -ne $FileSum) { $Errors.Add("Python aggregate coverage counter $Name is inconsistent with file reports.") }
@@ -468,13 +467,14 @@ function Get-TemplateEvidenceValidation {
     if (-not (Test-Path -LiteralPath $ReportPath -PathType Leaf) -or -not (Test-Path -LiteralPath $ContractPath -PathType Leaf) -or -not (Test-Path -LiteralPath $EvidenceRoot -PathType Container)) { return [pscustomobject]@{ IsValid = $false; Errors = @('Template evidence, contract, or isolated evidence directory is missing.'); VerifiedCount = 0 } }
     try {
         $Report = Get-Content -LiteralPath $ReportPath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable -ErrorAction Stop
-        if ($Report -isnot [System.Collections.IDictionary] -or ($Report.schemaVersion -isnot [int] -and $Report.schemaVersion -isnot [long]) -or $Report.schemaVersion -ne 1 -or $Report.status -cne 'complete' -or $Report.commit -cne $ExpectedCommit -or $ExpectedCommit -notmatch '^[0-9a-f]{40}$' -or $Report.runId -cne $ExpectedRunId -or [string]::IsNullOrWhiteSpace($ExpectedRunId)) { $Errors.Add('Template evidence schema, status, target commit, or execution identifier is invalid.') }
+        if ($Report -isnot [System.Collections.IDictionary] -or ($Report.schemaVersion -isnot [int] -and $Report.schemaVersion -isnot [long]) -or $Report.schemaVersion -ne 1 -or $Report.status -isnot [string] -or $Report.status -cne 'complete' -or $Report.commit -isnot [string] -or $Report.commit -cne $ExpectedCommit -or $ExpectedCommit -notmatch '^[0-9a-f]{40}$' -or $Report.runId -isnot [string] -or $Report.runId -cne $ExpectedRunId -or [string]::IsNullOrWhiteSpace($ExpectedRunId)) { $Errors.Add('Template evidence schema, status, target commit, or execution identifier is invalid.') }
         $Contracts = @(Import-Csv -LiteralPath $ContractPath)
         $ContractPaths = @($Contracts | ForEach-Object { ([string]$_.path).Replace('\', '/') })
         if ($Contracts.Count -eq 0 -or @($ContractPaths | Sort-Object -Unique).Count -ne $ContractPaths.Count -or @(Compare-Object @($ExpectedPaths | ForEach-Object { ([string]$_).Replace('\', '/') } | Sort-Object -Unique) @($ContractPaths | Sort-Object)).Count -ne 0) { throw 'Template verification contract is empty, duplicated, or does not match inventory targets.' }
         $ContractByPath = @{}
         foreach ($Contract in $Contracts) { $ContractByPath[([string]$Contract.path).Replace('\', '/')] = $Contract }
         $Expected = @($ExpectedPaths | ForEach-Object { ([string]$_).Replace('\', '/') } | Sort-Object -Unique)
+        if ($Report.results -isnot [System.Collections.IList]) { throw 'Template evidence results must be an array.' }
         $Rows = @($Report.results)
         $Paths = @($Rows | ForEach-Object { ([string]$_.path).Replace('\', '/') })
         if ($Rows.Count -eq 0) { $Errors.Add('Template evidence contains no results.') }
@@ -483,12 +483,13 @@ function Get-TemplateEvidenceValidation {
         $EvidenceRootItem = Get-Item -LiteralPath $EvidenceRoot -Force -ErrorAction Stop
         if (-not $EvidenceRootItem.PSIsContainer -or ($EvidenceRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Isolated template evidence root must be a plain directory.' }
         foreach ($Row in $Rows) {
+            if ($Row -isnot [System.Collections.IDictionary] -or $Row.path -isnot [string]) { $Errors.Add('Template evidence row or path is invalid.'); continue }
             $Path = ([string]$Row.path).Replace('\', '/')
             if ($Path -notin $Expected) { $Errors.Add("Unexpected template evidence path: $Path"); continue }
             $Contract = $ContractByPath[$Path]
             $Method = [string]$Contract.method_id
             $MetricNames = @(([string]$Contract.required_metrics) -split ';' | Where-Object { $_ })
-            if ($Row -isnot [System.Collections.IDictionary] -or $Row.commit -cne $ExpectedCommit -or $Row.runId -cne $ExpectedRunId -or $Row.methodId -cne $Method -or [string]::IsNullOrWhiteSpace([string]$Row.tool) -or [string]::IsNullOrWhiteSpace([string]$Row.toolVersion) -or $Row.result -cne 'pass') { $Errors.Add("Missing, mismatched, or failed template evidence: $Path"); continue }
+            if ($Row -isnot [System.Collections.IDictionary] -or $Row.commit -isnot [string] -or $Row.commit -cne $ExpectedCommit -or $Row.runId -isnot [string] -or $Row.runId -cne $ExpectedRunId -or $Row.methodId -isnot [string] -or $Row.methodId -cne $Method -or $Row.tool -isnot [string] -or [string]::IsNullOrWhiteSpace($Row.tool) -or $Row.toolVersion -isnot [string] -or [string]::IsNullOrWhiteSpace($Row.toolVersion) -or $Row.result -isnot [string] -or $Row.result -cne 'pass') { $Errors.Add("Missing, mismatched, or failed template evidence: $Path"); continue }
             if ($Row.metrics -isnot [System.Collections.IDictionary] -or $Row.metrics.Count -ne $MetricNames.Count -or @(Compare-Object @($MetricNames | Sort-Object) @($Row.metrics.Keys | ForEach-Object { [string]$_ } | Sort-Object)).Count -ne 0) { $Errors.Add("Template evidence metrics do not exactly match the contract: $Path"); continue }
             $InvalidMetric = $false
             foreach ($MetricName in $MetricNames) {
@@ -515,7 +516,7 @@ function Get-TemplateEvidenceValidation {
                 'fixture-consumer' { if ($Row.metrics.consumerLoaded -ne 1 -or $Row.metrics.consumerAssertionsPassed -le 0 -or $Row.metrics.consumerAssertionsFailed -ne 0) { $Errors.Add("Fixture consumer verification failed: $Path") } }
                 default { $Errors.Add("Template evidence uses an unknown verification method: $Path") }
             }
-            if ($Row.rawReport -isnot [System.Collections.IDictionary] -or [string]$Row.rawReport.path -notmatch '^[A-Za-z0-9._/-]+\.json$' -or [string]$Row.rawReport.path -match '(^/|(^|/)\.\.?(/|$))' -or [string]$Row.rawReport.sha256 -notmatch '^[0-9a-f]{64}$') { $Errors.Add("Raw report reference is missing or unsafe: $Path"); continue }
+            if ($Row.rawReport -isnot [System.Collections.IDictionary] -or $Row.rawReport.path -isnot [string] -or $Row.rawReport.sha256 -isnot [string] -or [string]$Row.rawReport.path -notmatch '^[A-Za-z0-9._/-]+\.json$' -or [string]$Row.rawReport.path -match '(^/|(^|/)\.\.?(/|$))' -or [string]$Row.rawReport.sha256 -notmatch '^[0-9a-f]{64}$') { $Errors.Add("Raw report reference is missing or unsafe: $Path"); continue }
             $RawPath = [IO.Path]::GetFullPath((Join-Path $EvidenceRoot ([string]$Row.rawReport.path)))
             if (-not $RawPath.StartsWith($RootFullPath, [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $RawPath -PathType Leaf)) { $Errors.Add("Raw report is missing or escapes isolated evidence directory: $Path"); continue }
             $RawAncestor = [IO.Path]::GetDirectoryName($RawPath)
@@ -530,7 +531,7 @@ function Get-TemplateEvidenceValidation {
             $ActualHash = (Get-FileHash -LiteralPath $RawPath -Algorithm SHA256).Hash.ToLowerInvariant()
             if ($ActualHash -cne [string]$Row.rawReport.sha256) { $Errors.Add("Raw report SHA-256 does not match: $Path"); continue }
             $Raw = Get-Content -LiteralPath $RawPath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable -ErrorAction Stop
-            if ($Raw -isnot [System.Collections.IDictionary] -or $Raw.path -cne $Path -or $Raw.commit -cne $ExpectedCommit -or $Raw.runId -cne $ExpectedRunId -or $Raw.methodId -cne $Method -or $Raw.tool -cne $Row.tool -or $Raw.toolVersion -cne $Row.toolVersion -or $Raw.result -cne $Row.result -or $Raw.metrics -isnot [System.Collections.IDictionary] -or (ConvertTo-Json -InputObject $Raw.metrics -Compress -Depth 10) -cne (ConvertTo-Json -InputObject $Row.metrics -Compress -Depth 10)) { $Errors.Add("Raw report content does not correspond to evidence row: $Path") }
+            if ($Raw -isnot [System.Collections.IDictionary] -or $Raw.path -isnot [string] -or $Raw.path -cne $Path -or $Raw.commit -isnot [string] -or $Raw.commit -cne $ExpectedCommit -or $Raw.runId -isnot [string] -or $Raw.runId -cne $ExpectedRunId -or $Raw.methodId -isnot [string] -or $Raw.methodId -cne $Method -or $Raw.tool -isnot [string] -or $Raw.tool -cne $Row.tool -or $Raw.toolVersion -isnot [string] -or $Raw.toolVersion -cne $Row.toolVersion -or $Raw.result -isnot [string] -or $Raw.result -cne $Row.result -or $Raw.metrics -isnot [System.Collections.IDictionary] -or (ConvertTo-Json -InputObject $Raw.metrics -Compress -Depth 10) -cne (ConvertTo-Json -InputObject $Row.metrics -Compress -Depth 10)) { $Errors.Add("Raw report content does not correspond to evidence row: $Path") }
         }
         foreach ($Path in $Expected) { if ($Path -notin $Paths) { $Errors.Add("Template evidence is missing: $Path") } }
         return [pscustomobject]@{ IsValid = ($Errors.Count -eq 0); Errors = @($Errors); VerifiedCount = $(if ($Errors.Count -eq 0) { $Expected.Count } else { 0 }) }

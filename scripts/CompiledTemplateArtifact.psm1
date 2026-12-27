@@ -60,7 +60,7 @@ function Get-CompiledFixtureMetric {
         $sourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($original))).ToLowerInvariant()
         $alteredHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($original.Replace('!= 42','!= 43')))).ToLowerInvariant()
         if ($control -isnot [System.Collections.IDictionary] -or $control['path'] -isnot [string] -or $control['sha256'] -isnot [string] -or $control['alteredSha256'] -isnot [string] -or $control.path -cne $Path -or $control.sha256 -cne $sourceHash -or $control.alteredSha256 -cne $alteredHash -or
-            (($control['positiveExitCode'] -isnot [int] -and $control['positiveExitCode'] -isnot [long]) -or $control['positiveExitCode'] -ne 0) -or $control.positiveOutput -cne 'CSharp consumer assertion passed.' -or
+            (($control['positiveExitCode'] -isnot [int] -and $control['positiveExitCode'] -isnot [long]) -or $control['positiveExitCode'] -ne 0) -or $control['positiveOutput'] -isnot [string] -or $control.positiveOutput -cne 'CSharp consumer assertion passed.' -or
             (($control['negativeBuildExitCode'] -isnot [int] -and $control['negativeBuildExitCode'] -isnot [long]) -or $control['negativeBuildExitCode'] -ne 0) -or (($control['negativeExitCode'] -isnot [int] -and $control['negativeExitCode'] -isnot [long]) -or $control['negativeExitCode'] -ne 1) -or
             ($control.negativeArguments -join ' ') -cne 'dotnet run --no-build --project SampleApp/VerificationSample.csproj') { throw 'Invalid .NET fixture control.' }
         if (@($Commands | Where-Object { ($_ -join ' ') -ceq 'dotnet run --project SampleApp/VerificationSample.csproj' }).Count -ne 1 -or
@@ -120,11 +120,16 @@ function Get-CMakeSourceCoverage {
         if ($line -notmatch '^\s*(cmake_minimum_required|project|set|add_library|target_compile_options)\([^()]*\)\s*$') { throw 'Unsupported CMake source command inventory.' }
         $inventory[[string]($i + 1)] = $Matches[1].ToLowerInvariant()
     }
+    if ($Report -isnot [System.Collections.IDictionary] -or $Report['stagedSource'] -isnot [string] -or
+        $Report.stagedSource -notmatch '^(?:[A-Za-z]:/|/)(?!.*(?:^|/)\.\.?/).+/CMakeLists\.txt$') { throw 'Invalid CMake staged source identity.' }
+    $stagedSource = $Report.stagedSource.Replace('\','/')
     $trace = @(Get-Content -LiteralPath $TracePath -Encoding utf8 | ForEach-Object { $_ | ConvertFrom-Json -AsHashtable })
     $executed = @{}
     foreach ($entry in $trace) {
         if (-not $entry.Contains('cmd')) { continue }
-        if (-not ([string]$entry.file).Replace('\','/').EndsWith('/CMakeLists.txt', [StringComparison]::OrdinalIgnoreCase)) { throw 'Unexpected CMake trace source.' }
+        if ($entry.file -isnot [string]) { throw 'Unexpected CMake trace source.' }
+        $comparison = if ($stagedSource -match '^[A-Za-z]:/') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+        if (-not $entry.file.Replace('\','/').Equals($stagedSource, $comparison)) { throw 'Unexpected CMake trace source.' }
         $key = [string]$entry.line
         if ($inventory.ContainsKey($key) -and $inventory[$key] -ceq ([string]$entry.cmd).ToLowerInvariant()) { $executed[$key] = $true }
     }
@@ -179,7 +184,7 @@ function Get-CompiledConfigurationMetric {
     $bytes = [IO.File]::ReadAllBytes((Join-Path (Split-Path -Parent $PSScriptRoot) $Path))
     $normalized = [Text.Encoding]::UTF8.GetBytes([Text.Encoding]::UTF8.GetString($bytes).Replace("`r`n", "`n"))
     $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($normalized)).ToLowerInvariant()
-    if ($probe -isnot [System.Collections.IDictionary] -or $probe['path'] -isnot [string] -or $probe['sha256'] -isnot [string] -or $probe.sha256 -cne $hash -or $probe.stagedPath -cne $staged -or ($probe.arguments -join ' ') -cne $command -or
+    if ($probe -isnot [System.Collections.IDictionary] -or $probe['path'] -isnot [string] -or $probe['sha256'] -isnot [string] -or $probe['stagedPath'] -isnot [string] -or $probe.sha256 -cne $hash -or $probe.stagedPath -cne $staged -or ($probe.arguments -join ' ') -cne $command -or
         $null -eq $probe['positiveExitCode'] -or (($probe['positiveExitCode'] -isnot [int] -and $probe['positiveExitCode'] -isnot [long]) -or $probe['positiveExitCode'] -ne 0) -or
         $null -eq $probe['negativeExitCode'] -or (($probe['negativeExitCode'] -isnot [int] -and $probe['negativeExitCode'] -isnot [long]) -or $probe['negativeExitCode'] -eq 0) -or
         [string]::IsNullOrWhiteSpace([string]$probe.diagnostic) -or
@@ -480,7 +485,7 @@ function Merge-CompiledTemplateEvidence {
                     throw "Invalid Maven plugin security realm: $key"
                 }
                 foreach ($dependency in $expectedRealms[$realm].Keys) {
-                    if ($actual[$dependency] -cne $expectedRealms[$realm][$dependency]) { throw "Invalid Maven plugin security version: $key" }
+                    if ($actual[$dependency] -isnot [string] -or $actual[$dependency] -cne $expectedRealms[$realm][$dependency]) { throw "Invalid Maven plugin security version: $key" }
                 }
             }
         } elseif ($securityReports.Count -ne 0) { throw "Unexpected Maven plugin security evidence: $key" }
@@ -512,12 +517,13 @@ function Merge-CompiledTemplateEvidence {
             $warningReports = @($rawReports | Where-Object path -CEQ 'cmake-warning-options.json')
             if ($warningReports.Count -ne 1) { throw "Missing CMake warning options: $key" }
             $warnings = Get-Content -LiteralPath (Join-Path $directory $warningReports[0].path) -Raw | ConvertFrom-Json -AsHashtable
+            if ($warnings -isnot [System.Collections.IDictionary] -or $warnings['target'] -isnot [string] -or $warnings['language'] -isnot [string] -or $warnings['compilerId'] -isnot [string] -or $warnings['compilerPath'] -isnot [string] -or $warnings['fragments'] -isnot [array] -or @($warnings.fragments | Where-Object { $_ -isnot [string] }).Count -gt 0) { throw "Incomplete CMake warning options: $key" }
             $expectedTarget = if ($source -eq 'template') { 'sample_test' } else { "$($language)_template_test" }
             $expectedLanguage = if ($language -eq 'c') { 'C' } else { 'CXX' }
             $msvc = $warnings.compilerId -ceq 'MSVC' -or [IO.Path]::GetFileNameWithoutExtension([string]$warnings.compilerPath) -ieq 'clang-cl'
             $requiredFlags = if ($msvc) { @('/W4') } else { @('-Wall','-Wextra','-Wpedantic') }
             $flags = @(([string]($warnings.fragments -join ' ')) -split '\s+')
-            if ($warnings.target -cne $expectedTarget -or $warnings.language -cne $expectedLanguage -or
+            if ($warnings -isnot [System.Collections.IDictionary] -or $warnings['target'] -isnot [string] -or $warnings['language'] -isnot [string] -or $warnings.target -cne $expectedTarget -or $warnings.language -cne $expectedLanguage -or
                 $warnings.compilerId -cnotin @('MSVC','GNU','Clang','AppleClang') -or
                 @($requiredFlags | Where-Object { $_ -cnotin $flags }).Count -ne 0) { throw "Incomplete CMake warning options: $key" }
             if ($source -eq 'template') {
@@ -557,13 +563,15 @@ function Merge-CompiledTemplateEvidence {
             if ($presetReports.Count -eq 1) {
                 $presetReport = Get-Content -LiteralPath (Join-Path $directory $presetReports[0].path) -Raw | ConvertFrom-Json -AsHashtable
                 $presetPath = @($applied | Where-Object { $_.EndsWith('/CMakePresets.json', [StringComparison]::Ordinal) })
-                if ($presetPath.Count -ne 1 -or $presetReport -isnot [System.Collections.IDictionary] -or $presetReport['path'] -isnot [string] -or $presetReport['sha256'] -isnot [string] -or $presetReport.path -cne $presetPath[0] -or $presetReport.preset -cne 'windows-msvc-x64') { throw 'CMake preset identity mismatch.' }
+                if ($presetPath.Count -ne 1 -or $presetReport -isnot [System.Collections.IDictionary] -or $presetReport['path'] -isnot [string] -or $presetReport['sha256'] -isnot [string] -or $presetReport['preset'] -isnot [string] -or $presetReport.path -cne $presetPath[0] -or $presetReport.preset -cne 'windows-msvc-x64') { throw 'CMake preset identity mismatch.' }
                 $sourceFile = Join-Path (Split-Path -Parent $PSScriptRoot) $presetPath[0]
                 if ($presetReport.sha256 -cne (Get-FileHash -LiteralPath $sourceFile -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'CMake preset source hash mismatch.' }
                 $preset = Get-Content -LiteralPath $sourceFile -Raw | ConvertFrom-Json -AsHashtable
                 $selected = @($preset.configurePresets | Where-Object name -CEQ 'windows-msvc-x64')
                 $standard = if ($language -eq 'c') { 'CMAKE_C_STANDARD' } else { 'CMAKE_CXX_STANDARD' }
                 $expectedStandard = if ($language -eq 'c') { '17' } else { '23' }
+                if ($presetReport['cache'] -isnot [System.Collections.IDictionary]) { throw 'CMake cache does not match the selected preset.' }
+                foreach ($cacheKey in @('CMAKE_GENERATOR','CMAKE_GENERATOR_PLATFORM','BUILD_TESTING',$standard)) { if ($presetReport.cache[$cacheKey] -isnot [string]) { throw 'CMake cache does not match the selected preset.' } }
                 if ($selected.Count -ne 1 -or $presetReport.cache.CMAKE_GENERATOR -cne $selected[0].generator -or
                     $presetReport.cache.CMAKE_GENERATOR_PLATFORM -cne $selected[0].architecture -or
                     $presetReport.cache.BUILD_TESTING -cne 'ON' -or $presetReport.cache[$standard] -cne $expectedStandard) { throw 'CMake cache does not match the selected preset.' }

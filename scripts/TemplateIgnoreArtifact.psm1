@@ -144,11 +144,11 @@ function Import-IgnoreSampleArtifact {
     $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($text))).ToLowerInvariant()
     if ((($data.schemaVersion -isnot [int] -and $data.schemaVersion -isnot [long]) -or $data.schemaVersion -ne 1) -or $data.path -cne $sourcePath -or $data.commit -cne $ExpectedCommit -or $data.runId -cne $RunId -or $data.runAttempt -ne $RunAttempt -or $data.sourceSha256 -cne $hash -or [string]::IsNullOrWhiteSpace($data.toolVersion)) { throw 'Ignore sample identity mismatch.' }
     $dependencies = @('templates/frameworks/unity/gitignore.fragment','templates/frameworks/minecraftMod/gitignore.fragment')
-    if ($null -eq $data.dependencySha256 -or $data.dependencySha256.Count -ne $dependencies.Count) { throw 'Ignore sample dependency identity mismatch.' }
+    if ($data.dependencySha256 -isnot [System.Collections.IDictionary] -or $data.dependencySha256.Count -ne $dependencies.Count) { throw 'Ignore sample dependency identity mismatch.' }
     foreach ($dependency in $dependencies) {
         $content = [IO.File]::ReadAllText((Join-Path $repository $dependency)).Replace("`r`n", "`n")
         $dependencyHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($content))).ToLowerInvariant()
-        if ($data.dependencySha256[$dependency] -cne $dependencyHash) { throw 'Ignore sample dependency identity mismatch.' }
+        if ($data.dependencySha256[$dependency] -isnot [string] -or $data.dependencySha256[$dependency] -cne $dependencyHash) { throw 'Ignore sample dependency identity mismatch.' }
     }
     $settings = [Xml.XmlReaderSettings]::new()
     $settings.DtdProcessing = [Xml.DtdProcessing]::Ignore
