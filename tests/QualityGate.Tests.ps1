@@ -1090,11 +1090,16 @@ scripts/unlisted.ps1,product-code,excluded,PowerShell,,none
                     $Report = $GoodReport.Clone(); $Report.results = @($Row)
                     $Target = switch ($Level) { 'root' { $Report } 'row' { $Row } 'raw' { $Raw } 'reference' { $Row.rawReport } 'metric' { $Row.metrics } 'results' { $Report } }
                     $Original = $Target[$Field]
-                    $Value = switch ($Kind) { 'null' { $null } 'true' { $true } 'false' { $false } 'emptyArray' { ,@() } 'singleArray' { ,@($Original) } 'number' { 42 } }
+                    $Value = switch ($Kind) { 'null' { $null } 'true' { $true } 'false' { $false } 'emptyArray' { ,@() } 'singleArray' { ,([object[]]::new(1)) } 'number' { 42 } }
+                    if ($Kind -eq 'singleArray') { $Value[0] = $Original }
                     $Target[$Field] = $Value
                     $Raw | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $RawPath -Encoding utf8
                     if ($Level -ne 'reference' -or $Field -ne 'sha256') { $Row.rawReport.sha256 = (Get-FileHash $RawPath -Algorithm SHA256).Hash.ToLowerInvariant() }
                     $Report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $ReportPath -Encoding utf8
+                    if ($Level -eq 'results' -and $Kind -eq 'singleArray') {
+                        $Serialized = Get-Content -LiteralPath $ReportPath -Raw | ConvertFrom-Json -AsHashtable
+                        $Serialized.results[0] -is [System.Collections.IList] | Should -BeTrue -Because 'the fixture must contain a nested results array'
+                    }
                     $Result = Get-TemplateEvidenceValidation -ReportPath $ReportPath -ExpectedPaths @($Path) -ExpectedCommit $Commit -ContractPath $ContractPath -EvidenceRoot $Root -ExpectedRunId $RunId
                     $Result.IsValid | Should -BeFalse -Because "$Level.$Field must reject $Kind"
                 }
