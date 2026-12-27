@@ -35,9 +35,14 @@ Describe 'Dockerfile consumer artifact' {
         $data | ConvertTo-Json -Depth 5 | Set-Content $resultFile
         { Import-DockerfileArtifact @argsForImport } | Should -Throw '*identity or build mismatch*'
         $data.sourceSha256 = $hash
-        $data.buildExitCode = 1
+        foreach ($value in @($null, $false, '0', 0.5, 1)) {
+            $data.buildExitCode = $value
+            $data | ConvertTo-Json -Depth 5 | Set-Content $resultFile
+            { Import-DockerfileArtifact @argsForImport } | Should -Throw '*identity or build mismatch*'
+        }
+        $data.Remove('buildExitCode')
         $data | ConvertTo-Json -Depth 5 | Set-Content $resultFile
-        { Import-DockerfileArtifact @argsForImport } | Should -Throw '*identity or build mismatch*'
+        { Import-DockerfileArtifact @argsForImport } | Should -Throw
     }
 
     It 'rejects failed or non-boolean context assertions' {

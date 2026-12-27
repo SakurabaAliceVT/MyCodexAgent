@@ -56,7 +56,7 @@ function Merge-InterpretedTemplateEvidence {
         $expected = @($targets[$language] | ForEach-Object { "templates/languages/$language/$_" })
         if ($applied.Count -ne $expected.Count -or @(Compare-Object $expected $applied -CaseSensitive).Count -ne 0) { throw "Interpreted applied template mismatch: $language" }
         $commands = @($consumer.commands)
-        if ($commands.Count -eq 0 -or @($commands | Where-Object { $_.exitCode -ne 0 }).Count -gt 0) { throw "Failed interpreted command: $language" }
+        if ($commands.Count -eq 0 -or @($commands | Where-Object { ($_['exitCode'] -isnot [int] -and $_['exitCode'] -isnot [long]) -or $_['exitCode'] -ne 0 }).Count -gt 0) { throw "Failed interpreted command: $language" }
         $commandStrings = @($commands | ForEach-Object { $_.arguments -join ' ' })
         foreach ($required in $requiredCommands[$language]) {
             if (@($commandStrings | Where-Object { $_.EndsWith($required, [StringComparison]::Ordinal) -or $_.Contains($required) }).Count -lt 1) { throw "Required interpreted command missing: $language/$required" }

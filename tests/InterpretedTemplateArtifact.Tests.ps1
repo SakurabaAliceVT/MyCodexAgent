@@ -217,12 +217,17 @@ Describe 'Interpreted template artifact import' {
     It 'rejects identity, applied path and command mutations' {
         $file = Join-Path $root 'interpreted-template-12345-2-lua/report.json'
         $original = Get-Content $file -Raw
-        foreach ($mutation in @('identity','path','failed','duplicateRaw','unsafeRaw','missingRaw')) {
+        foreach ($mutation in @('identity','path','failed','nullExit','boolExit','stringExit','floatExit','missingExit','duplicateRaw','unsafeRaw','missingRaw')) {
             $data = $original | ConvertFrom-Json -AsHashtable
             switch ($mutation) {
                 identity { $data.status = 'failed' }
                 path { $data.appliedTemplates[0] = 'templates/languages/lua/other' }
                 failed { $data.commands[0].exitCode = 1 }
+                nullExit { $data.commands[0].exitCode = $null }
+                boolExit { $data.commands[0].exitCode = $false }
+                stringExit { $data.commands[0].exitCode = '0' }
+                floatExit { $data.commands[0].exitCode = 0.5 }
+                missingExit { $data.commands[0].Remove('exitCode') }
                 duplicateRaw { $data.rawReports = @(@{path='coverage.json';sha256=('a'*64)},@{path='coverage.json';sha256=('a'*64)}) }
                 unsafeRaw { $data.rawReports = @(@{path='../outside.xml';sha256=('a'*64)}) }
                 missingRaw { $data.commands = @() }

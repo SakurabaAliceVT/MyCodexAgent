@@ -589,10 +589,15 @@ Describe 'Compiled template artifact import' {
         $data = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
         $securityFile = Join-Path $dir 'maven-plugin-security.json'
         $original = Get-Content $securityFile -Raw
-        foreach ($mutation in @('exit','command','realms','missingRealm','version')) {
+        foreach ($mutation in @('exit','exitNull','exitBool','exitString','exitFloat','exitMissing','command','realms','missingRealm','version')) {
             $security = $original | ConvertFrom-Json -AsHashtable
             switch ($mutation) {
                 exit { $security.exitCode = 1 }
+                exitNull { $security.exitCode = $null }
+                exitBool { $security.exitCode = $false }
+                exitString { $security.exitCode = '0' }
+                exitFloat { $security.exitCode = 0.5 }
+                exitMissing { $security.Remove('exitCode') }
                 command { $security.arguments = @('mvn','-B','verify') }
                 realms { $security.realms = 'invalid' }
                 missingRealm { $security.realms['com.github.ozsie:detekt-maven-plugin'] = @{} }
@@ -708,7 +713,7 @@ Describe 'Compiled template artifact import' {
     It 'rejects invalid report identity, empty raw data and unsafe references' {
         $file = Join-Path $root 'compiled-template-12345-2-c-cmake-template/report.json'
         $original = Get-Content $file -Raw
-        foreach ($mutation in @('identity','empty','duplicate','unsafe','failedCommand','emptyApplied')) {
+        foreach ($mutation in @('identity','empty','duplicate','unsafe','failedCommand','nullExit','boolExit','stringExit','floatExit','missingExit','emptyApplied')) {
             $data = $original | ConvertFrom-Json -AsHashtable
             switch ($mutation) {
                 identity { $data.runAttempt = '3' }
@@ -716,6 +721,11 @@ Describe 'Compiled template artifact import' {
                 duplicate { $data.rawReports += $data.rawReports[0] }
                 unsafe { $data.rawReports[0].path = '../outside.xml' }
                 failedCommand { $data.commands[0].exitCode = 1 }
+                nullExit { $data.commands[0].exitCode = $null }
+                boolExit { $data.commands[0].exitCode = $false }
+                stringExit { $data.commands[0].exitCode = '0' }
+                floatExit { $data.commands[0].exitCode = 0.5 }
+                missingExit { $data.commands[0].Remove('exitCode') }
                 emptyApplied { $data.appliedTemplates = @() }
             }
             $data | ConvertTo-Json -Depth 12 | Set-Content $file -Encoding utf8
@@ -1071,7 +1081,11 @@ Describe 'Compiled configuration consumer selection' {
         & (Get-Module CompiledTemplateArtifact) {
             param($Path, $Language, $Tool, $Probe)
             (Get-CompiledConfigurationMetric -Path $Path -Language $Language -Tool $Tool -Probes @($Probe)).consumerLoadPassed | Should -Be 1
-            $Probe.negativeExitCode = 0
+            foreach ($value in @($null, $false, '1', 1.5, 0)) {
+                $Probe.negativeExitCode = $value
+                { Get-CompiledConfigurationMetric -Path $Path -Language $Language -Tool $Tool -Probes @($Probe) } | Should -Throw '*Invalid compiled configuration probe*'
+            }
+            $Probe.Remove('negativeExitCode')
             { Get-CompiledConfigurationMetric -Path $Path -Language $Language -Tool $Tool -Probes @($Probe) } | Should -Throw '*Invalid compiled configuration probe*'
             { Get-CompiledConfigurationMetric -Path $Path -Language $Language -Tool $Tool -Probes @() } | Should -Throw '*Missing or duplicate*'
         } $relativePath $language $tool $probe

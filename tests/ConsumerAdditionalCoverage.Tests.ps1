@@ -124,7 +124,7 @@ Describe 'Application consumer routing' {
             $provider = { param($repo) [pscustomobject]@{ IsClean=$true; Commit=(& git -C $repo rev-parse HEAD).Trim() } }
             $config = 'docs/verification/samples/frameworks/playwright/playwright.config.ts'
             $spec = 'docs/verification/samples/frameworks/playwright/tests/e2e/template.spec.ts'
-            foreach ($mutation in @('missing','name','positive','negative','diagnostic','status','run','passed','failed','raw','target')) {
+            foreach ($mutation in @('missing','name','positive','negative','nullExit','boolExit','stringExit','floatExit','missingExit','diagnostic','status','run','passed','failed','raw','target')) {
                 $script:playwrightProbe.status='pass'
                 $script:playwrightProbe.testsRun=1
                 $script:playwrightProbe.testsPassed=1
@@ -137,6 +137,11 @@ Describe 'Application consumer routing' {
                     'name' { $script:playwrightProbe.configurationProbe.name='other.ts' }
                     'positive' { $script:playwrightProbe.configurationProbe.positiveExitCode=1 }
                     'negative' { $script:playwrightProbe.configurationProbe.negativeExitCode=0 }
+                    'nullExit' { $script:playwrightProbe.configurationProbe.negativeExitCode=$null }
+                    'boolExit' { $script:playwrightProbe.configurationProbe.negativeExitCode=$true }
+                    'stringExit' { $script:playwrightProbe.configurationProbe.negativeExitCode='1' }
+                    'floatExit' { $script:playwrightProbe.configurationProbe.negativeExitCode=1.5 }
+                    'missingExit' { $script:playwrightProbe.configurationProbe.Remove('negativeExitCode') }
                     'diagnostic' { $script:playwrightProbe.configurationProbe.diagnostic='unrelated failure' }
                     'status' { $script:playwrightProbe.status='failed' }
                     'run' { $script:playwrightProbe.testsRun=0 }

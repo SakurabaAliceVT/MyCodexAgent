@@ -91,7 +91,7 @@ function Import-DockerfileArtifact {
     # Normalize CRLF to LF for source identity across checkout platforms.
     $sourceText = [Text.Encoding]::UTF8.GetString($bytes).Replace("`r`n", "`n")
     $sourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($sourceText))).ToLowerInvariant()
-    if ($data.schemaVersion -ne 1 -or $data.path -cne $sourcePath -or $data.commit -cne $ExpectedCommit -or $data.runId -cne $RunId -or $data.runAttempt -ne $RunAttempt -or $data.sourceSha256 -cne $sourceHash -or $data.buildExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($data.toolVersion)) { throw 'Dockerfile evidence identity or build mismatch.' }
+    if ($data.schemaVersion -ne 1 -or $data.path -cne $sourcePath -or $data.commit -cne $ExpectedCommit -or $data.runId -cne $RunId -or $data.runAttempt -ne $RunAttempt -or $data.sourceSha256 -cne $sourceHash -or (($data['buildExitCode'] -isnot [int] -and $data['buildExitCode'] -isnot [long]) -or $data['buildExitCode'] -ne 0) -or [string]::IsNullOrWhiteSpace($data.toolVersion)) { throw 'Dockerfile evidence identity or build mismatch.' }
     if ($data.assertions.Count -ne 2 -or $data.assertions['context/visible.txt'] -isnot [bool] -or -not $data.assertions['context/visible.txt'] -or $data.assertions['context/Dockerfile'] -isnot [bool] -or -not $data.assertions['context/Dockerfile']) { throw 'Dockerfile context assertions failed.' }
     $metrics = @{ syntaxParsePassed=1; consumerLoadPassed=1; consumerAssertionsPassed=2; consumerAssertionsFailed=0 }
     $relative = 'raw/dockerfile-consumer.json'

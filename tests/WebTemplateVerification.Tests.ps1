@@ -163,6 +163,46 @@ Describe 'Web verification artifact adapter' {
             if ($case -in @('negative','positive')) { $checked.IsValid | Should -BeTrue -Because $case }
             else { $checked.IsValid | Should -BeFalse -Because $case; $checked.Errors -join ' ' | Should -Match 'Invalid TypeScript execution' }
         }
+        foreach ($field in @('check','emitExitCode','runtimeExitCode','eslintProbe','configurationNegativeControl')) {
+            foreach ($case in @('missing','null','false','true','string','float','fraction','wrong','valid','long','negative')) {
+                $candidate = $report | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+                $holder = switch ($field) {
+                    'check' { $candidate.checks | Where-Object { $_.target -eq 'html' -and $_.check -eq 'format:check' } }
+                    'emitExitCode' { ($candidate.checks | Where-Object { $_.target -eq 'typeScript' -and $_.check -eq 'build' }).typeScriptExecution }
+                    'runtimeExitCode' { ($candidate.checks | Where-Object { $_.target -eq 'typeScript' -and $_.check -eq 'build' }).typeScriptExecution }
+                    'eslintProbe' { ($candidate.checks | Where-Object { $_.target -eq 'javaScript' -and $_.check -eq 'lint' }).eslintProbe }
+                    'configurationNegativeControl' { ($candidate.checks | Where-Object { $_.target -eq 'html' -and $_.check -eq 'lint' }).configurationNegativeControl }
+                }
+                $property = if ($field -in @('emitExitCode','runtimeExitCode')) { $field } else { 'exitCode' }
+                $expected = if ($field -in @('eslintProbe','configurationNegativeControl')) { 1 } else { 0 }
+                switch ($case) {
+                    missing { $holder.Remove($property) }
+                    null { $holder[$property] = $null }
+                    false { $holder[$property] = $false }
+                    true { $holder[$property] = $true }
+                    string { $holder[$property] = [string]$expected }
+                    float { $holder[$property] = [double]$expected }
+                    fraction { $holder[$property] = 0.5 }
+                    wrong { $holder[$property] = if ($expected -eq 0) { 1 } else { 0 } }
+                    valid { $holder[$property] = $expected }
+                    long { $holder[$property] = if ($field -eq 'configurationNegativeControl') { [long]2147483648 } else { [long]$expected } }
+                    negative { $holder[$property] = -1 }
+                }
+                [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $candidate -Depth 20))
+                $checked = Test-WebTemplateVerificationReport -ReportPath $reportPath -RepositoryRoot $root -ExpectedCommit $commit -ExpectedRunId 'fixture'
+                if ($case -in @('valid','long') -or ($case -eq 'negative' -and $field -eq 'configurationNegativeControl')) { $checked.IsValid | Should -BeTrue -Because "$field $case" }
+                else {
+                    $checked.IsValid | Should -BeFalse -Because "$field $case"
+                    $message = switch ($field) {
+                        check { 'Web check did not pass' }
+                        eslintProbe { 'Invalid ESLint' }
+                        configurationNegativeControl { 'Invalid configuration negative control' }
+                        default { 'Invalid TypeScript execution' }
+                    }
+                    $checked.Errors -join ' ' | Should -Match $message -Because "$field $case"
+                }
+            }
+        }
         [IO.File]::WriteAllText($reportPath, (ConvertTo-Json -InputObject $report -Depth 20))
         $allContracts = @(Import-Csv (Join-Path $root 'docs/verification/templateVerificationContracts.csv'))
         $prior = @($allContracts | ForEach-Object { @{ path=$_.path } })

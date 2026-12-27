@@ -259,8 +259,8 @@ function Invoke-TemplateConsumerEvidence {
                         $probe = $used.configurationProbe
                         if ($used.status -cne 'pass' -or $used.testsDiscovered -le 0 -or $used.testsRun -ne $used.testsDiscovered -or
                             $used.testsPassed -ne $used.testsRun -or $used.testsFailed -ne 0 -or -not $used.rawReports.playwrightJson -or
-                            $null -eq $probe -or $probe.name -cne 'playwright.config.ts' -or $probe.positiveExitCode -ne 0 -or
-                            $null -eq $probe.negativeExitCode -or $probe.negativeExitCode -eq 0 -or
+                            $null -eq $probe -or $probe.name -cne 'playwright.config.ts' -or (($probe['positiveExitCode'] -isnot [int] -and $probe['positiveExitCode'] -isnot [long]) -or $probe['positiveExitCode'] -ne 0) -or
+                            $null -eq $probe['negativeExitCode'] -or (($probe['negativeExitCode'] -isnot [int] -and $probe['negativeExitCode'] -isnot [long]) -or $probe['negativeExitCode'] -eq 0) -or
                             [string]$probe.diagnostic -notmatch 'SyntaxError|Unexpected end|Unexpected token|Transform failed') {
                             throw 'Playwright configuration did not pass positive and negative consumer checks.'
                         }

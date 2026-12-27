@@ -60,8 +60,8 @@ function Get-CompiledFixtureMetric {
         $sourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($original))).ToLowerInvariant()
         $alteredHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($original.Replace('!= 42','!= 43')))).ToLowerInvariant()
         if ($control.path -cne $Path -or $control.sha256 -cne $sourceHash -or $control.alteredSha256 -cne $alteredHash -or
-            $control.positiveExitCode -ne 0 -or $control.positiveOutput -cne 'CSharp consumer assertion passed.' -or
-            $control.negativeBuildExitCode -ne 0 -or $control.negativeExitCode -ne 1 -or
+            (($control['positiveExitCode'] -isnot [int] -and $control['positiveExitCode'] -isnot [long]) -or $control['positiveExitCode'] -ne 0) -or $control.positiveOutput -cne 'CSharp consumer assertion passed.' -or
+            (($control['negativeBuildExitCode'] -isnot [int] -and $control['negativeBuildExitCode'] -isnot [long]) -or $control['negativeBuildExitCode'] -ne 0) -or (($control['negativeExitCode'] -isnot [int] -and $control['negativeExitCode'] -isnot [long]) -or $control['negativeExitCode'] -ne 1) -or
             ($control.negativeArguments -join ' ') -cne 'dotnet run --no-build --project SampleApp/VerificationSample.csproj') { throw 'Invalid .NET fixture control.' }
         if (@($Commands | Where-Object { ($_ -join ' ') -ceq 'dotnet run --project SampleApp/VerificationSample.csproj' }).Count -ne 1 -or
             $text -notmatch 'if\s*\(Add\(20,\s*22\)\s*!=\s*42\)' -or $text -notmatch 'return\s+1;' -or $text -notmatch 'return\s+0;') { throw 'Missing .NET fixture execution or assertion.' }
@@ -178,8 +178,8 @@ function Get-CompiledConfigurationMetric {
     $normalized = [Text.Encoding]::UTF8.GetBytes([Text.Encoding]::UTF8.GetString($bytes).Replace("`r`n", "`n"))
     $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($normalized)).ToLowerInvariant()
     if ($probe.sha256 -cne $hash -or $probe.stagedPath -cne $staged -or ($probe.arguments -join ' ') -cne $command -or
-        $null -eq $probe.positiveExitCode -or $probe.positiveExitCode -ne 0 -or
-        $null -eq $probe.negativeExitCode -or $probe.negativeExitCode -eq 0 -or
+        $null -eq $probe['positiveExitCode'] -or (($probe['positiveExitCode'] -isnot [int] -and $probe['positiveExitCode'] -isnot [long]) -or $probe['positiveExitCode'] -ne 0) -or
+        $null -eq $probe['negativeExitCode'] -or (($probe['negativeExitCode'] -isnot [int] -and $probe['negativeExitCode'] -isnot [long]) -or $probe['negativeExitCode'] -eq 0) -or
         [string]::IsNullOrWhiteSpace([string]$probe.diagnostic) -or
         ([string]$probe.diagnostic -notlike "*$name*" -and [string]$probe.diagnostic -notlike '*MYCODEX_CONFIG_PROBE*')) {
         throw "Invalid compiled configuration probe: $Path"
@@ -224,7 +224,7 @@ function Assert-CompiledJvmNegativeControl {
     foreach ($control in $controls) {
         $name = [string]$control.name
         if (-not $expected.ContainsKey($name) -or $seen.ContainsKey($name) -or
-            $control.exitCode -ne 1 -or $control.staleDataSeeded -isnot [bool] -or
+            (($control['exitCode'] -isnot [int] -and $control['exitCode'] -isnot [long]) -or $control['exitCode'] -ne 1) -or $control.staleDataSeeded -isnot [bool] -or
             $control.staleDataSeeded -ne ($name -eq 'skipped-tests-with-stale-data') -or
             (@($control.arguments) -join ' ') -cne $expected[$name] -or
             -not ([string]$control.diagnostic).Contains($diagnostics[$name])) {
@@ -278,6 +278,7 @@ function Merge-CompiledTemplateEvidence {
         $consumer = Get-Content -LiteralPath $reportFile -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable -ErrorAction Stop
         if ($consumer.commit -cne $ExpectedCommit -or $consumer.runId -cne $RunId -or [string]$consumer.runAttempt -cne [string]$RunAttempt -or $consumer.language -cne $language -or $consumer.tool -cne $tool -or $consumer.source -cne $source -or $consumer.status -cne 'passed' -or [string]::IsNullOrWhiteSpace([string]$consumer.toolVersion) -or @($consumer.commands).Count -lt 1) { throw "Compiled report identity or execution failed: $key" }
         $executions = @($consumer.commands)
+        if (@($executions | Where-Object { $_['exitCode'] -isnot [int] -and $_['exitCode'] -isnot [long] }).Count -gt 0) { throw "Compiled report identity or execution failed: $key" }
         for ($index = 0; $index -lt $executions.Count; $index++) {
             $execution = $executions[$index]
             if ($execution.exitCode -eq 0) { continue }
@@ -463,7 +464,7 @@ function Merge-CompiledTemplateEvidence {
                     'org.codehaus.plexus:plexus-utils'='3.6.1'; 'commons-io:commons-io'='2.14.0';
                     'org.apache.commons:commons-lang3'='3.18.0' }
             }
-            if ($security.exitCode -ne 0 -or (@($security.arguments) -join ' ') -cne $securityCommand -or
+            if ((($security['exitCode'] -isnot [int] -and $security['exitCode'] -isnot [long]) -or $security['exitCode'] -ne 0) -or (@($security.arguments) -join ' ') -cne $securityCommand -or
                 $security.realms -isnot [System.Collections.IDictionary] -or $security.realms.Count -ne $expectedRealms.Count) {
                 throw "Invalid Maven plugin security evidence: $key"
             }
@@ -487,7 +488,7 @@ function Merge-CompiledTemplateEvidence {
                 'target/classes/org/mycodexagent/verification/MixedJava.class',
                 'target/test-classes/org/mycodexagent/verification/MixedKotlinTest.class',
                 'target/test-classes/org/mycodexagent/verification/MixedJavaTest.class')
-            if ($mixed.exitCode -ne 0 -or (@($mixed.arguments) -join ' ') -cne $base -or
+            if ((($mixed['exitCode'] -isnot [int] -and $mixed['exitCode'] -isnot [long]) -or $mixed['exitCode'] -ne 0) -or (@($mixed.arguments) -join ' ') -cne $base -or
                 (Compare-Object -ReferenceObject $classes -DifferenceObject @($mixed.classes) -CaseSensitive)) {
                 throw "Invalid mixed JVM source control: $key"
             }

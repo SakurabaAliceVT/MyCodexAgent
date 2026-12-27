@@ -570,7 +570,8 @@ function Test-WebTemplateVerificationReport {
         foreach ($check in @($report.checks)) {
             $key = "$($check.target)/$($check.check)"
             if ($key -cnotin $required -or -not $seen.Add($key)) { throw "Unknown or duplicate web check: $key" }
-            if ($check.passed -isnot [bool] -or -not $check.passed -or $check.exitCode -ne 0) {
+            if ($check.passed -isnot [bool] -or -not $check.passed -or
+                ($check['exitCode'] -isnot [int] -and $check['exitCode'] -isnot [long]) -or $check['exitCode'] -ne 0) {
                 throw "Web check did not pass: $key"
             }
             if (@($check.templateFiles).Count -eq 0) { throw "Web check has no template files: $key" }
@@ -600,7 +601,8 @@ function Test-WebTemplateVerificationReport {
             if ($key -eq 'typeScript/build') {
                 $execution = $check.typeScriptExecution
                 if ($null -eq $execution -or $execution.packageType -cne 'module' -or
-                    $execution.emitExitCode -ne 0 -or $execution.runtimeExitCode -ne 0 -or
+                    ($execution['emitExitCode'] -isnot [int] -and $execution['emitExitCode'] -isnot [long]) -or $execution['emitExitCode'] -ne 0 -or
+                    ($execution['runtimeExitCode'] -isnot [int] -and $execution['runtimeExitCode'] -isnot [long]) -or $execution['runtimeExitCode'] -ne 0 -or
                     ($execution['packageNegativeExitCode'] -isnot [int] -and $execution['packageNegativeExitCode'] -isnot [long]) -or
                     $execution['packageNegativeExitCode'] -eq 0 -or
                     [string]$execution.packageNegativeDiagnostic -notmatch "Named export 'add' not found|Unexpected token 'export'|Cannot use import statement outside a module" -or
@@ -612,7 +614,8 @@ function Test-WebTemplateVerificationReport {
             }
             if ($key -in @('javaScript/lint','typeScript/lint')) {
                 $expectedRule = if ($check.target -eq 'typeScript') { '@typescript-eslint/no-explicit-any' } else { 'no-var' }
-                if ($check.eslintProbe.ruleId -cne $expectedRule -or $check.eslintProbe.violations -lt 1 -or $check.eslintProbe.exitCode -ne 1) {
+                if ($check.eslintProbe.ruleId -cne $expectedRule -or $check.eslintProbe.violations -lt 1 -or
+                    ($check.eslintProbe['exitCode'] -isnot [int] -and $check.eslintProbe['exitCode'] -isnot [long]) -or $check.eslintProbe['exitCode'] -ne 1) {
                     throw "Invalid ESLint configuration probe: $key"
                 }
             }
@@ -630,7 +633,8 @@ function Test-WebTemplateVerificationReport {
             if ($negativeKey) {
                 $negative = $check.configurationNegativeControl
                 $expectedDiagnostic = if ($negativeKey -eq '.htmlvalidate.json') { 'mycodexagent-invalid-rule' } else { $negativeKey }
-                if ($negative.name -cne $negativeKey -or $negative.check -cne $check.check -or $negative.exitCode -eq 0 -or
+                if ($negative.name -cne $negativeKey -or $negative.check -cne $check.check -or
+                    ($negative['exitCode'] -isnot [int] -and $negative['exitCode'] -isnot [long]) -or $negative['exitCode'] -eq 0 -or
                     $negative.expectedDiagnostic -cne $expectedDiagnostic -or
                     ([string]$negative.diagnostic).IndexOf($expectedDiagnostic, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
                     throw "Invalid configuration negative control: $key"
